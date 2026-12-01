@@ -44,7 +44,7 @@ public class MainActivity extends Activity {
   ArrayList<Integer> list=new ArrayList<>();
   try(BufferedReader reader=new BufferedReader(new InputStreamReader(getAssets().open("original_names.txt")))){
    String line;while((line=reader.readLine())!=null)list.add(texture(g,line));
-  }catch(Exception e){android.util.Log.e("GTA","Rig atlas",e);}
+  }catch(Exception e){android.util.Log.e("GTA","Original sprite atlas",e);}
   int[] ids=new int[list.size()];for(int i=0;i<ids.length;i++)ids[i]=list.get(i);
   return ids;
  }
@@ -63,7 +63,7 @@ public class MainActivity extends Activity {
   super.onCreate(saved);getWindow().getDecorView().setSystemUiVisibility(5894);
   gl=new GLSurfaceView(this);gl.setEGLContextClientVersion(1);gl.setEGLConfigChooser(8,8,8,8,16,0);gl.setPreserveEGLContextOnPause(true);
   gl.setRenderer(new GLSurfaceView.Renderer(){
-   public void onSurfaceCreated(GL10 g,EGLConfig c){nativeInit(0,0,0);nativeRig(rigTextures(g));nativeToggle(5);}
+   public void onSurfaceCreated(GL10 g,EGLConfig c){nativeInit(0,0,0);nativeRig(rigTextures(g));}
    public void onSurfaceChanged(GL10 g,int w,int h){nativeSize(w,h);}
    public void onDrawFrame(GL10 g){nativeFrame();if(++frames%12==0){String s=nativeHud();runOnUiThread(()->{if(title!=null)title.setText(s);});}}
   });

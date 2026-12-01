@@ -34,7 +34,8 @@ try {
    if(!a||anims[prefix])return;
    const res:Record<string,string[]>={};
    for(const d of ['down','up','side'])for(const s of ['idle','walk','run','shoot']){
-    const frames=a[d]?.[s]||a[d]?.idle||[];
+    const raw=a[d]?.[s]||a[d]?.idle||[];
+    const frames=Array.isArray(raw)?raw:[raw];
     res[d+'_'+s]=frames.map((c:HTMLCanvasElement,i:number)=>image(prefix+'_'+d+'_'+s+'_'+i,c));
    }
    anims[prefix]=res;
