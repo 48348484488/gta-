@@ -28,8 +28,10 @@ inline Position resolve(float x,float y,float radius,int floorBuilding=-1,float 
     if(doorsEnabled)for(auto r:original::doors){if(r.building<0||r.building==inside)continue;auto f=original::facilities[r.building];float hour=std::fmod(std::fmod(clock,1440.f)+1980.f,1440.f)/60.f;bool open=f.open<0||(f.open<f.close?(hour>=f.open&&hour<f.close):(hour>=f.open||hour<f.close));if(chapter==1&&eq(original::buildings[r.building].id,"club"))open=true;if(!open)test(r);}
    }
  }
- return {std::clamp(x,24+radius,city::width-24-radius),std::clamp(y,24+radius,city::height-24-radius),hit};
+ float cx=std::clamp(x,24+radius,city::width-24-radius),cy=std::clamp(y,24+radius,city::height-24-radius);return {cx,cy,hit||cx!=x||cy!=y};
 }
+inline bool roomUnion(int building,float x,float y,float inset){auto any=[&](float px,float py){for(auto r:original::rooms)if(r.building==building&&px>=r.x&&px<=r.x+r.w&&py>=r.y&&py<=r.y+r.h)return true;return false;};return any(x,y)&&(inset<=0||(any(x-inset,y)&&any(x+inset,y)&&any(x,y-inset)&&any(x,y+inset)));}
+inline int containingBuilding(float x,float y,float inset=10){for(int i=0;i<int(sizeof(original::buildings)/sizeof(original::buildings[0]));i++)if(roomUnion(i,x,y,original::openInterior[i]?inset:std::min(inset,6.f)))return i;return -1;}
 inline bool buildingOpen(int i,float hour){auto f=original::facilities[i];if(f.open<0)return true;hour=std::fmod(std::fmod(hour,24.f)+24.f,24.f);return f.open<f.close?(hour>=f.open&&hour<f.close):(hour>=f.open||hour<f.close);}
 inline float dayHour(float clock){return std::fmod(std::fmod(clock,1440.f)+1980.f,1440.f)/60.f;}
 inline int signal(int node,float clock,bool ns){float q=std::fmod(std::fmod(clock+original::signalStagger[node],12.f)+12.f,12.f);return ns?(q<4.8f?2:q<6?1:0):(q<6?0:q<10.8f?2:1);}
@@ -86,15 +88,26 @@ struct Game {
  void select(int w){if(w>=0&&w<=2&&(w!=2||stats.hasSmg)){if(stats.weapon!=w)stats.reload=0;stats.weapon=w;weaponDrawn=inCar<0&&w!=0;if(!weaponDrawn)exposure=0;}}
  void setAim(float a){aim=a;aimLocked=true;}
  void releaseAim(){aimLocked=false;aim=angle;}
- int inside(float px,float py)const{int i=0;for(auto b:original::buildings){if(px>b.x+6&&px<b.x+b.w-6&&py>b.y+6&&py<b.y+b.h-6)return i;++i;}return -1;}
+ int inside(float px,float py,float inset=6)const{return containingBuilding(px,py,inset);}
  bool open(int id)const{return id<0||id==inside(x,y)||(mission.chapter==1&&eq(original::buildings[id].id,"club"))||buildingOpen(id,dayHour(clock));}
+ struct PropResult {Position pos;int broken;};
+ PropResult collideProps(float px,float py,float r,bool vehicle=false,float speed=0){
+  bool hit=false;int broken=0;
+  for(auto&prop:props){if(prop.broken)continue;auto p=prop.p;float pr=eq(p.kind,"palm")?9:eq(p.kind,"lamp")?6:eq(p.kind,"bench")||eq(p.kind,"crate")?11:7;
+   float dx=px-p.x,dy=py-p.y,d=std::hypot(dx,dy),m=r+pr;if(d>=m)continue;
+   if(vehicle&&std::abs(speed)>45&&(eq(p.kind,"crate")||eq(p.kind,"hydrant"))){prop.broken=true;prop.hp=0;broken++;burst(p.x,p.y,eq(p.kind,"hydrant")?12:8,eq(p.kind,"hydrant")?0:1,135,4);continue;}
+   hit=true;if(d>.001f){px+=dx/d*(m-d);py+=dy/d*(m-d);}else py+=m;
+  }
+  float dx=px-820,dy=py-1060,d=std::hypot(dx,dy),m=r+34;if(d<m){hit=true;float den=d>0?d:1;px+=dx/den*(m-den);py+=dy/den*(m-den);}
+  return {{px,py,hit},broken};
+ }
  Position collision(float px,float py,float r,bool vehicle=false,float speed=0){
-   int room=inside(x,y);auto pos=resolve(px,py,r,upper&&room>=0&&!vehicle?room:-1,clock,room,mission.chapter,true);
-   if(!upper)for(auto& prop:props){if(prop.broken)continue;auto p=prop.p;float pr=eq(p.kind,"palm")?9:eq(p.kind,"lamp")?6:eq(p.kind,"bench")||eq(p.kind,"crate")?11:7;
-    float d=dist(pos.x,pos.y,p.x,p.y);if(d>=r+pr)continue;
-    if(vehicle&&std::abs(speed)>45&&(eq(p.kind,"crate")||eq(p.kind,"hydrant"))){prop.broken=true;continue;}
-    float a=d>.001f?std::atan2(pos.y-p.y,pos.x-p.x):0;pos.x=p.x+std::cos(a)*(r+pr);pos.y=p.y+std::sin(a)*(r+pr);pos.hit=true;
-   }return pos;
+  int room=inside(x,y);auto pos=resolve(px,py,r,upper&&room>=0&&!vehicle?room:-1,clock,room,mission.chapter,true);
+  if(!upper){auto pr=collideProps(pos.x,pos.y,r,vehicle,speed);pos.x=pr.pos.x;pos.y=pr.pos.y;pos.hit=pos.hit||pr.pos.hit;}return pos;
+ }
+ static Position safeExit(const original::Vehicle&v){
+  float p=v.angle-pi/2,fx=std::cos(v.angle),fy=std::sin(v.angle),px=std::cos(p),py=std::sin(p);
+  for(auto q:{Position{v.x+px*42,v.y+py*42,false},Position{v.x-px*42,v.y-py*42,false},Position{v.x-fx*44,v.y-fy*44,false},Position{v.x+fx*44,v.y+fy*44,false}}){auto z=resolve(q.x,q.y,16);if(!z.hit)return z;}return resolve(v.x,v.y,16);
  }
  bool stairs(bool manual){int room=inside(x,y);if(room<0||inCar>=0)return false;auto s=original::facilities[room];if(!s.stairs)return false;float d=dist(x,y,s.sx,s.sy);if(d>18)wasStairs=false;
   if((manual&&d<=30&&stairCooldown<=.25f)||(!manual&&moving&&!wasStairs&&d<=13&&stairCooldown<=0)){upper=1-upper;stairCooldown=.6f;wasStairs=true;return true;}return false;
@@ -103,18 +116,22 @@ struct Game {
   sound(9);stats.money-=250;stats.wanted=0;stats.heat=0;seen=disguised=false;stats.health=std::min(100,stats.health+35);if(inCar>=0){auto&c=cars[inCar];c.v.hp=c.v.maxHp;}notify("PAY'N'SPRAY! ★ LIMPA");return true;}
  bool interact(){if(stairs(true))return true;if(!upper&&dist(x,y,1646,368)<=46&&stats.money<150){notify("Precisa de $150");return false;}if(!upper&&dist(x,y,1646,368)<=46&&stats.money>=150){sound(6);stats.money-=150;stats.hasSmg=true;stats.weapon=2;stats.smg=30;stats.pistol=12;stats.reserve+=60;stats.armor=std::min(100,stats.armor+35);stats.reload=0;notify("SMG + MUNIÇÃO + COLETE!");return true;}return !upper&&spray();}
  void carToggle(){
- if(inCar>=0){auto&v=cars[inCar].v;for(int i=0;i<4;i++){float a=v.angle+pi/2+i*pi/2;auto p=resolve(v.x+std::cos(a)*44,v.y+std::sin(a)*44,16);if(!p.hit){x=p.x;y=p.y;v.driver=0;v.speed*=.2f;inCar=-1;disguised=false;sound(7);return;}}return;}
+ if(inCar>=0){auto&v=cars[inCar].v;auto p=safeExit(v);x=p.x;y=p.y;v.driver=0;v.speed=std::abs(v.speed)<90?0:std::max(0.f,v.speed*.2f);inCar=-1;disguised=false;sound(7);return;}
  if(upper)return;float best=72;int pick=-1;for(int i=0;i<int(cars.size());i++){auto&c=cars[i];float d=dist(x,y,c.v.x,c.v.y);if(!c.dead&&d<best){best=d;pick=i;}}if(pick>=0){if(stats.wanted>0&&!seen&&cars[pick].v.id!=suspectCar)disguised=true;inCar=pick;weaponDrawn=false;exposure=0;cars[pick].v.driver=3;stats.stolen++;sound(7);}
  }
- void drive(Car&c,float throttle,float steer,bool brake,float dt){
- auto&v=c.v;auto is=[&](const char*k){return eq(v.kind,k);};
+ struct DriveResult{bool collided;float impact;};
+ static DriveResult drivePhysics(Car&c,float throttle,float steer,bool brake,float dt){
+ auto&v=c.v;if(c.dead){v.speed=0;return {false,0};}auto is=[&](const char*k){return eq(v.kind,k);};
  float accel=is("moto")?340:is("sports")||is("convertible")?325:is("muscle")||is("lowrider")?300:is("police")||is("ambulance")?295:is("hatch")?285:is("pickup")||is("suv")||is("limo")?270:250;
  if(throttle>0)v.speed+=throttle*accel*dt;else if(throttle<0){if(v.speed>18)v.speed-=accel*1.55f*dt;else v.speed+=throttle*175*dt;}else v.speed-=std::copysign(std::min(std::abs(v.speed),(brake?4.4f:1.75f)*120*dt),v.speed);
  if(brake)v.speed-=std::copysign(std::min(std::abs(v.speed),420*dt),v.speed);
  v.speed=std::clamp(v.speed,-v.maxSpeed*.44f,v.maxSpeed);
  float turn=is("moto")?3.25f:is("sports")||is("convertible")||is("hatch")?2.68f:is("van")||is("swat")||is("cargo")||is("limo")?2.02f:2.38f;
  if(std::abs(v.speed)>8)v.angle+=steer*turn*(brake?1.28f:1.f)*std::min(1.f,std::abs(v.speed)/85)*std::copysign(1.f,v.speed)*dt;
- auto p=collision(v.x+std::cos(v.angle)*v.speed*dt,v.y+std::sin(v.angle)*v.speed*dt,20,true,v.speed);v.x=p.x;v.y=p.y;if(p.hit){float impact=std::abs(v.speed);v.speed*=-.22f;if(impact>135)v.hp=std::max(0.f,v.hp-std::round((impact-120)*.08f));}c.dead=v.hp<=0;
+ auto p=resolve(v.x+std::cos(v.angle)*v.speed*dt,v.y+std::sin(v.angle)*v.speed*dt,20);v.x=p.x;v.y=p.y;float impact=p.hit?std::abs(v.speed):0;if(p.hit){v.speed*=-.22f;if(impact>135)v.hp=std::max(0.f,v.hp-std::round((impact-120)*.08f));}return {p.hit,impact};
+ }
+ void drive(Car&c,float throttle,float steer,bool brake,float dt){
+ auto res=drivePhysics(c,throttle,steer,brake,dt);auto&v=c.v;auto p=collideProps(v.x,v.y,18,true,v.speed);if(p.broken){v.speed*=.82f;sound(3);}if(p.pos.hit){v.x=p.pos.x;v.y=p.pos.y;if(std::abs(v.speed)>95){sound(3);burst(v.x,v.y,6,3,100,3);}v.speed*=.35f;}c.dead=v.hp<=0;
  }
  float random(){randomState=randomState*1664525u+1013904223u;return float(randomState>>8)/16777216.f;}
  static float cooldownRespawn(float u){return 60+std::clamp(u,0.f,1.f)*60;}
@@ -306,7 +323,7 @@ struct Game {
  for(auto& e:explosions)e.life-=dt;
  explosions.erase(std::remove_if(explosions.begin(),explosions.end(),[](auto e){return e.life<=0;}),explosions.end());
  for(int i=0;i<int(cars.size());i++){auto& c=cars[i];if(!c.dead)continue;auto& v=c.v;
- if(!c.explosionHandled){bool player=i==inCar;c.explosionHandled=true;c.respawn=eq(v.kind,"police")||eq(v.kind,"swat")?cooldownRespawn(random()):18.f;v.speed=0;v.driver=0;if(explosions.size()<12)explosions.push_back({v.x,v.y,.55f});burst(v.x,v.y,20,3,240,6);burst(v.x,v.y,10,4,150,7);sound(5);alert(v.x,v.y,680,player);if(player){inCar=-1;auto q=resolve(v.x+std::cos(v.angle+pi/2)*44,v.y+std::sin(v.angle+pi/2)*44,16);x=q.x;y=q.y;damagePlayer(45);}continue;}
+ if(!c.explosionHandled){bool player=i==inCar;c.explosionHandled=true;c.respawn=eq(v.kind,"police")||eq(v.kind,"swat")?cooldownRespawn(random()):18.f;v.speed=0;v.driver=0;if(explosions.size()<12)explosions.push_back({v.x,v.y,.55f});burst(v.x,v.y,20,3,240,6);burst(v.x,v.y,10,4,150,7);sound(5);alert(v.x,v.y,680,player);if(player){inCar=-1;auto q=safeExit(v);x=q.x;y=q.y;damagePlayer(45);}continue;}
  if(eq(v.kind,"police")||eq(v.kind,"swat"))continue;
  c.respawn-=dt;if(c.respawn<=0){for(auto source:original::vehicles)if(source.id==v.id){v=source;c.dead=false;c.explosionHandled=false;c.jam=0;break;}}
  }

@@ -67,5 +67,9 @@ int main(){int n=0;
  g.peds[0].windup=.01f;g.stepPed(g.peds[0],.02f);assert(!g.bullets.empty()&&g.bullets.back().allied&&g.bullets.back().damage==14);n++;
  g.bullets.clear();g.peds[1].x=node.x+10;g.peds[1].y=node.y;g.peds[1].hp=10;int money=g.stats.money;g.emitBullet(node.x-10,node.y,0,520,598,5,14,false,0,-1,true);g.updateBullets(.05f);assert(g.peds[1].hp==0&&g.stats.kills==0&&g.stats.money==money&&g.stats.health==100);n++;
  g.stepPed(g.peds[1],15.f);assert(g.peds[1].hp==g.peds[1].p.hp);n++;
+ for(auto f:fixtures::roomChecks){int got=port::containingBuilding(f.x,f.y,f.inset);if(got!=f.expected){std::cerr<<"Room mismatch "<<f.x<<","<<f.y<<" inset "<<f.inset<<" expected "<<f.expected<<" got "<<got<<"\n";return 1;}n++;}
+ for(auto f:fixtures::driveChecks){port::Car c{original::vehicles[f.index]};c.v.x=f.x;c.v.y=f.y;c.v.angle=f.angle;c.v.speed=f.speed;auto z=port::Game::drivePhysics(c,f.throttle,f.steer,f.brake,f.dt);assert(std::abs(c.v.x-f.ox)<.003f&&std::abs(c.v.y-f.oy)<.003f&&std::abs(c.v.angle-f.oa)<.003f&&std::abs(c.v.speed-f.os)<.003f&&c.v.hp==f.hp&&z.collided==f.collided&&std::abs(z.impact-f.impact)<.003f);n++;}
+ for(auto f:fixtures::exitChecks){auto v=original::vehicles[0];v.x=f.x;v.y=f.y;v.angle=f.angle;auto p=port::Game::safeExit(v);assert(std::abs(p.x-f.ox)<.003f&&std::abs(p.y-f.oy)<.003f);n++;}
+ g.props.clear();auto p=g.collideProps(830,1060,15);assert(p.pos.hit&&std::abs(p.pos.x-869)<.003f);n++;
  std::cout<<"Native gameplay checks: "<<n<<" passed (reference fixtures + mission/scene smoke)\n";
 }

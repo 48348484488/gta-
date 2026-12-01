@@ -47,3 +47,6 @@ Ports stepOffscreenRoadVehicle and stepOffscreenPedestrian, including lane trans
 
 ## 0.17 — police versus hostile NPCs
 Ports hostile target scoring, cop defense of civilians, allied projectile filtering, original NPC shot speeds/damage/windup and shooter limit. Restores ordinary civilian/gangster KO respawn, source ped/prop radii, obstacle probes, push-out and stuck recovery. Ports separatePedestrianPair as a reference-tested helper only: the inspected original gameplay loop does not call it, so no extra pairwise runtime separation was introduced. Near AI, LOS and collision ordering still differ and need parity tests. Original character untouched.
+
+## 0.18 — room union and vehicle physics
+Exports real ground-floor room rectangles and open-interior flags. Implements original room membership with inset probes, safe vehicle exit candidate order and fallback, separate wall and street-prop vehicle collision with original radii and speed penalties, and park fountain collision. Generated direct TS fixtures cover room membership, unobstructed driving, and vehicle exit at road nodes. Full wall/corner collision ordering and all indoor trajectories still require validation. No art replacement.

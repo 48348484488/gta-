@@ -2,7 +2,7 @@
 import { chromium } from 'playwright';
 import { mkdirSync,writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { CITY_BUILDINGS, getBuildingWallRect, getBuildingDepthSortY, ROAD_NODES, getLaneTargetPoint, WEAPON_SPECS, createInitialPlayerStats, createInitialMissionState, getDayNightState, applyDamageToPlayer, startPlayerReload,finishPlayerReload,evaluateMissionProgress, getBuildingOpenHours, isBuildingOpenAtHour, getBuildingStairs, extractSecondFloorObstacles, CITY_DOORWAYS, CITY_SOLID_RECTS, getIntersectionSignalPhase, OPENING_CUTSCENE_BEATS, getPrecinctSpawnPoint, getPrecinctRoadNodes, CITY_NAV_GRID, NAV_CELL, NAV_COLS, NAV_ROWS, getDesiredCitizenRoutineTarget, buildCornerCrosswalkTransition, ROAD_WIDTH, getCharacterDepthSortY, LANE_OFFSET, getSidewalkCorner, stepOffscreenRoadVehicle, stepOffscreenPedestrian, separatePedestrianPair } from '../../src/gameLogic';
+import { CITY_BUILDINGS, getBuildingWallRect, getBuildingDepthSortY, ROAD_NODES, getLaneTargetPoint, WEAPON_SPECS, createInitialPlayerStats, createInitialMissionState, getDayNightState, applyDamageToPlayer, startPlayerReload,finishPlayerReload,evaluateMissionProgress, getBuildingOpenHours, isBuildingOpenAtHour, getBuildingStairs, extractSecondFloorObstacles, CITY_DOORWAYS, CITY_SOLID_RECTS, getIntersectionSignalPhase, OPENING_CUTSCENE_BEATS, getPrecinctSpawnPoint, getPrecinctRoadNodes, CITY_NAV_GRID, NAV_CELL, NAV_COLS, NAV_ROWS, getDesiredCitizenRoutineTarget, buildCornerCrosswalkTransition, ROAD_WIDTH, getCharacterDepthSortY, LANE_OFFSET, getSidewalkCorner, stepOffscreenRoadVehicle, stepOffscreenPedestrian, separatePedestrianPair, getBuildingRoomRects, getBuildingContainingPoint, stepVehiclePhysics, findSafeVehicleExit, resolveCityPropCollisions } from '../../src/gameLogic';
 const out=resolve('android/app/src/main/assets'),gen=resolve('android/app/src/main/cpp/generated');
 mkdirSync(out,{recursive:true});mkdirSync(gen,{recursive:true});
 const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
@@ -110,6 +110,8 @@ try {
  h+=arr('Crosswalk','crosswalks',crosses);
  for(const name of ['bullet_0','bullet_1','bullet_2','bullet_3','explosion','signal','signal_glow_0','signal_glow_1','signal_glow_2'])h+='inline constexpr int fx_'+name+'='+idx(name)+';\n';
  h+='inline constexpr float laneOffset='+f(LANE_OFFSET)+';\n';
+ h+=arr('Obstacle','rooms',CITY_BUILDINGS.flatMap((b,i)=>getBuildingRoomRects(b,1).map(r=>'{'+i+','+rect(r)+'}')));
+ h+=arr('bool','openInterior',CITY_BUILDINGS.map(b=>b.openInterior?'true':'false'));
  h+='}\n';writeFileSync(gen+'/original.hpp',h);
  console.log('ORIGINAL EXPORT',texKeys.length,'textures',data.vehicles.length,'vehicles',data.pedestrians.length,'NPCs',data.tiles.length,'map tiles',data.props.length,'props');
  // Generate authoritative reference fixtures for native unit tests.
@@ -149,5 +151,19 @@ try {
  const pairs:string[]=[];
  for(const node of ROAD_NODES)for(const offset of [0,12,29,30,40])for(const share of [0,.5,1]){let a={x:node.x,y:node.y,radius:15},b={x:node.x+offset,y:node.y,radius:15};const beforeA={...a},beforeB={...b};const hit=separatePedestrianPair(a,b,share);pairs.push('{'+[...([beforeA.x,beforeA.y,beforeB.x,beforeB.y,15,15,share,a.x,a.y,b.x,b.y].map(f)),hit?'true':'false'].join(',')+'}');}
  t+=arr('Pair','pairs',pairs);
+ t+='struct RoomCheck {float x,y,inset;int expected;};\n';
+ const rooms:string[]=[];
+ for(const b of CITY_BUILDINGS){const w=getBuildingWallRect(b);for(const fx of [0,.03,.25,.5,.75,.97,1])for(const fy of [0,.03,.25,.5,.75,.97,1])for(const inset of [0,6,10]){const x=w.x+w.w*fx,y=w.y+w.h*fy,actual=getBuildingContainingPoint(x,y,CITY_BUILDINGS,inset);rooms.push('{'+[f(x),f(y),f(inset),actual?CITY_BUILDINGS.indexOf(actual):-1].join(',')+'}');}}
+ t+=arr('RoomCheck','roomChecks',rooms);
+ t+='struct DriveCheck {int index;float x,y,angle,speed,throttle,steer,dt;bool brake;float ox,oy,oa,os,hp;bool collided;float impact;};\n';
+ const drives:string[]=[];
+ for(let i=0;i<data.vehicles.length;i++)for(const [throttle,steer,brake,speed] of [[1,0,false,0],[1,.8,false,100],[-1,-1,false,120],[-1,1,false,-30],[0,0,true,160],[0,-.4,false,60]] as const){
+ const v={...data.vehicles[i],x:ROAD_NODES[5].x,y:ROAD_NODES[5].y,angle:.3,speed,exploded:false};const orig={...v},dt=.05;const out=stepVehiclePhysics(v,throttle,steer,brake,dt);
+ drives.push('{'+[i,...[orig.x,orig.y,orig.angle,orig.speed,throttle,steer,dt].map(f),brake?'true':'false',...[v.x,v.y,v.angle,v.speed,v.hp].map(f),out.collidedWall?'true':'false',f(out.impactSpeed)].join(',')+'}');}
+ t+=arr('DriveCheck','driveChecks',drives);
+ t+='struct ExitCheck {float x,y,angle,ox,oy;};\n';
+ const exits:string[]=[];
+ for(const node of ROAD_NODES)for(const angle of [0,.7,1.57,3.14]){const v={...data.vehicles[0],x:node.x,y:node.y,angle};const out=findSafeVehicleExit(v);exits.push('{'+[v.x,v.y,v.angle,out.x,out.y].map(f).join(',')+'}');}
+ t+=arr('ExitCheck','exitChecks',exits);
  t+='}\n';writeFileSync(gen+'/fixtures.hpp',t);
 }finally{await browser.close();}
