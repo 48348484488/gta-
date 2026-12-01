@@ -63,7 +63,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nat
  case 0:{auto b=original::buildings[d.i];int tx=!game.open(d.i)&&b.closed>=0?b.closed:b.roof;if(tx>=0){auto m=original::textures[tx];quad(b.x,b.y,m.w,m.h,tx);}break;}
  case 1:{auto p=game.props[d.i].p;bool tree=port::eq(p.kind,"palm"),lamp=port::eq(p.kind,"lamp");float w=tree?40:lamp?28:22,h=tree?52:lamp?36:22;quad(p.x-w/2,p.y-h+8,w,h,p.tex);break;}
  case 2:{auto c=game.cars[d.i];auto v=c.v;glPushMatrix();glTranslatef(v.x,v.y,0);glRotatef((v.angle+port::pi/2)*180/port::pi,0,0,1);quad(-26,-40,52,80,c.dead&&v.wreck>=0?v.wreck:v.tex);glPopMatrix();break;}
- case 3:{auto&p=game.peds[d.i];actor(p.p.anim,p.x,p.y,p.angle,p.moving?1:0,p.phase/12,p.hp<=0);break;}
+ case 3:{auto&p=game.peds[d.i];actor(p.p.anim,p.x,p.y,p.angle,p.windup>0?3:p.moving?(p.state==2?2:1):0,p.phase/12,p.hp<=0);break;}
  case 4:{auto&p=game.items[d.i].p;quad(p.x-16,p.y-16+std::sin(game.clock*4)*3,32,32,p.tex);break;}
  case 5:actor("player",game.x,game.y,game.angle,game.moving?(game.running?2:1):game.cooldown>.04f?3:0,game.walk/(game.running?10:14));break;
  }}

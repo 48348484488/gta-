@@ -11,3 +11,6 @@ Ports original business opening hours and door collision, upper-floor art and ob
 
 ## 0.5
 Original opening dialogue and camera coordinates plus mission dialogue exported directly. Native story progression, skip and pause, synthetic sound effects matching original oscillator settings (sampled WAV, no WebView audio), projectile travel and swept collisions with walls/actors/vehicles/props, melee, rewards. Enemy AI and collision details remain approximate; no Android visual/audio runtime validation yet.
+
+## 0.6
+Traffic AI now ports lane transitions, weighted straight preference, police routing, smooth turns, signal stopping, blockers and jam bypass. Pedestrians use original speed/home/patrol data, civilian flee, hostile chase/strafe and reload/windup states. Police respawn at precinct after 60–120 seconds. Native pedestrian navigation is still local obstacle avoidance, not original A*, daily routines/crosswalks remain incomplete; traffic uses deterministic native RNG and approximate pursuit scoring, so full parity is not claimed.

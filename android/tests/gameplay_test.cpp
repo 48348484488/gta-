@@ -17,5 +17,9 @@ int main(){int n=0;
  g.reset();g.fire();assert(g.stats.pistol==11&&g.bullets.size()==1);g.updateBullets(.01f);assert(g.bullets.size()<=1);n+=2;
  assert(std::abs(port::segmentT(5,2,0,0,10,0)-.5f)<.001f);n++;
  port::Ped p=g.peds.front();p.p.kind="gangster";p.hp=1;int cash=g.stats.money;g.damagePed(p,22,0,0);assert(p.hp==0&&g.stats.money==cash+120);n++;
+ assert(port::Game::cooldownRespawn(0)==60&&port::Game::cooldownRespawn(1)==120&&port::Game::cooldownRespawn(.5f)==90);n+=3;
+ g.reset();for(auto&p:g.peds)if(port::eq(p.p.kind,"cop")){p.hp=0;p.respawn=.01f;g.respawnPolice(.02f);assert(p.hp>0&&port::dist(p.x,p.y,original::precinctX,original::precinctY)<40);n++;break;}
+ g.reset();for(auto&c:g.cars)if(c.v.driver==1){g.traffic(c,.016f);assert(std::isfinite(c.v.x)&&std::isfinite(c.v.angle)&&c.v.speed>=0);n++;break;}
+ g.reset();for(auto&p:g.peds)if(port::eq(p.p.kind,"vinnie")){float x=p.x,y=p.y;g.stepPed(p,.05f);assert(p.x==x&&p.y==y&&!p.moving);n++;break;}
  std::cout<<"Native gameplay checks: "<<n<<" passed (reference fixtures + mission/scene smoke)\n";
 }

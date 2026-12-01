@@ -2,7 +2,7 @@
 import { chromium } from 'playwright';
 import { mkdirSync,writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { CITY_BUILDINGS, getBuildingWallRect, getBuildingDepthSortY, ROAD_NODES, getLaneTargetPoint, WEAPON_SPECS, createInitialPlayerStats, createInitialMissionState, getDayNightState, applyDamageToPlayer, startPlayerReload,finishPlayerReload,evaluateMissionProgress, getBuildingOpenHours, isBuildingOpenAtHour, getBuildingStairs, extractSecondFloorObstacles, CITY_DOORWAYS, CITY_SOLID_RECTS, getIntersectionSignalPhase, OPENING_CUTSCENE_BEATS } from '../../src/gameLogic';
+import { CITY_BUILDINGS, getBuildingWallRect, getBuildingDepthSortY, ROAD_NODES, getLaneTargetPoint, WEAPON_SPECS, createInitialPlayerStats, createInitialMissionState, getDayNightState, applyDamageToPlayer, startPlayerReload,finishPlayerReload,evaluateMissionProgress, getBuildingOpenHours, isBuildingOpenAtHour, getBuildingStairs, extractSecondFloorObstacles, CITY_DOORWAYS, CITY_SOLID_RECTS, getIntersectionSignalPhase, OPENING_CUTSCENE_BEATS, getPrecinctSpawnPoint, getPrecinctRoadNodes } from '../../src/gameLogic';
 const out=resolve('android/app/src/main/assets'),gen=resolve('android/app/src/main/cpp/generated');
 mkdirSync(out,{recursive:true});mkdirSync(gen,{recursive:true});
 const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
@@ -62,14 +62,14 @@ try {
  if(!data.anims.player?.down_idle?.length||data.vehicles.length<50||data.pedestrians.length<100)throw Error('Incomplete original export');
  for(const [name,t] of Object.entries(data.images))writeFileSync(out+'/'+name+'.png',Buffer.from(t.png,'base64'));
  writeFileSync(out+'/original_names.txt',texKeys.join('\n')+'\n');
- let h='#pragma once\nnamespace original {\nstruct Tex {int w,h,tw,th;};\nstruct Tile {int tex;float x,y,w,h;};\nstruct Building {const char* id;float x,y,w,h,sort;int roof,closed,inside,upper;};\nstruct Anim {const char* key;int d,s,frame,tex;};\nstruct Vehicle {int id;const char* kind;float x,y,angle,speed,maxSpeed,hp,maxHp;int driver,prev,next,tex,wreck;};\nstruct Ped {int id;const char* kind;float x,y,hp;const char* anim;int block,corner;};\nstruct Prop {const char* kind;float x,y;int tex;};\nstruct Pickup {const char* kind;float x,y;int amount,tex;};\nstruct Node {float x,y;int neighbors[4];};\nstruct Lane {int from,to;float x,y;};\nstruct Facility {int open,close;float sx,sy;bool stairs;};\nstruct Obstacle {int building;float x,y,w,h;};\nstruct SightRect {float x,y,w,h;};\n';
+ let h='#pragma once\nnamespace original {\nstruct Tex {int w,h,tw,th;};\nstruct Tile {int tex;float x,y,w,h;};\nstruct Building {const char* id;float x,y,w,h,sort;int roof,closed,inside,upper;};\nstruct Anim {const char* key;int d,s,frame,tex;};\nstruct Vehicle {int id;const char* kind;float x,y,angle,speed,maxSpeed,hp,maxHp;int driver,prev,next,tex,wreck;};\nstruct Ped {int id;const char* kind;float x,y,hp;const char* anim;int block,corner;float speed=55;int mag=12;float reload=1.5f;float homeX=0,homeY=0,homeR=0;int patrol=1;};\nstruct Prop {const char* kind;float x,y;int tex;};\nstruct Pickup {const char* kind;float x,y;int amount,tex;};\nstruct Node {float x,y;int neighbors[4];};\nstruct Lane {int from,to;float x,y;};\nstruct Facility {int open,close;float sx,sy;bool stairs;};\nstruct Obstacle {int building;float x,y,w,h;};\nstruct SightRect {float x,y,w,h;};\n';
  h+=arr('Tex','textures',texKeys.map(k=>{let t=data.images[k];return '{'+[t.w,t.h,t.tw,t.th].join(',')+'}';}));
  h+=arr('Tile','tiles',data.tiles.map((t:any)=>'{'+idx(t.name)+','+rect(t)+'}'));
  h+=arr('Building','buildings',CITY_BUILDINGS.map(b=>{const w=getBuildingWallRect(b);return '{'+[quote(b.id),rect(w),f(getBuildingDepthSortY(b)),idx('roof_'+b.id),idx('closed_'+b.id),idx('inside_'+b.id+'_1'),idx('inside_'+b.id+'_2')].join(',')+'}';}));
  const frames:string[]=[];for(const [key,a] of Object.entries(data.anims))for(const [d,dir] of ['down','up','side'].entries())for(const [s,state] of ['idle','walk','run','shoot'].entries())(a[dir+'_'+state]||[]).forEach((n:string,i:number)=>frames.push('{'+[quote(key),d,s,i,idx(n)].join(',')+'}'));
  h+=arr('Anim','animations',frames);
  h+=arr('Vehicle','vehicles',data.vehicles.map((v:any)=>'{'+[v.id,quote(v.kind),...([v.x,v.y,v.angle,v.speed,v.maxSpeed,v.hp,v.maxHp].map(f)),v.driver==='none'?0:v.driver==='cop'?2:1,v.prevNodeIndex,v.targetNodeIndex,idx(v.sprite),idx(v.wreck)].join(',')+'}'));
- h+=arr('Ped','peds',data.pedestrians.map((p:any,i:number)=>'{'+[i+1,quote(p.kind),f(p.x),f(p.y),f(p.hp??100),quote(p.anim),p.blockIdx??0,p.cornerIdx??0].join(',')+'}'));
+ h+=arr('Ped','peds',data.pedestrians.map((p:any,i:number)=>'{'+[i+1,quote(p.kind),f(p.x),f(p.y),f(p.hp??100),quote(p.anim),p.patrolBlockIndex??0,p.patrolCornerIndex??0,f(p.speed??55),p.maxMag??12,f(p.reloadDuration??1.5),f(p.homeAnchor?.x??0),f(p.homeAnchor?.y??0),f(p.homeAnchor?.radius??0),p.patrolDir??1].join(',')+'}'));
  h+=arr('Prop','props',data.props.map((p:any)=>'{'+[quote(p.kind),f(p.x),f(p.y),idx(p.sprite)].join(',')+'}'));
  h+=arr('Pickup','pickups',data.pickups.map((p:any)=>'{'+[quote(p.kind),f(p.x),f(p.y),Math.round(p.amount??p.value??100),idx(p.sprite)].join(',')+'}'));
  h+=arr('Node','nodes',ROAD_NODES.map(n=>'{'+[f(n.x),f(n.y),'{'+[...n.neighbors,...Array(4-n.neighbors.length).fill(-1)].join(',')+'}'].join(',')+'}'));
@@ -87,6 +87,9 @@ try {
  const speeches=[];let mission=createInitialMissionState(),stats=createInitialPlayerStats();
  for(let i=1;i<=5;i++){if(i===2)stats.kills=3;if(i===4)stats.wantedLevel=0;if(i===5)mission.bossDefeated=true;const a=evaluateMissionProgress(mission,stats,mission.targetX,mission.targetY);if(!a.advanced||!a.storySpeech)throw Error('Missing story speech '+i);speeches.push('{'+[quote(a.storySpeech.speaker),quote(a.storySpeech.text),'0','0'].join(',')+'}');}
  h+=arr('Speech','missionSpeech',speeches);
+ const precinct=getPrecinctSpawnPoint();
+ h+='inline constexpr float precinctX='+f(precinct.x)+',precinctY='+f(precinct.y)+';\n';
+ h+=arr('Lane','precinctLanes',getPrecinctRoadNodes().map(n=>{const p=getLaneTargetPoint(n.prevNodeIndex,n.targetNodeIndex);return '{'+[n.prevNodeIndex,n.targetNodeIndex,f(p.x),f(p.y)].join(',')+'}';}));
  h+='}\n';writeFileSync(gen+'/original.hpp',h);
  console.log('ORIGINAL EXPORT',texKeys.length,'textures',data.vehicles.length,'vehicles',data.pedestrians.length,'NPCs',data.tiles.length,'map tiles',data.props.length,'props');
  // Generate authoritative reference fixtures for native unit tests.
