@@ -42,9 +42,9 @@ public class MainActivity extends Activity {
   }catch(Exception e){android.util.Log.e("GTA","Texture "+name,e);return 0;}
  }
  int[] rigTextures(GL10 g){
-  ArrayList<Integer> list=new ArrayList<>();
+  ArrayList<Integer> list=new ArrayList<>();java.util.HashMap<String,Integer> cache=new java.util.HashMap<>();
   try(BufferedReader reader=new BufferedReader(new InputStreamReader(getAssets().open("original_names.txt")))){
-   String line;while((line=reader.readLine())!=null)list.add(texture(g,line));
+   String line;while((line=reader.readLine())!=null){Integer id=cache.get(line);if(id==null){id=texture(g,line);cache.put(line,id);}list.add(id);}android.util.Log.i("GTA","Textures: "+list.size()+" logical / "+cache.size()+" unique");
   }catch(Exception e){android.util.Log.e("GTA","Original sprite atlas",e);}
   int[] ids=new int[list.size()];for(int i=0;i<ids.length;i++)ids[i]=list.get(i);
   return ids;

@@ -56,11 +56,14 @@ struct Car {original::Vehicle v;bool dead=false;float jam=0,respawn=0;};
 struct StreetProp {original::Prop p;bool broken=false;float hp=40;};
 struct Bullet {float x,y,vx,vy,life,r;int damage;bool player;int floor,room;};
 inline float segmentT(float x,float y,float ax,float ay,float bx,float by){float dx=bx-ax,dy=by-ay,dd=dx*dx+dy*dy;return dd>0?std::clamp(((x-ax)*dx+(y-ay)*dy)/dd,0.f,1.f):0;}
-struct Ped {original::Ped p;float x,y,hp,phase=0,angle=0,attack=0;bool moving=false;int state=0,corner=0,mag=0;float reload=0,windup=0,ko=0,respawn=0;};
+struct Ped {original::Ped p;float x,y,hp,phase=0,angle=0,attack=0;bool moving=false;int state=0,corner=0,mag=0;float reload=0,windup=0,ko=0,respawn=0,navTimer=0,navX=0,navY=0;int cross=-1,crossPhase=0;};
 struct Item {original::Pickup p;bool taken=false;};
 struct Input {float x=0,y=0;bool run=false,fire=false;};
+}
+#include "navigation.hpp"
+namespace port {
 struct Game {
- Stats stats;Mission mission;float x=original::spawnX,y=original::spawnY,angle=pi/2,walk=0,cooldown=0,clock=0;bool moving=false,running=false,seen=false,disguised=false,wasStairs=false;int inCar=-1,upper=0,lastInterior=-1,suspectCar=-1;float stairCooldown=0,lastX=0,lastY=0,unseen=0,searchRadius=160;uint32_t randomState=101;float danger=0;std::vector<StreetProp> props;std::vector<Bullet> bullets;std::vector<int> sounds;int cut=-1,speech=-1;float speechTime=0;bool muted=false;std::vector<Car> cars;std::vector<Ped> peds;std::vector<Item> items;
+ Stats stats;Mission mission;float x=original::spawnX,y=original::spawnY,angle=pi/2,walk=0,cooldown=0,clock=0;bool moving=false,running=false,seen=false,disguised=false,wasStairs=false;int inCar=-1,upper=0,lastInterior=-1,suspectCar=-1;float stairCooldown=0,lastX=0,lastY=0,unseen=0,searchRadius=160;Navigator navigator;uint32_t randomState=101;float danger=0;std::vector<StreetProp> props;std::vector<Bullet> bullets;std::vector<int> sounds;int cut=-1,speech=-1;float speechTime=0;bool muted=false;std::vector<Car> cars;std::vector<Ped> peds;std::vector<Item> items;
  Game(){reset();}
  void reset(){stats={};mission={};x=original::spawnX;y=original::spawnY;angle=pi/2;walk=cooldown=clock=0;moving=running=false;inCar=-1;upper=0;lastInterior=-1;suspectCar=-1;stairCooldown=0;wasStairs=seen=disguised=false;lastX=x;lastY=y;unseen=0;searchRadius=160;randomState=101;danger=0;bullets.clear();sounds.clear();cut=-1;speech=-1;speechTime=0;props.clear();for(auto p:original::props)props.push_back({p});cars.clear();peds.clear();items.clear();for(auto v:original::vehicles)cars.push_back({v});for(auto p:original::peds){peds.push_back({p,p.x,p.y,p.hp});peds.back().corner=p.corner;peds.back().mag=p.mag;}for(auto i:original::pickups)items.push_back({i});}
  void sound(int i){if(!muted&&sounds.size()<32)sounds.push_back(i);}
@@ -142,7 +145,7 @@ struct Game {
  auto p=resolve(v.x+std::cos(v.angle)*v.speed*dt,v.y+std::sin(v.angle)*v.speed*dt,22);v.x=p.x;v.y=p.y;if(p.hit){v.angle=std::atan2(target.y-v.y,target.x-v.x);v.speed=std::min(v.speed,45.f);}
  }
  void respawnPolice(float dt){
- for(auto&p:peds){if(p.hp>0||!eq(p.p.kind,"cop"))continue;if(p.respawn<=0){p.respawn=cooldownRespawn(random());continue;}p.respawn-=dt;if(p.respawn<=0){auto pos=resolve(original::precinctX,original::precinctY,15);p.x=pos.x;p.y=pos.y;p.hp=p.p.hp;p.state=0;p.mag=p.p.mag;p.reload=p.windup=p.ko=p.attack=0;}}
+ for(auto&p:peds){if(p.hp>0||!eq(p.p.kind,"cop"))continue;if(p.respawn<=0){p.respawn=cooldownRespawn(random());continue;}p.respawn-=dt;if(p.respawn<=0){auto pos=resolve(original::precinctX,original::precinctY,15);p.x=pos.x;p.y=pos.y;p.hp=p.p.hp;p.state=0;p.mag=p.p.mag;p.reload=p.windup=p.ko=p.attack=0;p.navTimer=0;p.cross=-1;}}
  for(auto&c:cars){if(!c.dead||(!eq(c.v.kind,"police")&&!eq(c.v.kind,"swat")))continue;if(c.respawn<=0){c.respawn=cooldownRespawn(random());continue;}c.respawn-=dt;if(c.respawn<=0){int count=sizeof(original::precinctLanes)/sizeof(original::precinctLanes[0]);auto l=original::precinctLanes[std::min(count-1,int(random()*count))];auto a=original::nodes[l.from],b=original::nodes[l.to];c.v.prev=l.from;c.v.next=l.to;c.v.x=(a.x+b.x)*.5f+(l.x-b.x);c.v.y=(a.y+b.y)*.5f+(l.y-b.y);c.v.angle=std::atan2(b.y-a.y,b.x-a.x);c.v.hp=c.v.maxHp;c.v.speed=0;c.v.driver=2;c.dead=false;c.jam=0;}}
  }
  bool clearLine(float ax,float ay,float bx,float by)const{
@@ -199,14 +202,38 @@ struct Game {
  bool cop=eq(p.p.kind,"cop"),civil=eq(p.p.kind,"pedestrian"),boss=eq(p.p.kind,"boss");
  if(eq(p.p.kind,"vinnie")){p.angle=std::atan2(dy,dx);p.moving=false;return;}
  bool los=d<440&&!upper&&clearLine(p.x,p.y,x,y);
- if(civil){if(danger>0&&d<340)p.state=2;if(p.state==2&&d>480)p.state=0;if(p.state==2){tx=p.x-dx/d*240;ty=p.y-dy/d*240;speed*=1.85f;}}
+ if(civil){if(danger>0&&d<340){p.state=2;p.cross=-1;}if(p.state==2&&d>480)p.state=0;if(p.state==2){tx=p.x-dx/d*240;ty=p.y-dy/d*240;speed*=1.85f;}}
  else if((cop&&stats.wanted>0&&(seen||d<420||p.state==1))||(!cop&&(p.state==1||((boss||mission.chapter>1)&&d<(boss?420:270)&&los))))p.state=1;else if(cop&&!stats.wanted)p.state=0;
  if(p.state==1&&!civil){tx=cop&&!seen?lastX:x;ty=cop&&!seen?lastY:y;speed*=cop&&stats.wanted>=2?1.35f:1.f;
  if(los&&d<=235&&(!cop||seen)){float side=p.p.id%2?1.f:-1.f;tx=p.x+(-dy/d*side-(d<140?dx/d*.65f:0))*100;ty=p.y+(dx/d*side-(d<140?dy/d*.65f:0))*100;speed*=.85f;}
  bool canShoot=los&&(!cop||seen)&&d<260&&p.reload<=0&&p.mag>0;
  if(!canShoot)p.windup=0;else if(p.windup>0){p.windup-=dt;speed*=.25f;if(p.windup<=0){emitBullet(p.x,p.y,std::atan2(dy,dx),550,420,5,boss?12:7,false,0,inside(p.x,p.y));p.mag--;p.attack=boss?.68f+random()*.28f:1.35f+random()*.55f;if(p.mag<=0)p.reload=p.p.reload;}}else if(p.attack<=0)p.windup=.22f;
- }else if(p.state==0){if(p.p.homeR>0){float a=clock*.12f+p.p.id;tx=p.p.homeX+std::cos(a)*p.p.homeR*.55f;ty=p.p.homeY+std::sin(a)*p.p.homeR*.55f;speed*=.45f;}
- else {auto b=city::blocks[std::clamp(p.p.block,0,int(sizeof(city::blocks)/sizeof(city::blocks[0]))-1)];auto corner=[&](){int c=(p.corner%4+4)%4;tx=b.x+(c==1||c==2?b.w+16:-16);ty=b.y+(c>=2?b.h+16:-16);};corner();if(dist(p.x,p.y,tx,ty)<22){p.corner=(p.corner+p.p.patrol+4)%4;corner();}}}
+ }else if(p.state==0){
+ bool routine=false;
+ if(civil&&p.p.id>=1&&p.p.id<=int(sizeof(original::routines)/sizeof(original::routines[0]))&&p.cross<0){
+  const auto r=original::routines[p.p.id-1][std::clamp(int(dayHour(clock)*2),0,47)];
+  if(r.valid){routine=true;tx=r.x;ty=r.y;if(dist(p.x,p.y,tx,ty)<26){if(!r.idle){p.moving=false;return;}float a=clock*.08f+p.p.id;tx+=std::cos(a)*18;ty+=std::sin(a)*18;speed*=.42f;}}
+ }
+ if(!routine&&p.p.homeR>0){float a=clock*.12f+p.p.id;tx=p.p.homeX+std::cos(a)*p.p.homeR*.55f;ty=p.p.homeY+std::sin(a)*p.p.homeR*.55f;speed*=.45f;}
+ else if(!routine){
+  auto corner=[&](){auto b=city::blocks[std::clamp(p.p.block,0,int(sizeof(city::blocks)/sizeof(city::blocks[0]))-1)];int c=(p.corner%4+4)%4;tx=b.x+(c==1||c==2?b.w+16:-16);ty=b.y+(c>=2?b.h+16:-16);};corner();
+  if(p.cross<0&&dist(p.x,p.y,tx,ty)<22){
+   if(civil&&random()<.44f){int axis=random()<.5f?0:1;for(int k=0;k<int(sizeof(original::crosswalks)/sizeof(original::crosswalks[0]));k++){auto c=original::crosswalks[k];if(c.block==p.p.block&&c.corner==p.corner&&(p.cross<0||c.axis==axis))p.cross=k;}p.crossPhase=0;}
+   if(p.cross<0){p.corner=(p.corner+p.p.patrol+4)%4;corner();}
+  }
+  if(p.cross>=0){auto c=original::crosswalks[p.cross];tx=c.cx;ty=c.cy;
+   if(p.crossPhase==0&&dist(p.x,p.y,tx,ty)<14)p.crossPhase=1;
+   if(p.crossPhase==1){if(signal(c.node,clock,c.axis==0)!=0){p.moving=false;return;}p.crossPhase=2;}
+   if(p.crossPhase==2){tx=c.fx;ty=c.fy;speed*=1.12f;if(dist(p.x,p.y,tx,ty)<14){p.p.block=c.destBlock;p.corner=c.destCorner;p.cross=-1;corner();}}
+  }
+ }
+ }
+ // A* uses the exact original weighted navigation grid, with limited work per replan.
+ p.navTimer-=dt;
+ if(p.cross<0&&dist(p.x,p.y,tx,ty)>18&&(!clearLine(p.x,p.y,tx,ty)||dist(p.x,p.y,tx,ty)>220)){
+  if(p.navTimer<=0||dist(p.x,p.y,p.navX,p.navY)<12){auto q=navigator.next(p.x,p.y,tx,ty,[&](float a,float b,float c,float d){return clearLine(a,b,c,d);});p.navX=q.x;p.navY=q.y;p.navTimer=.52f+random()*.24f;}
+  tx=p.navX;ty=p.navY;
+ }else p.navTimer=0;
  float dd=dist(tx,ty,p.x,p.y);p.moving=dd>8;if(!p.moving)return;float a=std::atan2(ty-p.y,tx-p.x);float best=dd;Position selected{p.x,p.y,false};for(float off:{0.f,.6f,-.6f,1.2f,-1.2f}){auto q=resolve(p.x+std::cos(a+off)*speed*dt,p.y+std::sin(a+off)*speed*dt,13);float score=dist(q.x,q.y,tx,ty);if(score<best){best=score;selected=q;}}float moved=dist(p.x,p.y,selected.x,selected.y);p.moving=moved>.01f;if(p.moving){p.angle=std::atan2(selected.y-p.y,selected.x-p.x);p.phase+=moved;p.x=selected.x;p.y=selected.y;}
  }
  void step(Input i,float dt){

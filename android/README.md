@@ -14,3 +14,6 @@ Original opening dialogue and camera coordinates plus mission dialogue exported 
 
 ## 0.6
 Traffic AI now ports lane transitions, weighted straight preference, police routing, smooth turns, signal stopping, blockers and jam bypass. Pedestrians use original speed/home/patrol data, civilian flee, hostile chase/strafe and reload/windup states. Police respawn at precinct after 60–120 seconds. Native pedestrian navigation is still local obstacle avoidance, not original A*, daily routines/crosswalks remain incomplete; traffic uses deterministic native RNG and approximate pursuit scoring, so full parity is not claimed.
+
+## 0.7
+Weighted bounded A* uses the exact original navigation grid, with diagonal corner checks and cached replans. Original daily citizen schedule targets are exported at half-hour boundaries; crosswalk state follows original transition coordinates and signal rules. Identical pixel payloads share GPU texture IDs; animation frame lookup is indexed once. These optimizations require runtime profiling and navigation parity remains approximate (different heap tie handling and partial route decisions).

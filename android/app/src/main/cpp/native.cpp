@@ -5,6 +5,8 @@
 #include <vector>
 #include <string>
 #include <algorithm>
+#include <unordered_map>
+#include <array>
 #include "gameplay.hpp"
 namespace {
 port::Game game;port::Input input;int W=1,H=1;bool paused=false,started=false;float zoom=1.48f;std::vector<GLuint> tex;auto last=std::chrono::steady_clock::now();
@@ -15,9 +17,11 @@ void quad(float x,float y,float w,float h,int t=-1,bool flip=false){
  glEnable(GL_TEXTURE_2D);glBindTexture(GL_TEXTURE_2D,tex[t]);glEnableClientState(GL_TEXTURE_COORD_ARRAY);glTexCoordPointer(2,GL_FLOAT,0,uv);glDrawArrays(GL_TRIANGLE_FAN,0,4);glDisableClientState(GL_TEXTURE_COORD_ARRAY);glDisable(GL_TEXTURE_2D);}
  else if(t==-1)glDrawArrays(GL_TRIANGLE_FAN,0,4);
 }
+using AnimTable=std::array<std::vector<int>,12>;
+const auto& animCache(){static const auto cache=[](){std::unordered_map<std::string,AnimTable> m;for(auto f:original::animations)m[f.key][f.d*4+f.s].push_back(f.tex);return m;}();return cache;}
 int anim(const char* key,float angle,int state,float phase){
  float x=std::cos(angle),y=std::sin(angle);int dir=std::abs(y)>std::abs(x)*1.15f?(y<0?1:0):2;
- std::vector<int> list;for(auto f:original::animations)if(port::eq(key,f.key)&&f.d==dir&&f.s==state)list.push_back(f.tex);
+ const auto& cache=animCache();auto it=cache.find(key);static const std::vector<int> empty;const auto& list=it==cache.end()?empty:it->second[dir*4+state];
  if(list.empty()&&state!=0)return anim(key,angle,0,phase);if(list.empty()&&!port::eq(key,"player"))return anim("player",angle,state,phase);
  return list.empty()?-2:list[int(std::abs(phase))%list.size()];
 }

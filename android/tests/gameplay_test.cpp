@@ -21,5 +21,10 @@ int main(){int n=0;
  g.reset();for(auto&p:g.peds)if(port::eq(p.p.kind,"cop")){p.hp=0;p.respawn=.01f;g.respawnPolice(.02f);assert(p.hp>0&&port::dist(p.x,p.y,original::precinctX,original::precinctY)<40);n++;break;}
  g.reset();for(auto&c:g.cars)if(c.v.driver==1){g.traffic(c,.016f);assert(std::isfinite(c.v.x)&&std::isfinite(c.v.angle)&&c.v.speed>=0);n++;break;}
  g.reset();for(auto&p:g.peds)if(port::eq(p.p.kind,"vinnie")){float x=p.x,y=p.y;g.stepPed(p,.05f);assert(p.x==x&&p.y==y&&!p.moving);n++;break;}
+ static_assert(sizeof(original::navGrid)==original::navCols*original::navRows);
+ int passable=0;for(auto c:original::navGrid)if(c)passable++;assert(passable>0);n++;
+ auto wp=g.navigator.next(original::spawnX,original::spawnY,original::clubX,original::clubY,[&](float a,float b,float c,float d){return g.clearLine(a,b,c,d);});assert(std::isfinite(wp.x)&&std::isfinite(wp.y)&&g.navigator.expanded<=320);n++;
+ for(auto c:original::crosswalks){assert(c.node>=0&&c.node<int(sizeof(original::nodes)/sizeof(original::nodes[0]))&&c.destCorner>=0&&c.destCorner<4);n++;}
+ int routines=0;for(auto& day:original::routines)for(auto r:day)if(r.valid){assert(std::isfinite(r.x)&&std::isfinite(r.y));routines++;n++;}assert(routines>0);
  std::cout<<"Native gameplay checks: "<<n<<" passed (reference fixtures + mission/scene smoke)\n";
 }

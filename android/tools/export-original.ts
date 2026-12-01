@@ -2,7 +2,7 @@
 import { chromium } from 'playwright';
 import { mkdirSync,writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { CITY_BUILDINGS, getBuildingWallRect, getBuildingDepthSortY, ROAD_NODES, getLaneTargetPoint, WEAPON_SPECS, createInitialPlayerStats, createInitialMissionState, getDayNightState, applyDamageToPlayer, startPlayerReload,finishPlayerReload,evaluateMissionProgress, getBuildingOpenHours, isBuildingOpenAtHour, getBuildingStairs, extractSecondFloorObstacles, CITY_DOORWAYS, CITY_SOLID_RECTS, getIntersectionSignalPhase, OPENING_CUTSCENE_BEATS, getPrecinctSpawnPoint, getPrecinctRoadNodes } from '../../src/gameLogic';
+import { CITY_BUILDINGS, getBuildingWallRect, getBuildingDepthSortY, ROAD_NODES, getLaneTargetPoint, WEAPON_SPECS, createInitialPlayerStats, createInitialMissionState, getDayNightState, applyDamageToPlayer, startPlayerReload,finishPlayerReload,evaluateMissionProgress, getBuildingOpenHours, isBuildingOpenAtHour, getBuildingStairs, extractSecondFloorObstacles, CITY_DOORWAYS, CITY_SOLID_RECTS, getIntersectionSignalPhase, OPENING_CUTSCENE_BEATS, getPrecinctSpawnPoint, getPrecinctRoadNodes, CITY_NAV_GRID, NAV_CELL, NAV_COLS, NAV_ROWS, getDesiredCitizenRoutineTarget, buildCornerCrosswalkTransition } from '../../src/gameLogic';
 const out=resolve('android/app/src/main/assets'),gen=resolve('android/app/src/main/cpp/generated');
 mkdirSync(out,{recursive:true});mkdirSync(gen,{recursive:true});
 const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
@@ -60,8 +60,10 @@ try {
  const arr=(type:string,name:string,rows:string[])=>'inline const '+type+' '+name+'[]={\n'+rows.join(',\n')+'\n};\n';
  const texKeys=Object.keys(data.images);const idx=(s:string)=>texKeys.indexOf(s);
  if(!data.anims.player?.down_idle?.length||data.vehicles.length<50||data.pedestrians.length<100)throw Error('Incomplete original export');
- for(const [name,t] of Object.entries(data.images))writeFileSync(out+'/'+name+'.png',Buffer.from(t.png,'base64'));
- writeFileSync(out+'/original_names.txt',texKeys.join('\n')+'\n');
+ const unique=new Map<string,string>(), aliases:string[]=[];
+ for(const name of texKeys){const t=data.images[name],key=t.w+':'+t.h+':'+t.png;let canonical=unique.get(key);if(!canonical){canonical=name;unique.set(key,name);writeFileSync(out+'/'+name+'.png',Buffer.from(t.png,'base64'));}aliases.push(canonical);}
+ writeFileSync(out+'/original_names.txt',aliases.join('\n')+'\n');
+ console.log('TEXTURE DEDUP',texKeys.length,'logical',unique.size,'unique');
  let h='#pragma once\nnamespace original {\nstruct Tex {int w,h,tw,th;};\nstruct Tile {int tex;float x,y,w,h;};\nstruct Building {const char* id;float x,y,w,h,sort;int roof,closed,inside,upper;};\nstruct Anim {const char* key;int d,s,frame,tex;};\nstruct Vehicle {int id;const char* kind;float x,y,angle,speed,maxSpeed,hp,maxHp;int driver,prev,next,tex,wreck;};\nstruct Ped {int id;const char* kind;float x,y,hp;const char* anim;int block,corner;float speed=55;int mag=12;float reload=1.5f;float homeX=0,homeY=0,homeR=0;int patrol=1;};\nstruct Prop {const char* kind;float x,y;int tex;};\nstruct Pickup {const char* kind;float x,y;int amount,tex;};\nstruct Node {float x,y;int neighbors[4];};\nstruct Lane {int from,to;float x,y;};\nstruct Facility {int open,close;float sx,sy;bool stairs;};\nstruct Obstacle {int building;float x,y,w,h;};\nstruct SightRect {float x,y,w,h;};\n';
  h+=arr('Tex','textures',texKeys.map(k=>{let t=data.images[k];return '{'+[t.w,t.h,t.tw,t.th].join(',')+'}';}));
  h+=arr('Tile','tiles',data.tiles.map((t:any)=>'{'+idx(t.name)+','+rect(t)+'}'));
@@ -90,6 +92,13 @@ try {
  const precinct=getPrecinctSpawnPoint();
  h+='inline constexpr float precinctX='+f(precinct.x)+',precinctY='+f(precinct.y)+';\n';
  h+=arr('Lane','precinctLanes',getPrecinctRoadNodes().map(n=>{const p=getLaneTargetPoint(n.prevNodeIndex,n.targetNodeIndex);return '{'+[n.prevNodeIndex,n.targetNodeIndex,f(p.x),f(p.y)].join(',')+'}';}));
+ h+='inline constexpr int navCell='+NAV_CELL+',navCols='+NAV_COLS+',navRows='+NAV_ROWS+';\n';
+ h+='inline constexpr unsigned char navGrid[]={'+Array.from(CITY_NAV_GRID).join(',')+'};\n';
+ h+='struct Routine {float x,y;bool idle,valid;};\n';
+ h+='inline constexpr Routine routines[][48]={\n'+data.pedestrians.map((p:any)=>'{'+Array.from({length:48},(_,i)=>{const r=getDesiredCitizenRoutineTarget(p,i/2);return r?'{'+[f(r.x),f(r.y),r.idleAtTarget?'true':'false','true'].join(',')+'}':'{0,0,false,false}';}).join(',')+'}').join(',\n')+'\n};\n';
+ h+='struct Crosswalk {int node,block,corner,axis,destBlock,destCorner;float cx,cy,fx,fy;};\n';
+ const crosses:string[]=[];for(let b=0;b<12;b++)for(let c=0;c<4;c++)for(const axis of ['ew','ns'] as const){const q=buildCornerCrosswalkTransition(b,c,axis);if(q&&q.axis===axis)crosses.push('{'+[q.nodeIdx,b,c,axis==='ns'?1:0,q.destBlockIndex,q.destCornerIndex,f(q.curbX),f(q.curbY),f(q.farX),f(q.farY)].join(',')+'}');}
+ h+=arr('Crosswalk','crosswalks',crosses);
  h+='}\n';writeFileSync(gen+'/original.hpp',h);
  console.log('ORIGINAL EXPORT',texKeys.length,'textures',data.vehicles.length,'vehicles',data.pedestrians.length,'NPCs',data.tiles.length,'map tiles',data.props.length,'props');
  // Generate authoritative reference fixtures for native unit tests.
