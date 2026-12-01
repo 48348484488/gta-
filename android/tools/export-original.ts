@@ -1,6 +1,6 @@
 // Build-time only: use the original game's own pixel pipeline; Android runtime is C++.
 import { chromium } from 'playwright';
-import { mkdirSync,writeFileSync } from 'node:fs';
+import { mkdirSync,writeFileSync,readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { CITY_BUILDINGS, getBuildingWallRect, getBuildingDepthSortY, ROAD_NODES, getLaneTargetPoint, WEAPON_SPECS, createInitialPlayerStats, getDayNightState, applyDamageToPlayer, startPlayerReload,finishPlayerReload, getBuildingOpenHours, isBuildingOpenAtHour, getBuildingStairs, extractSecondFloorObstacles, CITY_DOORWAYS, CITY_SOLID_RECTS, getIntersectionSignalPhase, getPrecinctSpawnPoint, getPrecinctRoadNodes, CITY_NAV_GRID, NAV_CELL, NAV_COLS, NAV_ROWS, getDesiredCitizenRoutineTarget, buildCornerCrosswalkTransition, ROAD_WIDTH, getCharacterDepthSortY, LANE_OFFSET, getSidewalkCorner, stepOffscreenRoadVehicle, stepOffscreenPedestrian, separatePedestrianPair, getBuildingRoomRects, getBuildingContainingPoint, stepVehiclePhysics, findSafeVehicleExit, resolveCityPropCollisions, PARTICLE_COLORS, createParticlePool, spawnBurst, stepParticles } from '../../src/gameLogic';
 const out=resolve('android/app/src/main/assets'),gen=resolve('android/app/src/main/cpp/generated');
@@ -62,6 +62,18 @@ try {
  const f=(v:any)=>{if(!Number.isFinite(Number(v)))throw Error('Nonfinite scene value '+v);return Number(v).toFixed(5)+'f';};
  const rect=(b:any)=>[b.x,b.y,b.w,b.h].map(f).join(',');
  const arr=(type:string,name:string,rows:string[])=>'inline const '+type+' '+name+'[]={\n'+rows.join(',\n')+'\n};\n';
+ // Load the previously approved body-part atlas, preserving all source pivots and PNG artwork.
+ const atlas=JSON.parse(readFileSync('android/approved-assets/atlas.json','utf8'));
+ if(Object.keys(atlas).length!==46)throw Error('Approved atlas incomplete');
+ const cards=await page.evaluate(async(atlas)=>{
+  const result:Record<string,{png:string,w:number,h:number,tw:number,th:number}>={};
+  for(const [name,t] of Object.entries(atlas) as [string,any][]){
+   const im=new Image();im.src=t.src;await im.decode();if(im.width!==t.w||im.height!==t.h)throw Error('Atlas size '+name);
+   const c=document.createElement('canvas');c.width=2**Math.ceil(Math.log2(t.w));c.height=2**Math.ceil(Math.log2(t.h));
+   c.getContext('2d')!.drawImage(im,0,0);result['rig_'+name]={png:c.toDataURL('image/png').split(',')[1],w:t.w,h:t.h,tw:c.width,th:c.height};
+  }return result;
+ },atlas);
+ Object.assign(data.images,cards);
  const texKeys=Object.keys(data.images);const idx=(s:string)=>texKeys.indexOf(s);
  if(!data.anims.player?.down_idle?.length||data.vehicles.length<50||data.pedestrians.length<100)throw Error('Incomplete original export');
  const unique=new Map<string,string>(), aliases:string[]=[];
@@ -110,6 +122,8 @@ try {
  h+=arr('Color','particleColors',PARTICLE_COLORS.map(c=>'{'+[1,3,5].map(i=>f(parseInt(c.slice(i,i+2),16)/255)).join(',')+'}'));
  h+='struct Shutter {int building;float x,y,w,h;bool house;};\n';
  h+=arr('Shutter','shutters',CITY_DOORWAYS.flatMap(d=>{const i=CITY_BUILDINGS.findIndex(b=>b.id===d.buildingId);if(i<0)return [];const b=CITY_BUILDINGS[i];if(d.side==='north'&&!b.openInterior)return [];const horiz=d.side==='north'||d.side==='south',span=Math.min(28,Math.max(14,(horiz?d.w:d.h)-8));const x=horiz?Math.round(d.cx-span*.5):d.side==='west'?d.x:d.x+d.w-6,y=horiz?(d.side==='north'?d.y:d.y+d.h-6):Math.round(d.cy-span*.5);return ['{'+[i,...[x,y,horiz?span:6,horiz?6:span].map(f),b.kind==='house'||b.id==='safehouse'?'true':'false'].join(',')+'}'];}));
+ h+='struct RigPart {const char* name;int tex;float w,h,px,py,ex,ey;bool segment;};\n';
+ h+=arr('RigPart','rigParts',Object.entries(atlas).map(([name,t]:[string,any])=>'{'+[quote(name),idx('rig_'+name),...[t.w,t.h,...t.p,...(t.end||[0,0])].map(f),t.end?'true':'false'].join(',')+'}'));
  h+='}\n';writeFileSync(gen+'/original.hpp',h);
  console.log('ORIGINAL EXPORT',texKeys.length,'textures',data.vehicles.length,'vehicles',data.pedestrians.length,'NPCs',data.tiles.length,'map tiles',data.props.length,'props');
  // Generate authoritative reference fixtures for native unit tests.

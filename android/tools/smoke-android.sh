@@ -50,6 +50,7 @@ adb exec-out screencap -p > android-smoke/title.png
 tap_button 'Jogar Agora'
 wait_log 'GAMEPLAY_START' 40
 wait_log 'PLAY_STATE' 25
+wait_log 'ARTICULATED_RENDER cards=' 20
 adb exec-out screencap -p > android-smoke/free-roam.png
 coords=$(button_bounds 'Atirar')
 read -r x y x1 y1 x2 y2 <<< "$coords"

@@ -1,0 +1,63 @@
+#pragma once
+#include "skeleton.hpp"
+#include "generated/original.hpp"
+#include <vector>
+#include <string>
+#include <array>
+#include <cmath>
+namespace articulated {
+using skeleton::V;using skeleton::Pose;
+struct P {float x,y;};
+inline P operator+(P a,P b){return {a.x+b.x,a.y+b.y};}
+inline P operator-(P a,P b){return {a.x-b.x,a.y-b.y};}
+inline P operator*(P a,float k){return {a.x*k,a.y*k};}
+inline float cross2(P a,P b){return a.x*b.y-a.y*b.x;}
+constexpr float scale=32.f,artScale=.145f;
+struct View {
+ float heading,c,s;
+ explicit View(float a):heading(a),c(std::cos(a)),s(std::sin(a)){}
+ P project(V v)const{return {scale*(-s*v.x+c*v.y),scale*(.45f*(c*v.x+s*v.y)-v.z)};}
+ float depth(V v)const{return c*v.x+s*v.y;}
+ P shadow(V v)const{return {scale*(-s*v.x+c*v.y+.42f*v.z),scale*.45f*(c*v.x+s*v.y+.25f*v.z)};}
+};
+struct Card {int tex;std::array<P,4> corners;float layer;};
+inline const original::RigPart* part(const std::string& name){for(auto& p:original::rigParts)if(name==p.name)return &p;return nullptr;}
+inline Card build(const original::RigPart&p,P anchor,P target,float flip,float order,bool stretch){
+ P src{p.ex*flip*artScale,p.ey*artScale},dst=target-anchor;
+ float orig=std::hypot(src.x,src.y),len=std::hypot(dst.x,dst.y),angle=std::atan2(dst.y,dst.x)-std::atan2(src.y,src.x);
+ float ca=std::cos(angle),sa=std::sin(angle),ux=orig>.001f?src.x/orig:1,uy=orig>.001f?src.y/orig:0;
+ float ratio=std::clamp(len/std::max(.001f,orig),.35f,1.7f);
+ Card out{p.tex,{},order};float xs[]={0,p.w,p.w,0},ys[]={0,0,p.h,p.h};
+ for(int i=0;i<4;i++){P q{(xs[i]-p.px)*artScale*flip,(ys[i]-p.py)*artScale};if(stretch&&p.segment&&orig>.001f){float along=q.x*ux+q.y*uy;q.x+=ux*along*(ratio-1);q.y+=uy*along*(ratio-1);q={q.x*ca-q.y*sa,q.x*sa+q.y*ca};}out.corners[i]=anchor+q;}return out;
+}
+// Directional textures are attached to projected 3D joints, not whole-body animation frames.
+inline std::vector<Card> cards(const Pose& pose,float heading,bool armed){
+ View v(heading);auto&j=pose.j;char dir=v.s>.707106f?'F':v.s<-.707106f?'B':'S';std::string prefix(1,dir);
+ float flip=dir=='S'&&v.c<0?-1.f:1.f;
+ std::vector<Card> out;out.reserve(16);
+ auto put=[&](std::string name,int a,int b,float order){if(auto p=part(name))out.push_back(build(*p,v.project(j[a]),v.project(j[b<0?a:b]),flip,order,b>=0));};
+ auto limb=[&](const char* name,int k){return prefix+name+(dir=='S'?"":std::to_string(dir=='B'?1-k:k));};
+ for(int k=0;k<2;k++){
+  int a=4+3*k,l=10+3*k;float z=v.depth(j[a])>v.depth(j[4+3*(1-k)])?3.f:-3.f;
+  put(limb("thigh",k),l,l+1,z-.2f);put(limb("calf",k),l+1,l+2,z-.1f);put(limb("foot",k),l+2,-1,z);
+  put(limb("upper",k),a,a+1,z+.1f);put(limb("lower",k),a+1,a+2,z+.2f);put(limb("hand",k),a+2,-1,z+.3f);
+ }
+ put(prefix+"pelvis",0,1,0);put(prefix+"torso",1,2,.1f);put(prefix+"head",2,-1,.2f);
+ if(armed)put("gun",9,-1,5);
+ std::stable_sort(out.begin(),out.end(),[](auto a,auto b){return a.layer<b.layer;});return out;
+}
+// Invisible 3D proxy casts a single silhouette hull; no visible mesh or double-blended triangles.
+inline std::vector<P> shadow(const Pose&p,float heading){
+ View v(heading);std::vector<P> pts;pts.reserve(1440);skeleton::proxy(p,[&](V a,V b,V c){pts.push_back(v.shadow(a));pts.push_back(v.shadow(b));pts.push_back(v.shadow(c));});
+ std::sort(pts.begin(),pts.end(),[](P a,P b){return a.x<b.x||(a.x==b.x&&a.y<b.y);});
+ std::vector<P> hull;hull.reserve(64);
+ for(auto q:pts){while(hull.size()>=2&&cross2(hull.back()-hull[hull.size()-2],q-hull.back())<=0)hull.pop_back();hull.push_back(q);}
+ size_t lower=hull.size();for(int i=int(pts.size())-2;i>=0;i--){auto q=pts[i];while(hull.size()>lower&&cross2(hull.back()-hull[hull.size()-2],q-hull.back())<=0)hull.pop_back();hull.push_back(q);}if(hull.size()>1)hull.pop_back();return hull;
+}
+inline Pose pose(float distance,float speed,bool aim,float relative,float clock,float recoil){
+ Pose p=skeleton::make(distance,speed,aim,relative);
+ if(speed<1&&!aim){float breath=.012f*std::sin(clock*2.8f);for(int k=0;k<10;k++)p.j[k].z+=breath;}
+ if(aim&&recoil>0){for(int k=0;k<2;k++){int a=4+k*3;V target=p.j[a+2]-V{-std::sin(relative),std::cos(relative),0}*(.035f*std::clamp(recoil,0.f,1.f));skeleton::solve(p.j[a],target,{k?.3f:-.3f,0,-1},.26f,.25f,p.j[a+1],p.j[a+2]);}}
+ return p;
+}
+}

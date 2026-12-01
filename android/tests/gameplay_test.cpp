@@ -1,6 +1,7 @@
 #include "../app/src/main/cpp/gameplay.hpp"
 #include "../app/src/main/cpp/menu.hpp"
 #include "../app/src/main/cpp/skeleton.hpp"
+#include "../app/src/main/cpp/articulated.hpp"
 #include "../app/src/main/cpp/traffic_visual.hpp"
 #include "../app/src/main/cpp/generated/fixtures.hpp"
 #include <cassert>
@@ -81,5 +82,9 @@ int main(){int n=0;
  g.x=v.x;g.y=v.y;g.cars[0].v.kind="police";g.carToggle();assert(g.inCar==0&&g.stats.wanted==1);n++;
  g.reset();g.peds.clear();g.cars.clear();g.items.clear();g.x=v.x;g.y=v.y;g.cars.push_back({v});g.stats.wanted=2;g.suspectCar=-1;g.carToggle();assert(g.disguised&&!g.seen&&g.stats.wanted==2);n++;
  g.reset();g.peds.clear();g.cars.clear();g.items.clear();g.stats.wanted=1;g.stats.heat=.01f;g.police(.05f);assert(g.stats.wanted==0&&!g.seen&&!g.disguised&&!g.floatingTexts.empty());n++;
+ assert(sizeof(original::rigParts)/sizeof(original::rigParts[0])==46);n++;
+ for(int a=0;a<32;a++)for(float speed:{0.f,175.f,245.f})for(bool aim:{false,true}){
+  float heading=a*2*port::pi/32;auto p=articulated::pose(a*9,speed,aim,0,1.2f,.4f);auto cards=articulated::cards(p,heading,aim);assert(cards.size()==(aim?16u:15u));for(auto c:cards){assert(c.tex>=0&&c.tex<int(sizeof(original::textures)/sizeof(original::textures[0])));for(auto q:c.corners)assert(std::isfinite(q.x)&&std::isfinite(q.y)&&std::abs(q.x)<100&&std::abs(q.y)<100);assert(std::abs(articulated::cross2(c.corners[1]-c.corners[0],c.corners[3]-c.corners[0]))>0.001f);}auto hull=articulated::shadow(p,heading);assert(hull.size()>=3&&hull.size()<100);for(auto q:hull)assert(std::isfinite(q.x)&&std::isfinite(q.y));n++;
+ }
  std::cout<<"Native gameplay checks: "<<n<<" passed (reference fixtures + free-roam smoke)\n";
 }

@@ -23,7 +23,7 @@ final class NativeHud extends View {
  panel(c,10,65,244,62);label(c,words[0],18,81,13,0xffffce73,true);wrap(c,words[1],18,97,227,2);
  float x=W-252;panel(c,x,10,242,52);label(c,"CAIXA",x+8,23,10,0xff94a3b8,true);label(c,String.format(new Locale("pt","BR"),"$%,d",s[2]),x+8,46,23,0xff34d399,true);label(c,s[3]==0?"PROCURADO":s[4]==1?"AVISTADO":s[4]==2?"DISFARCE":"BUSCANDO",x+110,23,10,0xffcbd5e1,true);for(int i=0;i<5;i++)label(c,i<s[3]?"★":"☆",x+109+i*19,44,19,i<s[3]?(s[4]==2?0xff22d3ee:0xfffbbf24):0xff64748b,true);label(c,String.format(Locale.US,"%02d:%02d",s[11]/60,s[11]%60),x+184,57,10,0xfffbbf24,true);
  panel(c,x,68,242,40);String[] names={"PUNHOS","PISTOLA","SMG"};label(c,names[Math.max(0,Math.min(2,s[5]))],x+8,83,12,0xffffd582,true);label(c,s[5]==0?"∞":s[6]+"/"+s[7]+"  ·  "+s[8],x+8,100,14,0xff7dd3fc,true);if(s[9]>=0){label(c,"RECARREGANDO",x+114,83,10,0xfffbbf24,true);bar(c,x+114,91,118,s[9],0xfffbbf24);}else if(s[12]>0){label(c,s[14]+" km/h · MOTOR "+s[13]+"%",x+105,100,11,0xffe2e8f0,true);}
- label(c,"FPS "+s[19]+(s[15]>0?" · 2º ANDAR":""),W/2-43,15,10,0xffe2e8f0,true);
+ label(c,"FPS "+s[19]+(s.length>27&&s[27]!=0?" · 2.5D":" · 2D")+(s[15]>0?" · 2º ANDAR":""),W/2-43,15,10,0xffe2e8f0,true);
  if(words[3]!=null&&!words[3].isEmpty()){panel(c,W*.30f,H-150,W*.40f,25);label(c,words[3],W*.30f+9,H-133,12,0xffffce73,true);}
  if(words[2]!=null&&!words[2].isEmpty()){panel(c,W*.23f,H-215,W*.54f,58);wrap(c,words[2],W*.23f+10,H-197,W*.54f-20,3);}
  if(!words[4].isEmpty()){panel(c,W*.32f,H*.27f,W*.36f,26);label(c,words[4],W*.32f+8,H*.27f+17,12,0xff34d399,true);}
