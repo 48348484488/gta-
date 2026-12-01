@@ -21,7 +21,8 @@ jobs:
           bun install --frozen-lockfile
           bun test tests/engine.test.ts
           bun add --no-save playwright@1.56.1
-          bunx playwright install --with-deps chromium
+          bunx playwright install chromium
+          bunx playwright install-deps chromium || (sleep 5; sudo apt-get -o Acquire::Retries=3 update && bunx playwright install-deps chromium)
       - name: Export original processed art and world
         run: |
           bun run build

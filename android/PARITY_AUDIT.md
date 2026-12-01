@@ -193,3 +193,6 @@ Menu and phase handling (v0.15), then exact offscreen movement, hostile target s
 
 ## v0.18 update
 `isPointInRoomUnion`, `getBuildingContainingPoint`, `findSafeVehicleExit`, and isolated `stepVehiclePhysics` have native counterparts and generated original reference cases. `resolveCityPropCollisions` now includes fountain, exact center fallback and independent car penalties. Full collision-order equivalence pending; v0.17 and v0.18 CI not yet confirmed at commit time.
+
+## v0.19 update
+`addFloatingText` and NPC speech lifetime now have native state and world-position projection, with bounded queue and host tests. Exact pixel font, all original triggers, lightmap compositing and visual comparison remain pending. Fixes v0.18 host test variable conflict and retries browser dependency installation.

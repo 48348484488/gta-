@@ -50,3 +50,6 @@ Ports hostile target scoring, cop defense of civilians, allied projectile filter
 
 ## 0.18 — room union and vehicle physics
 Exports real ground-floor room rectangles and open-interior flags. Implements original room membership with inset probes, safe vehicle exit candidate order and fallback, separate wall and street-prop vehicle collision with original radii and speed penalties, and park fountain collision. Generated direct TS fixtures cover room membership, unobstructed driving, and vehicle exit at road nodes. Full wall/corner collision ordering and all indoor trajectories still require validation. No art replacement.
+
+## 0.19 — original floating messages and NPC speech
+Restores timed world-positioned pickup, reload, wanted and reward labels, and timed NPC speech for civilian panic, police investigation and combat. Uses Android Canvas overlay projected from native world coordinates, so typography and occlusion are not yet pixel-identical. Corrects v0.18 conflicting test variable and splits browser download from dependency installation with retry. v0.17 failed due to Ubuntu package download; v0.18 failed compiling test source before APK. Full runtime smoke remains unverified.

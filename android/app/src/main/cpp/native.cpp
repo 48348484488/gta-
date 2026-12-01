@@ -71,7 +71,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nat
  if(a==0){clear();menu.toggle(game.cut,game.stats.health,game.mission.completed);return;}
  if(p!=port::Phase::Playing)return;
  if(a>=20&&a<=22){game.select(a-20);return;}
- if(a==1)game.carToggle();else if(a==2){if(game.stats.startReload())game.sound(11);}else if(a==3)game.select((game.stats.weapon+1)%(game.stats.hasSmg?3:2));else if(a==4)game.clock+=720;else if(a==6)zoom=zoom>1.6f?1.48f:2.0f;else if(a==7)game.interact();
+ if(a==1)game.carToggle();else if(a==2){if(game.inCar<0&&game.stats.startReload()){game.sound(11);game.floating(game.x,game.y-26,"RECARREGANDO...",0xfffbbf24);}}else if(a==3)game.select((game.stats.weapon+1)%(game.stats.hasSmg?3:2));else if(a==4)game.clock+=720;else if(a==6)zoom=zoom>1.6f?1.48f:2.0f;else if(a==7)game.interact();
 }
 extern "C" JNIEXPORT jstring JNICALL Java_com_urbanpixel_gtanative_MainActivity_nativeHud(JNIEnv* e,jclass){
  if(game.cut>=0){auto s=original::opening[game.cut];std::string v=std::string(s.speaker)+": "+s.text;return e->NewStringUTF(v.c_str());}
@@ -96,6 +96,19 @@ extern "C" JNIEXPORT jobjectArray JNICALL Java_com_urbanpixel_gtanative_MainActi
  else if(port::dist(game.x,game.y,400,1502)<=56)context="Pay'n'Spray · $250";
  else {int room=game.inside(game.x,game.y);if(room>=0){auto f=original::facilities[room];if(f.stairs&&port::dist(game.x,game.y,f.sx,f.sy)<=30)context=game.upper?"Descer escada":"Subir escada";}if(context.empty())for(auto c:game.cars)if(!c.dead&&port::dist(game.x,game.y,c.v.x,c.v.y)<72){context="Entrar no veículo";break;}}
  jobjectArray a=e->NewObjectArray(5,e->FindClass("java/lang/String"),nullptr);const char* v[]={card.speaker,card.text,speech.c_str(),context.c_str(),game.noticeTime>0?game.notice.c_str():""};for(int i=0;i<5;i++){jstring s=e->NewStringUTF(v[i]);e->SetObjectArrayElement(a,i,s);e->DeleteLocalRef(s);}return a;
+}
+extern "C" JNIEXPORT jobjectArray JNICALL Java_com_urbanpixel_gtanative_MainActivity_nativeLabels(JNIEnv*e,jclass){
+ std::vector<std::string> labels;
+ auto add=[&](float x,float y,float alpha,uint32_t col,bool bubble,const std::string&text){
+  if(x<viewX||x>viewX+viewW||y<viewY||y>viewY+viewH||labels.size()>=80)return;
+  labels.push_back(std::to_string((x-viewX)/viewW)+"\t"+std::to_string((y-viewY)/viewH)+"\t"+std::to_string(alpha)+"\t"+std::to_string(col)+"\t"+(bubble?"1":"0")+"\t"+text);
+ };
+ if(menu.phase(game.cut,game.stats.health,game.mission.completed)==port::Phase::Playing){
+  for(auto&f:game.floatingTexts)add(f.x,f.y,std::min(1.f,f.life/.4f),f.color,false,f.text);
+  for(auto&p:game.peds)if(p.hp>0&&p.speechTimer>0&&!game.upper)add(p.x,p.y-34,1,0xfff8fafc,true,p.speechText);
+ }
+ auto arr=e->NewObjectArray(labels.size(),e->FindClass("java/lang/String"),nullptr);
+ for(int i=0;i<int(labels.size());i++){auto st=e->NewStringUTF(labels[i].c_str());e->SetObjectArrayElement(arr,i,st);e->DeleteLocalRef(st);}return arr;
 }
 extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nativeFrame(JNIEnv*,jclass){
  auto now=std::chrono::steady_clock::now();float dt=std::chrono::duration<float>(now-last).count();last=now;perfTime+=dt;perfFrames++;if(perfTime>=1){fps=perfFrames/perfTime;perfFrames=0;perfTime=0;}if(++totalFrames==120)__android_log_print(ANDROID_LOG_INFO,"GTA","RUNTIME_READY fps=%.1f",fps);auto phase=menu.phase(game.cut,game.stats.health,game.mission.completed);if(phase==port::Phase::Playing)sim.advance(dt,[&](float tick){

@@ -25,7 +25,7 @@ public class MainActivity extends Activity {
  static native void nativeAim(float x,float y);
  static native void nativeReleaseAim();
  NativeHud hud; int frames;
- static native void nativeBest(int best); volatile int bestSaved=500; static native int[] nativeStatus(); static native String[] nativeText(); android.media.SoundPool audio; int[] tones=new int[13]; View storyControls,gameControls,joystick,topControls,titleControls,pauseControls,endControls;
+ static native void nativeBest(int best); volatile int bestSaved=500; static native int[] nativeStatus(); static native String[] nativeText(); static native String[] nativeLabels(); android.media.SoundPool audio; int[] tones=new int[13]; View storyControls,gameControls,joystick,topControls,titleControls,pauseControls,endControls;
  static native int[] nativeSounds(); static native boolean nativeStory();
  static native void nativeToggle(int action);
  GLSurfaceView gl;
@@ -69,7 +69,7 @@ public class MainActivity extends Activity {
   gl.setRenderer(new GLSurfaceView.Renderer(){
    public void onSurfaceCreated(GL10 g,EGLConfig c){nativeInit(0,0,0);nativeRig(rigTextures(g));}
    public void onSurfaceChanged(GL10 g,int w,int h){nativeSize(w,h);}
-   public void onDrawFrame(GL10 g){nativeBest(bestSaved);nativeFrame();for(int id:nativeSounds())if(id>=0&&id<tones.length&&audio!=null)audio.play(tones[id],1,1,1,0,1);if(++frames%12==0){int[] s=nativeStatus();String[] words=nativeText();int phase=s[16];runOnUiThread(()->{if(hud!=null)hud.update(s,words);if(s.length>=21&&s[20]>bestSaved){bestSaved=s[20];getPreferences(MODE_PRIVATE).edit().putInt("vice_pixel_best_money",bestSaved).apply();}if(storyControls!=null){storyControls.setVisibility(phase==1?View.VISIBLE:View.GONE);gameControls.setVisibility(phase==0?View.VISIBLE:View.GONE);joystick.setVisibility(phase==0?View.VISIBLE:View.GONE);topControls.setVisibility(phase==0?View.VISIBLE:View.GONE);titleControls.setVisibility(phase==5?View.VISIBLE:View.GONE);pauseControls.setVisibility(phase==2?View.VISIBLE:View.GONE);endControls.setVisibility(phase==3||phase==4?View.VISIBLE:View.GONE);}});}}
+   public void onDrawFrame(GL10 g){nativeBest(bestSaved);nativeFrame();for(int id:nativeSounds())if(id>=0&&id<tones.length&&audio!=null)audio.play(tones[id],1,1,1,0,1);if(++frames%12==0){int[] s=nativeStatus();String[] words=nativeText(),labels=nativeLabels();int phase=s[16];runOnUiThread(()->{if(hud!=null)hud.update(s,words,labels);if(s.length>=21&&s[20]>bestSaved){bestSaved=s[20];getPreferences(MODE_PRIVATE).edit().putInt("vice_pixel_best_money",bestSaved).apply();}if(storyControls!=null){storyControls.setVisibility(phase==1?View.VISIBLE:View.GONE);gameControls.setVisibility(phase==0?View.VISIBLE:View.GONE);joystick.setVisibility(phase==0?View.VISIBLE:View.GONE);topControls.setVisibility(phase==0?View.VISIBLE:View.GONE);titleControls.setVisibility(phase==5?View.VISIBLE:View.GONE);pauseControls.setVisibility(phase==2?View.VISIBLE:View.GONE);endControls.setVisibility(phase==3||phase==4?View.VISIBLE:View.GONE);}});}}
   });
   FrameLayout root=new FrameLayout(this);root.addView(gl);
   hud=new NativeHud(this);root.addView(hud,new FrameLayout.LayoutParams(-1,-1));
