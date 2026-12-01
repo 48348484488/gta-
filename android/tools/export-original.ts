@@ -2,7 +2,7 @@
 import { chromium } from 'playwright';
 import { mkdirSync,writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { CITY_BUILDINGS, getBuildingWallRect, getBuildingDepthSortY, ROAD_NODES, getLaneTargetPoint, WEAPON_SPECS, createInitialPlayerStats, createInitialMissionState, getDayNightState, applyDamageToPlayer, startPlayerReload,finishPlayerReload,evaluateMissionProgress, getBuildingOpenHours, isBuildingOpenAtHour, getBuildingStairs, extractSecondFloorObstacles, CITY_DOORWAYS, CITY_SOLID_RECTS, getIntersectionSignalPhase, OPENING_CUTSCENE_BEATS, getPrecinctSpawnPoint, getPrecinctRoadNodes, CITY_NAV_GRID, NAV_CELL, NAV_COLS, NAV_ROWS, getDesiredCitizenRoutineTarget, buildCornerCrosswalkTransition } from '../../src/gameLogic';
+import { CITY_BUILDINGS, getBuildingWallRect, getBuildingDepthSortY, ROAD_NODES, getLaneTargetPoint, WEAPON_SPECS, createInitialPlayerStats, createInitialMissionState, getDayNightState, applyDamageToPlayer, startPlayerReload,finishPlayerReload,evaluateMissionProgress, getBuildingOpenHours, isBuildingOpenAtHour, getBuildingStairs, extractSecondFloorObstacles, CITY_DOORWAYS, CITY_SOLID_RECTS, getIntersectionSignalPhase, OPENING_CUTSCENE_BEATS, getPrecinctSpawnPoint, getPrecinctRoadNodes, CITY_NAV_GRID, NAV_CELL, NAV_COLS, NAV_ROWS, getDesiredCitizenRoutineTarget, buildCornerCrosswalkTransition, ROAD_WIDTH, getCharacterDepthSortY } from '../../src/gameLogic';
 const out=resolve('android/app/src/main/assets'),gen=resolve('android/app/src/main/cpp/generated');
 mkdirSync(out,{recursive:true});mkdirSync(gen,{recursive:true});
 const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
@@ -38,6 +38,7 @@ try {
     const frames=Array.isArray(raw)?raw:[raw];
     res[d+'_'+s]=frames.map((c:HTMLCanvasElement,i:number)=>image(prefix+'_'+d+'_'+s+'_'+i,c));
    }
+   res.flash=[image(prefix+'_flash',a.flash)];
    anims[prefix]=res;
   }
   for(const [key,a] of Object.entries(g.animSets))anim(key,a);
@@ -73,6 +74,8 @@ try {
  h+=arr('Building','buildings',CITY_BUILDINGS.map(b=>{const w=getBuildingWallRect(b);return '{'+[quote(b.id),rect(w),f(getBuildingDepthSortY(b)),idx('roof_'+b.id),idx('closed_'+b.id),idx('inside_'+b.id+'_1'),idx('inside_'+b.id+'_2')].join(',')+'}';}));
  const frames:string[]=[];for(const [key,a] of Object.entries(data.anims))for(const [d,dir] of ['down','up','side'].entries())for(const [s,state] of ['idle','walk','run','shoot'].entries())(a[dir+'_'+state]||[]).forEach((n:string,i:number)=>frames.push('{'+[quote(key),d,s,i,idx(n)].join(',')+'}'));
  h+=arr('Anim','animations',frames);
+ h+='struct FlashArt {const char* key;int tex;};\n';
+ h+=arr('FlashArt','flashArt',Object.entries(data.anims).map(([k,a])=>'{'+quote(k)+','+idx(a.flash?.[0]||'')+'}'));
  h+=arr('Vehicle','vehicles',data.vehicles.map((v:any)=>'{'+[v.id,quote(v.kind),...([v.x,v.y,v.angle,v.speed,v.maxSpeed,v.hp,v.maxHp].map(f)),v.driver==='none'?0:v.driver==='cop'?2:1,v.prevNodeIndex,v.targetNodeIndex,idx(v.sprite),idx(v.wreck)].join(',')+'}'));
  h+=arr('Ped','peds',data.pedestrians.map((p:any,i:number)=>'{'+[i+1,quote(p.kind),f(p.x),f(p.y),f(p.hp??100),quote(p.anim),p.patrolBlockIndex??0,p.patrolCornerIndex??0,f(p.speed??55),p.maxMag??12,f(p.reloadDuration??1.5),f(p.homeAnchor?.x??0),f(p.homeAnchor?.y??0),f(p.homeAnchor?.radius??0),p.patrolDir??1].join(',')+'}'));
  h+=arr('Prop','props',data.props.map((p:any)=>'{'+[quote(p.kind),f(p.x),f(p.y),idx(p.sprite)].join(',')+'}'));
@@ -86,6 +89,7 @@ try {
  h+=arr('Obstacle','doors',CITY_DOORWAYS.map(d=>'{'+CITY_BUILDINGS.findIndex(b=>b.id===d.buildingId)+','+rect(d)+'}'));
  h+=arr('Obstacle','upperSolids',CITY_BUILDINGS.flatMap((b,i)=>getBuildingStairs(b)?extractSecondFloorObstacles(b).map(r=>'{'+i+','+rect(r)+'}'):[]));
  h+=arr('SightRect','sight',CITY_SOLID_RECTS.filter(r=>r.isWall||r.blocksBullets).map(r=>'{'+rect(r)+'}'));
+ h+='inline constexpr float roadHalf='+f(ROAD_WIDTH/2)+',characterSortOffset='+f(getCharacterDepthSortY(0))+';\n';
  h+=arr('int','signalStagger',ROAD_NODES.map(n=>String((n.row+n.col)%2*6)));
  h+='struct Speech {const char* speaker;const char* text;float x,y;};\n';
  h+=arr('Speech','opening',OPENING_CUTSCENE_BEATS.map(s=>'{'+[quote(s.speaker),quote(s.text),f(s.camX),f(s.camY)].join(',')+'}'));

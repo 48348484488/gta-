@@ -1,4 +1,5 @@
 #include "../app/src/main/cpp/gameplay.hpp"
+#include "../app/src/main/cpp/traffic_visual.hpp"
 #include "../app/src/main/cpp/generated/fixtures.hpp"
 #include <cassert>
 #include <iostream>
@@ -39,5 +40,11 @@ int main(){int n=0;
  g.updateFx(.7f);assert(g.flashes.empty()&&g.particles.empty());n++;
  g.burst(0,0,1000,3,100,3);assert(g.particles.size()==384);n++;
  assert(original::fx_explosion>=0&&original::fx_bullet_0>=0&&original::fx_bullet_3>=0);n++;
+ port::TrafficGeometry traffic;assert(!traffic.poles.empty()&&!traffic.bars.empty());n++;
+ for(auto p:traffic.poles){assert(p.node>=0&&p.node<int(sizeof(original::nodes)/sizeof(original::nodes[0])));auto q=original::nodes[p.node];assert(std::abs(std::abs(p.x-q.x)-original::roadHalf-10)<.01f&&std::abs(std::abs(p.y-q.y)-original::roadHalf-10)<.01f);n++;}
+ for(auto b:traffic.bars){assert(b.w>0&&b.h>0);n++;}
+ assert(port::reloadProgress(.5f,1)==.5f&&port::reloadProgress(2,1)==0&&port::reloadProgress(0,1)==1);n+=3;
+ bool hasFlash=false;for(auto a:original::flashArt)if(port::eq(a.key,"player")&&a.tex>=0)hasFlash=true;assert(hasFlash);n++;
+ g.reset();g.select(0);g.fire();assert(g.melee>.19f);n++;
  std::cout<<"Native gameplay checks: "<<n<<" passed (reference fixtures + mission/scene smoke)\n";
 }

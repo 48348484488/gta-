@@ -7,8 +7,8 @@ android {
         applicationId 'com.urbanpixel.gtanative'
         minSdk 23
         targetSdk 35
-        versionCode 11
-        versionName '0.11-original-native'
+        versionCode 12
+        versionName '0.12-original-native'
         ndk { abiFilters (project.findProperty('smokeAbi') ?: 'arm64-v8a').toString() }
         externalNativeBuild { cmake { cppFlags '-std=c++17 -Wall -Wextra' } }
     }

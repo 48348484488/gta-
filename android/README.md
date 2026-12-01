@@ -29,3 +29,6 @@ Ports police hearing with wall attenuation, 5.5-second investigation and 0.75-se
 
 ## 0.11
 Exports original explosion, projectile and muzzle-flash sprites. Native particles use bounded lifetimes and independent visual RNG; restores original street-prop geometry and outside actors while inside buildings. Traffic signal art is exported but not drawn yet. Runtime CI runs on a separate runner with 2048M userdata after v0.8 failed before app startup due to insufficient disk. Still no confirmed Android runtime or skeletal conversion; original art is preserved.
+
+## 0.12
+Original traffic-pole sprite and synchronized red/yellow/green glow, stop-bar geometry, original character depth sort and hit-flash art, KO fade, pickup shadows, emergency lights, reload progress indicators and melee arc. Added geometry and state checks. Emergency light rendering is a simplified ring, not full original glow; no 3D skeletal conversion or visual runtime parity is claimed.

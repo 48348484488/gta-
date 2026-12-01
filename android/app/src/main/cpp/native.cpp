@@ -8,10 +8,11 @@
 #include <unordered_map>
 #include <array>
 #include "gameplay.hpp"
+#include "traffic_visual.hpp"
 #include "lighting.hpp"
 #include <android/log.h>
 namespace {
-port::Game game;port::Input input;port::FixedClock sim;int W=1,H=1;bool paused=false,started=false;float zoom=1.48f,viewX=0,viewY=0,viewW=1,viewH=1,fps=0,perfTime=0;int perfFrames=0,totalFrames=0;bool showMap=true;std::vector<GLuint> tex;auto last=std::chrono::steady_clock::now();
+port::Game game;const port::TrafficGeometry trafficArt;port::Input input;port::FixedClock sim;int W=1,H=1;bool paused=false,started=false;float zoom=1.48f,viewX=0,viewY=0,viewW=1,viewH=1,fps=0,perfTime=0;int perfFrames=0,totalFrames=0;bool showMap=true;std::vector<GLuint> tex;auto last=std::chrono::steady_clock::now();
 void color(float r,float g,float b,float a=1){glColor4f(r,g,b,a);}
 void quad(float x,float y,float w,float h,int t=-1,bool flip=false){
  GLfloat v[]={x,y,x+w,y,x+w,y+h,x,y+h};glVertexPointer(2,GL_FLOAT,0,v);
@@ -29,12 +30,14 @@ int anim(const char* key,float angle,int state,float phase){
 }
 void line(float x,float y,float a,float b){GLfloat v[]={x,y,a,b};glVertexPointer(2,GL_FLOAT,0,v);glDrawArrays(GL_LINES,0,2);}
 void ring(float x,float y,float rx,float ry){GLfloat v[64];for(int i=0;i<32;i++){float a=i*2*port::pi/32;v[i*2]=x+rx*std::cos(a);v[i*2+1]=y+ry*std::sin(a);}glVertexPointer(2,GL_FLOAT,0,v);glDrawArrays(GL_LINE_LOOP,0,32);}
-void actor(const char* key,float x,float y,float angle,int state,float phase,bool dead=false){
- color(1,1,1);quad(x-12,y+11,24,10,original::shadow);glPushMatrix();glTranslatef(x,y,0);
- if(dead)glRotatef(90,0,0,1);
- quad(-25,-34,50,50,anim(key,angle,state,phase),std::cos(angle)<0&&std::abs(std::cos(angle))>=std::abs(std::sin(angle))/1.15f);
+int flashArt(const char* key){static const auto cache=[](){std::unordered_map<std::string,int> m;for(auto a:original::flashArt)m[a.key]=a.tex;return m;}();auto i=cache.find(key);return i==cache.end()?-1:i->second;}
+void actor(const char* key,float x,float y,float angle,int state,float phase,bool dead=false,float opacity=1,float hit=0,const char* kind=""){
+ color(opacity,opacity,opacity,opacity);if(!dead)quad(x-12,y+11,24,10,original::shadow);glPushMatrix();glTranslatef(x,y,0);
+ if(dead){glRotatef(90,0,0,1);quad(-12,11,24,10,original::shadow);}
+ int tx=hit>0?flashArt(key):-1;if(tx<0)tx=anim(key,angle,state,phase);
+ quad(-25,-34,50,50,tx,std::cos(angle)<0&&std::abs(std::cos(angle))>=std::abs(std::sin(angle))/1.15f);
  glPopMatrix();
- if(port::eq(key,"player")){color(.13f,.82f,.93f,1);glLineWidth(2);ring(x,y+16,15,7);}
+ if(!dead&&(port::eq(key,"player")||port::eq(kind,"vinnie")||port::eq(kind,"boss"))){if(port::eq(kind,"boss"))color(1,.74f,.14f);else color(.13f,.82f,.93f);glLineWidth(2);ring(x,y+16,15,7);}
 }
 struct Draw {float y;int kind,i;};
 bool visible(float x,float y,float cx,float cy,float vw,float vh){return x>=cx-110&&y>=cy-110&&x<=cx+vw+110&&y<=cy+vh+110;}
@@ -77,21 +80,27 @@ extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nat
  glClear(GL_COLOR_BUFFER_BIT);float scale=zoom*std::max(1.f,H/540.f),vw=W/scale,vh=H/scale;float focusX=game.cut>=0?original::opening[game.cut].x:game.x,focusY=game.cut>=0?original::opening[game.cut].y:game.y;float cx=std::clamp(focusX-vw/2,0.f,std::max(0.f,city::width-vw)),cy=std::clamp(focusY-vh/2,0.f,std::max(0.f,city::height-vh));
  viewX=cx;viewY=cy;viewW=vw;viewH=vh;glMatrixMode(GL_PROJECTION);glLoadIdentity();glOrthof(cx,cx+vw,cy+vh,cy,-1,1);glMatrixMode(GL_MODELVIEW);glLoadIdentity();
  color(1,1,1);for(auto t:original::tiles)if(t.x+t.w>=cx&&t.x<=cx+vw&&t.y+t.h>=cy&&t.y<=cy+vh)quad(t.x,t.y,t.w,t.h,t.tex);
- int inside=game.cut<0?game.inside(game.x,game.y):-1;std::vector<Draw> q;int j=0;
+ int inside=game.cut<0?game.inside(game.x,game.y):-1;std::vector<Draw> q;q.reserve(256);int j=0;
  for(auto b:original::buildings){if(j==inside&&b.inside>=0){int tx=game.upper&&b.upper>=0?b.upper:b.inside;auto m=original::textures[tx];quad(b.x,b.y,m.w,m.h,tx);}else if(b.x+b.w>=cx-90&&b.x<=cx+vw+90&&b.y+b.h>=cy-90&&b.y<=cy+vh+90)q.push_back({b.sort,0,j});j++;}
+ color(.41f,.42f,.42f,.42f);for(auto s:trafficArt.bars)if(visible(s.x,s.y,cx,cy,vw,vh)&&port::signal(s.node,game.clock,s.ns)!=2)quad(s.x,s.y,s.w,s.h);
+ for(int i=0;i<int(trafficArt.poles.size());i++){auto p=trafficArt.poles[i];if(visible(p.x,p.y,cx,cy,vw,vh))q.push_back({p.y+2,6,i});}
  j=0;for(auto p:game.props){if(!game.upper&&!p.broken&&visible(p.p.x,p.p.y,cx,cy,vw,vh))q.push_back({p.p.y+4,1,j});j++;}
  for(int i=0;i<int(game.cars.size());i++){auto v=game.cars[i].v;if(!game.upper&&visible(v.x,v.y,cx,cy,vw,vh))q.push_back({v.y+16,2,i});}
- for(int i=0;i<int(game.peds.size());i++){auto&p=game.peds[i];if(!game.upper&&visible(p.x,p.y,cx,cy,vw,vh)&&(game.inside(p.x,p.y)<0||game.inside(p.x,p.y)==inside))q.push_back({p.y+16,3,i});}
+ for(int i=0;i<int(game.peds.size());i++){auto&p=game.peds[i];if(!game.upper&&visible(p.x,p.y,cx,cy,vw,vh)&&(game.inside(p.x,p.y)<0||game.inside(p.x,p.y)==inside))q.push_back({p.y+original::characterSortOffset,3,i});}
  for(int i=0;i<int(game.items.size());i++){auto&p=game.items[i];if(!game.upper&&!p.taken&&(game.inside(p.p.x,p.p.y)<0||game.inside(p.p.x,p.p.y)==inside)&&visible(p.p.x,p.p.y,cx,cy,vw,vh))q.push_back({p.p.y+8,4,i});}
- if(game.inCar<0)q.push_back({game.y+16,5,0});std::stable_sort(q.begin(),q.end(),[](auto a,auto b){return a.y<b.y||(a.y==b.y&&a.kind<b.kind);});
+ if(game.inCar<0)q.push_back({game.y+original::characterSortOffset,5,0});std::stable_sort(q.begin(),q.end(),[](auto a,auto b){auto order=[](int k){return k==0?0:k==1||k==4||k==6?1:k==2?2:k==3?3:4;};return a.y<b.y||(a.y==b.y&&order(a.kind)<order(b.kind));});
  for(auto d:q){color(1,1,1);switch(d.kind){
  case 0:{auto b=original::buildings[d.i];int tx=!game.open(d.i)&&b.closed>=0?b.closed:b.roof;if(tx>=0){auto m=original::textures[tx];quad(b.x,b.y,m.w,m.h,tx);}break;}
  case 1:{auto p=game.props[d.i].p;bool tree=port::eq(p.kind,"palm"),lamp=port::eq(p.kind,"lamp");bool bench=port::eq(p.kind,"bench"),hydrant=port::eq(p.kind,"hydrant");float w=tree?40:lamp||bench?28:hydrant?20:22,h=tree?52:lamp?36:22,top=tree?44:lamp?34:bench?12:13;quad(p.x-10,p.y-3,20,9,original::shadow);quad(p.x-w/2,p.y-top,w,h,p.tex);break;}
- case 2:{auto c=game.cars[d.i];auto v=c.v;glPushMatrix();glTranslatef(v.x,v.y,0);glRotatef((v.angle+port::pi/2)*180/port::pi,0,0,1);quad(-16,-29,36,64,original::shadow);quad(-26,-40,52,80,c.dead&&v.wreck>=0?v.wreck:v.tex);if(!c.dead&&v.driver){if(port::night(game.clock)>=.25f){color(1,.95f,.8f);quad(-13,-34,5,4);quad(8,-34,5,4);}color(.8f,.08f,.08f);quad(-13,30,5,3);quad(8,30,5,3);}glPopMatrix();break;}
- case 3:{auto&p=game.peds[d.i];actor(p.p.anim,p.x,p.y,p.angle,p.windup>0?3:p.moving?(p.state==2?2:1):0,p.moving?p.phase/(p.state==2?20:18):game.clock*2.4f,p.hp<=0);break;}
- case 4:{auto&p=game.items[d.i].p;quad(p.x-16,p.y-16+std::sin(game.clock*4)*3,32,32,p.tex);break;}
- case 5:{bool shooting=game.cooldown>.04f&&game.stats.weapon!=0;int state=shooting?3:game.moving?(game.running?2:1):0;actor("player",game.x,game.y,shooting?game.aim:game.angle,state,game.moving?game.walk/(game.running?20:18):game.clock*2.4f);break;}
+ case 2:{auto c=game.cars[d.i];auto v=c.v;glPushMatrix();glTranslatef(v.x,v.y,0);glRotatef((v.angle+port::pi/2)*180/port::pi,0,0,1);quad(-16,-29,36,64,original::shadow);quad(-26,-40,52,80,c.dead&&v.wreck>=0?v.wreck:v.tex);if(!c.dead&&v.driver){bool moto=port::eq(v.kind,"moto");if(port::night(game.clock)>=.25f){color(1,.95f,.8f);if(moto)quad(-3,-34,6,4);else{quad(-13,-34,5,4);quad(8,-34,5,4);}}float a=v.speed<8?.85f:.55f;color(.94f*a,.27f*a,.27f*a,a);if(moto)quad(-3,28,6,3);else{quad(-13,30,5,3);quad(8,30,5,3);}}bool nearby=game.danger>0&&port::dist(v.x,v.y,game.x,game.y)<520;bool emergency=!c.dead&&((port::eq(v.kind,"police")||port::eq(v.kind,"swat"))?(game.stats.wanted>0||nearby):port::eq(v.kind,"ambulance")&&nearby);if(emergency){bool red=std::sin(game.clock*14+v.id)>0;color(red?.39f:.10f,red?.11f:.21f,red?.11f:.42f,.42f);ring(red?-7:7,-4,17,17);}glPopMatrix();break;}
+ case 3:{auto&p=game.peds[d.i];actor(p.p.anim,p.x,p.y,p.angle,p.windup>0?3:p.moving?(p.state==2?2:1):0,p.moving?p.phase/(p.state==2?20:18):game.clock*2.4f,p.hp<=0,p.hp<=0?std::clamp(p.ko/3,.25f,1.f):1.f,p.hitFlash,p.p.kind);break;}
+ case 4:{auto&p=game.items[d.i].p;quad(p.x-11,p.y+7,22,10,original::shadow);quad(p.x-16,p.y-16+std::sin(game.clock*4.2f)*4,32,32,p.tex);break;}
+ case 5:{bool shooting=game.cooldown>.04f&&game.stats.weapon!=0;int state=shooting?3:game.moving?(game.running?2:1):0;actor("player",game.x,game.y,shooting?game.aim:game.angle,state,game.moving?game.walk/(game.running?20:18):game.clock*2.4f,false,1,game.hitFlash);break;}
+ case 6:{auto p=trafficArt.poles[d.i];int state=port::signal(p.node,game.clock,p.ns);const int glow[]={original::fx_signal_glow_0,original::fx_signal_glow_1,original::fx_signal_glow_2};quad(p.x-6,p.y-2,12,6,original::shadow);if(original::fx_signal>=0)quad(p.x-5,p.y-34,34,36,original::fx_signal);else{color(.06f,.09f,.13f);quad(p.x-5,p.y-16,10,18);}if(glow[state]>=0){color(1,1,1);auto m=original::textures[glow[state]];quad(p.x+11,p.y-22,m.w,m.h,glow[state]);}else{color(state==2?.13f:1,state==0?.17f:state==1?.8f:.77f,.18f);quad(p.x+16,p.y-17,6,6);}break;}
  }}
+ if(game.cut<0&&!game.upper){int telegraphs=0;for(auto&p:game.peds){if(p.hp<=0||!visible(p.x,p.y,cx,cy,vw,vh))continue;int room=game.inside(p.x,p.y);if(room>=0&&room!=inside)continue;if(p.windup>0&&telegraphs<3&&(!port::eq(p.p.kind,"cop")||game.stats.wanted)){color(.52f,.15f,.15f,.55f);glLineWidth(1.75f);line(p.x,p.y,game.x,game.y);telegraphs++;}if(p.reload>0){color(.06f,.09f,.16f);quad(p.x-14,p.y-30,28,5);color(.98f,.75f,.14f);quad(p.x-13,p.y-29,26*port::reloadProgress(p.reload,p.p.reload),3);}}}
+ if(game.inCar<0&&game.stats.reload>0){color(.06f,.09f,.16f);quad(game.x-16,game.y-33,32,6);color(.22f,.74f,.97f);quad(game.x-15,game.y-32,30*port::reloadProgress(game.stats.reload,port::weapons[game.stats.weapon].reload),4);}
+ if(game.melee>0){color(.99f,.90f,.54f);glLineWidth(4);for(int i=0;i<12;i++){float a=game.aim-.8f+i*1.6f/12,b=a+1.6f/12;line(game.x+34*std::cos(a),game.y+34*std::sin(a),game.x+34*std::cos(b),game.y+34*std::sin(b));}}
  if(game.cut<0&&totalFrames%120==0)__android_log_print(ANDROID_LOG_INFO,"GTA","PLAY_STATE x=%.2f y=%.2f ammo=%d hp=%d fps=%.1f",game.x,game.y,game.stats.pistol,game.stats.health,fps);
   for(auto e:game.explosions){float p=std::clamp(e.life/.55f,0.f,1.f),sz=(1+(1-p)*.8f)*68*1.35f,a=std::min(1.f,p*1.6f);color(a,a,a,a);quad(e.x-sz/2,e.y-sz/2,sz,sz,original::fx_explosion);}
  for(auto b:game.bullets)if(b.floor==game.upper&&visible(b.x,b.y,cx,cy,vw,vh)){int tx=b.kind==1?original::fx_bullet_1:b.kind==2?original::fx_bullet_2:original::fx_bullet_0;float bw=b.kind==1?22:16;glPushMatrix();glTranslatef(b.x,b.y,0);glRotatef(std::atan2(b.vy,b.vx)*180/port::pi,0,0,1);color(1,1,1);quad(-bw/2,-5,bw,10,tx);glPopMatrix();}
