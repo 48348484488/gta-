@@ -23,8 +23,8 @@ public class MainActivity extends Activity {
  static native void nativeFrame();
  static native void nativeAim(float x,float y);
  static native void nativeReleaseAim();
- NativeHud hud; int frames;
- static native void nativeBest(int best); volatile int bestSaved=500; static native int[] nativeStatus(); static native String[] nativeText(); static native String[] nativeLabels(); android.media.SoundPool audio; int[] tones=new int[13]; View gameControls,joystick,topControls,titleControls,pauseControls,endControls;
+ NativeHud hud; long lastHudMs=0; int lastPhase=-1; final java.util.concurrent.atomic.AtomicBoolean hudQueued=new java.util.concurrent.atomic.AtomicBoolean(false);
+ static native void nativeBest(int best); volatile int bestSaved=500; static native int[] nativeStatus(); static native String[] nativeText(); static native String[] nativeLabels(); final RetroAudio audio=new RetroAudio(); View gameControls,joystick,topControls,titleControls,pauseControls,endControls;
  static native int[] nativeSounds();
  static native void nativeToggle(int action);
  GLSurfaceView gl;
@@ -53,26 +53,38 @@ public class MainActivity extends Activity {
  void styleButton(Button b,String label){b.setText(label);b.setTextSize(11);b.setTextColor(0xffe2e8f0);b.setAllCaps(false);b.setMinHeight(dp(32));b.setMinimumHeight(dp(32));b.setMinWidth(dp(46));b.setMinimumWidth(dp(46));b.setPadding(dp(4),0,dp(4),0);android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setColor(0xcc0b101a);bg.setCornerRadius(dp(8));bg.setStroke(dp(1),0xff64748b);b.setBackground(bg);}
  int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
  Button action(String label,int code){
-  Button b=new Button(this);styleButton(b,label);b.setOnClickListener(v->gl.queueEvent(()->nativeToggle(code)));return b;
+  Button b=new Button(this);styleButton(b,label);b.setOnClickListener(v->{android.util.Log.i("GTA","UI_ACTION "+code);gl.queueEvent(()->nativeToggle(code));});return b;
  }
  Button hold(String label,int code){
   Button b=new Button(this);styleButton(b,label);b.setOnTouchListener((v,e)->{
-   int a=e.getActionMasked();if(a==MotionEvent.ACTION_DOWN||a==MotionEvent.ACTION_UP||a==MotionEvent.ACTION_CANCEL){
+   int a=e.getActionMasked();if(a==MotionEvent.ACTION_DOWN||a==MotionEvent.ACTION_UP||a==MotionEvent.ACTION_CANCEL){if(a==MotionEvent.ACTION_DOWN)android.util.Log.i("GTA","UI_HOLD "+code);
     boolean on=a==MotionEvent.ACTION_DOWN;if(code==0)run=on;else if(code==1)jump=on;else fire=on;send();
    }return true;
   });return b;
  }
  @Override public void onCreate(Bundle saved){
-  super.onCreate(saved);bestSaved=getPreferences(MODE_PRIVATE).getInt("vice_pixel_best_money",500);audio=new android.media.SoundPool.Builder().setMaxStreams(8).setAudioAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_GAME).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build()).build();for(int i=0;i<tones.length;i++){try(android.content.res.AssetFileDescriptor fd=getAssets().openFd("tone_"+i+".wav")){tones[i]=audio.load(fd,1);}catch(Exception e){android.util.Log.e("GTA","Tone",e);}}getWindow().getDecorView().setSystemUiVisibility(5894);
+  super.onCreate(saved);bestSaved=getPreferences(MODE_PRIVATE).getInt("vice_pixel_best_money",500);audio.init(this);getWindow().getDecorView().setSystemUiVisibility(5894);
   gl=new GLSurfaceView(this);gl.setEGLContextClientVersion(1);gl.setEGLConfigChooser(8,8,8,8,16,0);gl.setPreserveEGLContextOnPause(true);
   gl.setRenderer(new GLSurfaceView.Renderer(){
    public void onSurfaceCreated(GL10 g,EGLConfig c){nativeInit(0,0,0);nativeRig(rigTextures(g));}
    public void onSurfaceChanged(GL10 g,int w,int h){nativeSize(w,h);}
-   public void onDrawFrame(GL10 g){nativeBest(bestSaved);nativeFrame();for(int id:nativeSounds())if(id>=0&&id<tones.length&&audio!=null)audio.play(tones[id],1,1,1,0,1);if(++frames%12==0){int[] s=nativeStatus();String[] words=nativeText(),labels=nativeLabels();int phase=s[16];runOnUiThread(()->{if(hud!=null)hud.update(s,words,labels);if(s.length>=21&&s[20]>bestSaved){bestSaved=s[20];getPreferences(MODE_PRIVATE).edit().putInt("vice_pixel_best_money",bestSaved).apply();}if(gameControls!=null){gameControls.setVisibility(phase==0?View.VISIBLE:View.GONE);joystick.setVisibility(phase==0?View.VISIBLE:View.GONE);topControls.setVisibility(phase==0?View.VISIBLE:View.GONE);titleControls.setVisibility(phase==5?View.VISIBLE:View.GONE);pauseControls.setVisibility(phase==2?View.VISIBLE:View.GONE);endControls.setVisibility(phase==3?View.VISIBLE:View.GONE);}});}}
+   public void onDrawFrame(GL10 g){
+    nativeBest(bestSaved);nativeFrame();int[] state=nativeStatus();audio.setMuted(state[18]!=0);
+    for(int id:nativeSounds())audio.play(id);
+    long now=android.os.SystemClock.uptimeMillis();int phase=state[16];
+    if((phase!=lastPhase||now-lastHudMs>=100)&&hudQueued.compareAndSet(false,true)){
+     lastHudMs=now;lastPhase=phase;String[] words=nativeText(),labels=nativeLabels();
+     runOnUiThread(()->{try{
+      if(hud!=null)hud.update(state,words,labels);
+      if(state[20]>bestSaved){bestSaved=state[20];getPreferences(MODE_PRIVATE).edit().putInt("vice_pixel_best_money",bestSaved).apply();}
+      if(gameControls!=null){gameControls.setVisibility(phase==0?View.VISIBLE:View.GONE);joystick.setVisibility(phase==0?View.VISIBLE:View.GONE);topControls.setVisibility(phase==0?View.VISIBLE:View.GONE);titleControls.setVisibility(phase==5?View.VISIBLE:View.GONE);pauseControls.setVisibility(phase==2?View.VISIBLE:View.GONE);endControls.setVisibility(phase==3?View.VISIBLE:View.GONE);}
+     }finally{hudQueued.set(false);}});
+    }
+   }
   });
   FrameLayout root=new FrameLayout(this);root.addView(gl);
   hud=new NativeHud(this);root.addView(hud,new FrameLayout.LayoutParams(-1,-1));
-  View pad=new View(this);joystick=pad;android.graphics.drawable.GradientDrawable circle=new android.graphics.drawable.GradientDrawable();circle.setShape(1);circle.setColor(0x66334455);circle.setStroke(dp(2),0x99ffffff);pad.setBackground(circle);
+  View pad=new View(this);pad.setContentDescription("Joystick");joystick=pad;android.graphics.drawable.GradientDrawable circle=new android.graphics.drawable.GradientDrawable();circle.setShape(1);circle.setColor(0x66334455);circle.setStroke(dp(2),0x99ffffff);pad.setBackground(circle);
   FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(dp(112),dp(112),Gravity.BOTTOM|Gravity.LEFT);p.setMargins(dp(18),0,0,dp(18));root.addView(pad,p);
   pad.setOnTouchListener((v,e)->{int a=e.getActionMasked();if(a==MotionEvent.ACTION_UP||a==MotionEvent.ACTION_CANCEL){x=y=0;}else{
    x=Math.max(-1,Math.min(1,(e.getX()-v.getWidth()/2f)/(v.getWidth()/2f)));
@@ -88,7 +100,7 @@ public class MainActivity extends Activity {
   LinearLayout pause=new LinearLayout(this);pause.addView(action("Continuar",0));pause.addView(action("Reiniciar",15));pause.addView(action("Voltar ao Menu",14));pauseControls=pause;FrameLayout.LayoutParams modalP=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);modalP.bottomMargin=dp(40);root.addView(pause,modalP);
   LinearLayout end=new LinearLayout(this);end.addView(action("Jogar Novamente",15));end.addView(action("Menu",14));endControls=end;FrameLayout.LayoutParams endP=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);endP.bottomMargin=dp(40);root.addView(end,endP);
   gameControls.setVisibility(View.GONE);joystick.setVisibility(View.GONE);topControls.setVisibility(View.GONE);pauseControls.setVisibility(View.GONE);endControls.setVisibility(View.GONE);
-  setContentView(root);
+  setContentView(root);root.setFocusableInTouchMode(true);root.requestFocus();
  }
  boolean gameKey(int code,boolean down){
   switch(code){
@@ -109,7 +121,7 @@ public class MainActivity extends Activity {
  }
  @Override public boolean dispatchKeyEvent(KeyEvent e){if(e.getAction()==KeyEvent.ACTION_DOWN&&e.getRepeatCount()>0)return true;if(gameKey(e.getKeyCode(),e.getAction()==KeyEvent.ACTION_DOWN))return true;return super.dispatchKeyEvent(e);}
  @Override public void onBackPressed(){gl.queueEvent(()->nativeToggle(0));}
- @Override protected void onPause(){x=y=0;run=jump=fire=false;send();gl.onPause();super.onPause();}
- @Override protected void onDestroy(){if(audio!=null){audio.release();audio=null;}super.onDestroy();}
- @Override protected void onResume(){super.onResume();gl.onResume();}
+ @Override protected void onPause(){x=y=0;run=jump=fire=false;send();gl.onPause();audio.pause();super.onPause();}
+ @Override protected void onDestroy(){audio.release();super.onDestroy();}
+ @Override protected void onResume(){super.onResume();audio.resume();gl.onResume();}
 }

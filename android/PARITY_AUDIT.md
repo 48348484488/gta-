@@ -199,3 +199,6 @@ Menu and phase handling (v0.15), then exact offscreen movement, hostile target s
 
 ## v0.20 — revised acceptance scope (user requested)
 Mission and story progression are removed from the native target, not missing features. Exclude `evaluateMissionProgress`, scripted encounters, opening cutscene, objective markers, mission rewards, chapter HUD and victory screen from parity requirements. The original TS source remains unmodified. Completion now means all remaining sandbox systems operate, validated in native reference fixtures, visual comparison, long-running Android play and physical ARM64 input/audio/performance. Test free roam by visiting former objectives without scripted events, plus driving, shops, interiors, combat, police, respawn, pause and restart. No new character or rig.
+
+## v0.21
+Audio bank parameters already matched source; restored tone throttling and pitch variation, added readiness and lifecycle handling. Touch smoke tests replace unreliable keyboard-only startup. v0.20 host checks and ARM64 build passed; no claim of full Android gameplay validation. Physical-device audio/latency and graphical parity remain open.
