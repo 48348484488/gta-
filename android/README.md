@@ -20,3 +20,6 @@ Weighted bounded A* uses the exact original navigation grid, with diagonal corne
 
 ## 0.8
 Android-native HUD with original mission text and Rico portrait, vitality bars, wanted stars, ammo/reload, clock, vehicle telemetry and FPS display. Adds optional minimap, compact mobile controls, accurate world-space touch aiming, car shadows and lights, and a premultiplied low-resolution darkness mask with local lamp/door/headlight cutouts. Lighting remains a 2D approximation; the original sprite-based 2.5D art is retained (not a 3D skeletal conversion). Runtime smoke workflow builds a separate x86_64 test APK and captures a screenshot; this does not prove ARM64 physical-device FPS or gameplay parity.
+
+## 0.9
+Fixed 60 Hz simulation independent of render cadence, separate aim and locomotion angles, original walk/run/idle sprite cadence, same-weapon reload preservation, and keyboard input for emulator gameplay checks. Smoke script captures actual gameplay after skipping story and checks that a weapon input consumes ammunition. Movement delta is reported, not asserted. Original Rico art remains unchanged; skeletal conversion remains pending. Physical-device performance and full behavioral parity are not established.

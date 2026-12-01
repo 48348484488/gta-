@@ -26,5 +26,9 @@ int main(){int n=0;
  auto wp=g.navigator.next(original::spawnX,original::spawnY,original::clubX,original::clubY,[&](float a,float b,float c,float d){return g.clearLine(a,b,c,d);});assert(std::isfinite(wp.x)&&std::isfinite(wp.y)&&g.navigator.expanded<=320);n++;
  for(auto c:original::crosswalks){assert(c.node>=0&&c.node<int(sizeof(original::nodes)/sizeof(original::nodes[0]))&&c.destCorner>=0&&c.destCorner<4);n++;}
  int routines=0;for(auto& day:original::routines)for(auto r:day)if(r.valid){assert(std::isfinite(r.x)&&std::isfinite(r.y));routines++;n++;}assert(routines>0);
+ port::FixedClock clockA,clockB;int ticksA=0,ticksB=0;for(int i=0;i<30;i++)clockA.advance(1./30,[&](float){ticksA++;});for(int i=0;i<120;i++)clockB.advance(1./120,[&](float){ticksB++;});assert(ticksA==60&&ticksB==60);n++;
+ g.reset();g.setAim(0);g.fire();assert(!g.bullets.empty()&&g.bullets.back().vx>0&&std::abs(g.bullets.back().vy)<.01f);n++;
+ g.reset();g.stats.pistol=2;assert(g.stats.startReload());float reload=g.stats.reload;g.select(1);assert(g.stats.reload==reload);n++;
+ g.releaseAim();assert(!g.aimLocked&&g.aim==g.angle);n++;
  std::cout<<"Native gameplay checks: "<<n<<" passed (reference fixtures + mission/scene smoke)\n";
 }

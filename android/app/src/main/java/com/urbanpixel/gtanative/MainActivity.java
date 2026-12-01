@@ -23,6 +23,7 @@ public class MainActivity extends Activity {
  static native void nativeFrame();
  static native String nativeHud();
  static native void nativeAim(float x,float y);
+ static native void nativeReleaseAim();
  NativeHud hud; int frames;
  static native int[] nativeStatus(); static native String[] nativeText(); android.media.SoundPool audio; int[] tones=new int[13]; View storyControls,gameControls,joystick;
  static native int[] nativeSounds(); static native boolean nativeStory();
@@ -83,10 +84,28 @@ public class MainActivity extends Activity {
   FrameLayout.LayoutParams bp=new FrameLayout.LayoutParams(dp(124),-2,Gravity.RIGHT|Gravity.BOTTOM);bp.setMargins(0,0,dp(10),dp(10));root.addView(buttons,bp);
   LinearLayout top=new LinearLayout(this);top.addView(action("Pausa",0));top.addView(action("Dia/noite",4));top.addView(action("Zoom",6));top.addView(action("Reiniciar",5));top.addView(action("Som",10));top.addView(action("Mapa",11));
   FrameLayout.LayoutParams tp=new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER_HORIZONTAL|Gravity.TOP);tp.topMargin=dp(12);root.addView(top,tp);
-  gl.setOnTouchListener((v,e)->{if(e.getActionMasked()==MotionEvent.ACTION_DOWN||e.getActionMasked()==MotionEvent.ACTION_MOVE){float ax=e.getX()-v.getWidth()/2f,ay=e.getY()-v.getHeight()/2f;gl.queueEvent(()->nativeAim(ax,ay));return true;}return true;});
+  gl.setOnTouchListener((v,e)->{if(e.getActionMasked()==MotionEvent.ACTION_DOWN||e.getActionMasked()==MotionEvent.ACTION_MOVE){float ax=e.getX()-v.getWidth()/2f,ay=e.getY()-v.getHeight()/2f;gl.queueEvent(()->nativeAim(ax,ay));return true;}if(e.getActionMasked()==MotionEvent.ACTION_UP||e.getActionMasked()==MotionEvent.ACTION_CANCEL)gl.queueEvent(()->nativeReleaseAim());return true;});
   LinearLayout story=new LinearLayout(this);story.addView(action("Continuar",8));story.addView(action("Pular história",9));storyControls=story;root.addView(story,new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL));
   setContentView(root);
  }
+ boolean gameKey(int code,boolean down){
+  switch(code){
+   case KeyEvent.KEYCODE_W: case KeyEvent.KEYCODE_DPAD_UP:y=down?-1:(y<0?0:y);break;
+   case KeyEvent.KEYCODE_S: case KeyEvent.KEYCODE_DPAD_DOWN:y=down?1:(y>0?0:y);break;
+   case KeyEvent.KEYCODE_A: case KeyEvent.KEYCODE_DPAD_LEFT:x=down?-1:(x<0?0:x);break;
+   case KeyEvent.KEYCODE_D: case KeyEvent.KEYCODE_DPAD_RIGHT:x=down?1:(x>0?0:x);break;
+   case KeyEvent.KEYCODE_SHIFT_LEFT:run=down;break;
+   case KeyEvent.KEYCODE_SPACE:case KeyEvent.KEYCODE_BUTTON_R2:fire=down;break;
+   case KeyEvent.KEYCODE_F:if(down)gl.queueEvent(()->nativeToggle(1));return true;
+   case KeyEvent.KEYCODE_E:if(down)gl.queueEvent(()->nativeToggle(7));return true;
+   case KeyEvent.KEYCODE_R:if(down)gl.queueEvent(()->nativeToggle(2));return true;
+   case KeyEvent.KEYCODE_1:case KeyEvent.KEYCODE_2:case KeyEvent.KEYCODE_3:if(down)gl.queueEvent(()->nativeToggle(20+code-KeyEvent.KEYCODE_1));return true;
+   case KeyEvent.KEYCODE_ENTER:if(down)gl.queueEvent(()->nativeToggle(8));return true;
+   case KeyEvent.KEYCODE_ESCAPE:if(down)gl.queueEvent(()->{if(nativeStory())nativeToggle(9);else nativeToggle(0);});return true;
+   default:return false;
+  }send();return true;
+ }
+ @Override public boolean dispatchKeyEvent(KeyEvent e){if(e.getAction()==KeyEvent.ACTION_DOWN&&e.getRepeatCount()>0)return true;if(gameKey(e.getKeyCode(),e.getAction()==KeyEvent.ACTION_DOWN))return true;return super.dispatchKeyEvent(e);}
  @Override public void onBackPressed(){gl.queueEvent(()->nativeToggle(0));}
  @Override protected void onPause(){x=y=0;run=jump=fire=false;send();gl.onPause();super.onPause();}
  @Override protected void onDestroy(){if(audio!=null){audio.release();audio=null;}super.onDestroy();}
