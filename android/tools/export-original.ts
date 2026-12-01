@@ -2,7 +2,7 @@
 import { chromium } from 'playwright';
 import { mkdirSync,writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { CITY_BUILDINGS, getBuildingWallRect, getBuildingDepthSortY, ROAD_NODES, getLaneTargetPoint, WEAPON_SPECS, createInitialPlayerStats, createInitialMissionState, getDayNightState, applyDamageToPlayer, startPlayerReload,finishPlayerReload,evaluateMissionProgress, getBuildingOpenHours, isBuildingOpenAtHour, getBuildingStairs, extractSecondFloorObstacles, CITY_DOORWAYS, CITY_SOLID_RECTS, getIntersectionSignalPhase, OPENING_CUTSCENE_BEATS, getPrecinctSpawnPoint, getPrecinctRoadNodes, CITY_NAV_GRID, NAV_CELL, NAV_COLS, NAV_ROWS, getDesiredCitizenRoutineTarget, buildCornerCrosswalkTransition, ROAD_WIDTH, getCharacterDepthSortY, LANE_OFFSET, getSidewalkCorner, stepOffscreenRoadVehicle, stepOffscreenPedestrian, separatePedestrianPair, getBuildingRoomRects, getBuildingContainingPoint, stepVehiclePhysics, findSafeVehicleExit, resolveCityPropCollisions } from '../../src/gameLogic';
+import { CITY_BUILDINGS, getBuildingWallRect, getBuildingDepthSortY, ROAD_NODES, getLaneTargetPoint, WEAPON_SPECS, createInitialPlayerStats, getDayNightState, applyDamageToPlayer, startPlayerReload,finishPlayerReload, getBuildingOpenHours, isBuildingOpenAtHour, getBuildingStairs, extractSecondFloorObstacles, CITY_DOORWAYS, CITY_SOLID_RECTS, getIntersectionSignalPhase, getPrecinctSpawnPoint, getPrecinctRoadNodes, CITY_NAV_GRID, NAV_CELL, NAV_COLS, NAV_ROWS, getDesiredCitizenRoutineTarget, buildCornerCrosswalkTransition, ROAD_WIDTH, getCharacterDepthSortY, LANE_OFFSET, getSidewalkCorner, stepOffscreenRoadVehicle, stepOffscreenPedestrian, separatePedestrianPair, getBuildingRoomRects, getBuildingContainingPoint, stepVehiclePhysics, findSafeVehicleExit, resolveCityPropCollisions } from '../../src/gameLogic';
 const out=resolve('android/app/src/main/assets'),gen=resolve('android/app/src/main/cpp/generated');
 mkdirSync(out,{recursive:true});mkdirSync(gen,{recursive:true});
 const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
@@ -84,19 +84,13 @@ try {
  h+=arr('Lane','lanes',ROAD_NODES.flatMap(n=>n.neighbors.map(to=>{const p=getLaneTargetPoint(n.index,to);return '{'+[n.index,to,f(p.x),f(p.y)].join(',')+'}';})));
  h+='inline constexpr float spawnX='+f(data.player.x)+',spawnY='+f(data.player.y)+';\n';
  h+='inline constexpr int shadow='+idx('shadow')+';\n';
- for(const id of ['club','bank','paintspray','casino']){const p=CITY_BUILDINGS.find(b=>b.id===id)?.pad;if(!p)throw Error('Missing mission pad '+id);h+='inline constexpr float '+id+'X='+f(p.x)+','+id+'Y='+f(p.y)+';\n';}
+ for(const id of ['club','bank','paintspray','casino']){const p=CITY_BUILDINGS.find(b=>b.id===id)?.pad;if(!p)throw Error('Missing landmark pad '+id);h+='inline constexpr float '+id+'X='+f(p.x)+','+id+'Y='+f(p.y)+';\n';}
  h+=arr('Facility','facilities',CITY_BUILDINGS.map(b=>{const o=getBuildingOpenHours(b),s=getBuildingStairs(b);return '{'+[o?.openHour??-1,o?.closeHour??-1,f(s?s.x+s.w/2:0),f(s?s.y+s.h/2:0),s?'true':'false'].join(',')+'}';}));
  h+=arr('Obstacle','doors',CITY_DOORWAYS.map(d=>'{'+CITY_BUILDINGS.findIndex(b=>b.id===d.buildingId)+','+rect(d)+'}'));
  h+=arr('Obstacle','upperSolids',CITY_BUILDINGS.flatMap((b,i)=>getBuildingStairs(b)?extractSecondFloorObstacles(b).map(r=>'{'+i+','+rect(r)+'}'):[]));
  h+=arr('SightRect','sight',CITY_SOLID_RECTS.filter(r=>r.isWall||r.blocksBullets).map(r=>'{'+rect(r)+'}'));
  h+='inline constexpr float roadHalf='+f(ROAD_WIDTH/2)+',characterSortOffset='+f(getCharacterDepthSortY(0))+';\n';
  h+=arr('int','signalStagger',ROAD_NODES.map(n=>String((n.row+n.col)%2*6)));
- h+='struct Speech {const char* speaker;const char* text;float x,y;};\n';
- h+=arr('Speech','opening',OPENING_CUTSCENE_BEATS.map(s=>'{'+[quote(s.speaker),quote(s.text),f(s.camX),f(s.camY)].join(',')+'}'));
- const speeches=[],missionCards=[];let mission=createInitialMissionState(),stats=createInitialPlayerStats();
- for(let i=1;i<=5;i++){missionCards.push('{'+[quote(mission.title),quote(mission.objectiveText),'0','0'].join(',')+'}');if(i===2)stats.kills=3;if(i===4)stats.wantedLevel=0;if(i===5)mission.bossDefeated=true;const a=evaluateMissionProgress(mission,stats,mission.targetX,mission.targetY);if(!a.advanced||!a.storySpeech)throw Error('Missing story speech '+i);speeches.push('{'+[quote(a.storySpeech.speaker),quote(a.storySpeech.text),'0','0'].join(',')+'}');}
- h+=arr('Speech','missionSpeech',speeches);
- h+=arr('Speech','missionCards',missionCards);
  const rico=data.images[data.anims.player.down_idle[0]];writeFileSync(out+'/hud_rico.png',Buffer.from(rico.png,'base64'));
  const precinct=getPrecinctSpawnPoint();
  h+='inline constexpr float precinctX='+f(precinct.x)+',precinctY='+f(precinct.y)+';\n';

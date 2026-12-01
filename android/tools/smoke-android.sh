@@ -19,9 +19,6 @@ adb shell dumpsys meminfo "$pkg" > android-smoke/memory.txt
 adb shell dumpsys gfxinfo "$pkg" > android-smoke/gfxinfo.txt
 adb exec-out screencap -p > android-smoke/title.png
 adb shell input keyevent KEYCODE_ENTER
-sleep 5
-adb exec-out screencap -p > android-smoke/cutscene.png
-adb shell input keyevent KEYCODE_ESCAPE
 for i in $(seq 1 15); do adb logcat -d -s GTA:I > android-smoke/game.log; grep -q GAMEPLAY_START android-smoke/game.log && break; sleep 1; done
 grep -q GAMEPLAY_START android-smoke/game.log
 adb shell input keyevent --longpress KEYCODE_SPACE

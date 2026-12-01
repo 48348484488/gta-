@@ -9,14 +9,12 @@ int main(){int n=0;
  for(auto t:fixtures::damage){port::Stats s;s.armor=t.armor;s.health=t.health;s.damage(t.damage);assert(s.armor==t.outArmor&&s.health==t.outHealth);n++;}
  for(auto t:fixtures::reload){port::Stats s;s.weapon=t.weapon;s.pistol=s.smg=t.mag;s.reserve=t.reserve;bool ok=s.startReload();assert(ok==t.start);if(ok)s.finishReload();assert((s.weapon==2?s.smg:s.pistol)==t.outMag&&s.reserve==t.outReserve);n++;}
  for(auto t:fixtures::night){assert(std::abs(port::night(t.clock)-t.factor)<.0001f);n++;}
- port::Stats s;port::Mission m;assert(m.step(s,m.x,m.y)&&m.chapter==2&&s.money==900);s.kills=3;assert(m.step(s,0,0)&&m.chapter==3);assert(m.step(s,m.x,m.y)&&m.chapter==4&&s.wanted==3);s.wanted=0;assert(m.step(s,m.x,m.y)&&m.chapter==5&&m.bossSpawned);m.bossDefeated=true;assert(m.step(s,0,0)&&m.completed&&s.money==8200);n+=5;
  for(auto h:fixtures::hours){assert(port::buildingOpen(h.building,h.hour)==h.open);n++;}
  for(auto s:fixtures::signal){assert(port::signal(s.node,s.clock,true)==s.ns&&port::signal(s.node,s.clock,false)==s.ew);n++;}
  port::Game g;assert(g.cars.size()>=50&&g.peds.size()>=100);assert(g.stats.money==500);g.step({},.016f);assert(std::isfinite(g.x));n+=3;
  g.x=1646;g.y=368;assert(g.interact()&&g.stats.money==350&&g.stats.hasSmg&&g.stats.weapon==2&&g.stats.reserve==120);n++;
  g.x=400;g.y=1502;g.stats.wanted=2;assert(g.interact()&&g.stats.money==100&&g.stats.wanted==0);n++;
  for(size_t i=0;i<sizeof(original::facilities)/sizeof(original::facilities[0]);i++){auto f=original::facilities[i];if(f.stairs){g.x=f.sx;g.y=f.sy;g.upper=0;g.stairCooldown=0;assert(g.stairs(true)&&g.upper==1);n++;break;}}
- g.startStory();assert(g.cut==0);float old=g.clock;g.step({},.05f);assert(g.clock==old);for(size_t i=0;i<sizeof(original::opening)/sizeof(original::opening[0]);i++)g.advanceStory();assert(g.cut==-1);n+=3;
  g.reset();g.fire();assert(g.stats.pistol==11&&g.bullets.size()==1);g.updateBullets(.01f);assert(g.bullets.size()<=1);n+=2;
  assert(std::abs(port::segmentT(5,2,0,0,10,0)-.5f)<.001f);n++;
  port::Ped p=g.peds.front();p.p.kind="gangster";p.hp=1;int cash=g.stats.money;g.damagePed(p,22,0,0);assert(p.hp==0&&g.stats.money==cash+120);n++;
@@ -55,10 +53,8 @@ int main(){int n=0;
  g.items.clear();g.items.push_back({{"medkit",g.x,g.y,20,-1}});g.stats.health=30;g.collectItems();assert(g.stats.health==50);n++;
  g.items.clear();g.items.push_back({{"weapon",g.x,g.y,45,-1}});g.collectItems();assert(g.stats.weapon==2&&g.stats.hasSmg&&g.stats.reserve==105);n++;
  g.items.clear();g.items.push_back({{"cash",g.x+36,g.y,200,-1}});g.collectItems();assert(g.stats.money==700&&g.bestMoney>=700);g.reset();assert(g.bestMoney>=700);n+=2;
- size_t before=g.peds.size();g.spawnFinalEncounter();assert(g.peds.size()==before+3&&g.peds[before].hp==165&&g.peds[before].mag==18&&g.peds[before+1].hp==42&&g.peds[before+2].hp==42);n++;
  g.reset();g.peds.clear();g.stats.wanted=3;g.lastX=1000;g.lastY=1000;g.seen=false;g.escalatePolice(.1f);assert(g.peds.size()==1&&port::eq(g.peds[0].p.kind,"cop")&&g.peds[0].mag==12&&std::abs(g.copSpawnTimer-5.9f)<.001f);g.escalatePolice(.1f);assert(g.peds.size()==1);n+=2;
- port::Menu menu;assert(menu.phase(-1,100,false)==port::Phase::Title);menu.start();assert(menu.phase(0,100,false)==port::Phase::Story);menu.toggle(0,100,false);assert(!menu.paused);assert(menu.phase(-1,100,false)==port::Phase::Playing);menu.toggle(-1,100,false);assert(menu.phase(-1,100,false)==port::Phase::Paused);menu.toggle(-1,100,false);assert(menu.phase(-1,100,false)==port::Phase::Playing);assert(menu.phase(-1,0,false)==port::Phase::Defeat);assert(menu.phase(-1,100,true)==port::Phase::Victory);menu.returnTitle();assert(menu.phase(-1,100,false)==port::Phase::Title);n+=9;
- g.startStory();g.skipStory();assert(g.cut==-1&&!g.notice.empty());g.restartFast();assert(g.cut==-1&&g.stats.money==500&&!g.notice.empty());n+=2;
+ port::Menu menu;assert(menu.phase(100)==port::Phase::Title);menu.start();assert(menu.phase(100)==port::Phase::Playing);menu.toggle(100);assert(menu.phase(100)==port::Phase::Paused);menu.toggle(100);assert(menu.phase(100)==port::Phase::Playing);assert(menu.phase(0)==port::Phase::Defeat);menu.returnTitle();assert(menu.phase(100)==port::Phase::Title);n+=6;
  for(auto f:fixtures::offCars){port::Car c{original::vehicles[f.index]};c.v.x=f.x;c.v.y=f.y;c.v.angle=f.angle;c.v.speed=f.speed;c.jam=f.jam;c.v.prev=f.prev;c.v.next=f.next;g.offscreenTraffic(c,f.dt,f.clock,{},.5f);if(std::abs(c.v.x-f.outX)>.003f||std::abs(c.v.y-f.outY)>.003f||std::abs(std::remainder(c.v.angle-f.outAngle,2*port::pi))>.003f||std::abs(c.v.speed-f.outSpeed)>.003f||std::abs(c.jam-f.outJam)>.003f||c.v.prev!=f.outPrev||c.v.next!=f.outNext){std::cerr<<"OffCar mismatch "<<f.index<<" at "<<f.x<<","<<f.y<<" got "<<c.v.x<<","<<c.v.y<<" expected "<<f.outX<<","<<f.outY<<"\n";return 1;}n++;}
  for(auto f:fixtures::offPeds){auto p=original::peds[f.index];port::Ped q{p,f.x,f.y,p.hp};q.corner=f.corner;g.offscreenPed(q,f.dt,f.hour);if(std::abs(q.x-f.outX)>.003f||std::abs(q.y-f.outY)>.003f||std::abs(q.phase-f.outWalk)>.003f||q.corner!=f.outCorner){std::cerr<<"OffPed mismatch "<<f.index<<" hour "<<f.hour<<" got "<<q.x<<","<<q.y<<" expected "<<f.outX<<","<<f.outY<<"\n";return 1;}n++;}
  g.setCamera(100,200,400,300);assert(g.nearCamera(500,500,0)&&!g.nearCamera(900,900,260));n++;
@@ -73,5 +69,10 @@ int main(){int n=0;
  g.props.clear();auto fountain=g.collideProps(830,1060,15);assert(fountain.pos.hit&&std::abs(fountain.pos.x-869)<.003f);n++;
  g.reset();g.floating(100,200,"TEST",0xff34d399);g.updateFloating(.5f);assert(g.floatingTexts.size()==1&&std::abs(g.floatingTexts[0].y-182)<.001f);g.updateFloating(.86f);assert(g.floatingTexts.empty());n+=2;
  g.say(g.peds[0],"TEST",1.2f);g.tickSpeech(g.peds[0],1.3f);assert(g.peds[0].speechTimer==0&&g.peds[0].speechText[0]=='\0');n++;
- std::cout<<"Native gameplay checks: "<<n<<" passed (reference fixtures + mission/scene smoke)\n";
+ // Free-roam regression: visiting all former objectives never triggers chapter rewards or an ending.
+ g.startFreeRoam();g.peds.clear();g.cars.clear();g.items.clear();g.stats.kills=99;g.stats.money=500;g.stats.wanted=0;
+ for(auto landmark:{port::Position{original::clubX,original::clubY,false},port::Position{original::bankX,original::bankY,false},port::Position{original::casinoX,original::casinoY,false},port::Position{original::paintsprayX,original::paintsprayY,false}}){g.x=landmark.x;g.y=landmark.y;for(int i=0;i<20;i++)g.step({},.05f);assert(g.stats.money==500&&g.stats.wanted==0&&g.peds.empty()&&g.stats.kills==99);n++;}
+ float elapsedFree=g.stats.elapsed;g.step({},.05f);assert(g.stats.elapsed>elapsedFree);n++;
+ g.startFreeRoam();assert(g.stats.money==500&&g.stats.health==100&&g.stats.kills==0&&g.peds.size()==sizeof(original::peds)/sizeof(original::peds[0])&&g.cars.size()==sizeof(original::vehicles)/sizeof(original::vehicles[0]));n++;
+ std::cout<<"Native gameplay checks: "<<n<<" passed (reference fixtures + free-roam smoke)\n";
 }

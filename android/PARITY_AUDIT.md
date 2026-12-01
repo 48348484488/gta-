@@ -196,3 +196,6 @@ Menu and phase handling (v0.15), then exact offscreen movement, hostile target s
 
 ## v0.19 update
 `addFloatingText` and NPC speech lifetime now have native state and world-position projection, with bounded queue and host tests. Exact pixel font, all original triggers, lightmap compositing and visual comparison remain pending. Fixes v0.18 host test variable conflict and retries browser dependency installation.
+
+## v0.20 — revised acceptance scope (user requested)
+Mission and story progression are removed from the native target, not missing features. Exclude `evaluateMissionProgress`, scripted encounters, opening cutscene, objective markers, mission rewards, chapter HUD and victory screen from parity requirements. The original TS source remains unmodified. Completion now means all remaining sandbox systems operate, validated in native reference fixtures, visual comparison, long-running Android play and physical ARM64 input/audio/performance. Test free roam by visiting former objectives without scripted events, plus driving, shops, interiors, combat, police, respawn, pause and restart. No new character or rig.
