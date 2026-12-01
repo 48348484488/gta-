@@ -38,7 +38,7 @@ int main(){int n=0;
  assert(g.canHear(g.x,g.y,g.x,g.y,440));assert(!g.canHear(g.x,g.y,g.x+1000,g.y,440));n+=2;
  g.reset();g.peds.clear();g.cars.clear();g.fire();assert(g.flashes.size()==1&&g.particles.size()==3&&g.bullets.back().kind==0);n++;
  g.updateFx(.7f);assert(g.flashes.empty()&&g.particles.empty());n++;
- g.burst(0,0,1000,3,100,3);assert(g.particles.size()==384);n++;
+ g.burst(0,0,1000,3,100,3);assert(g.particles.size()==260);n++;
  assert(original::fx_explosion>=0&&original::fx_bullet_0>=0&&original::fx_bullet_3>=0);n++;
  port::TrafficGeometry traffic;assert(!traffic.poles.empty()&&!traffic.bars.empty());n++;
  for(auto p:traffic.poles){assert(p.node>=0&&p.node<int(sizeof(original::nodes)/sizeof(original::nodes[0])));auto q=original::nodes[p.node];assert(std::abs(std::abs(p.x-q.x)-original::roadHalf-10)<.01f&&std::abs(std::abs(p.y-q.y)-original::roadHalf-10)<.01f);n++;}
@@ -74,5 +74,7 @@ int main(){int n=0;
  for(auto landmark:{port::Position{original::clubX,original::clubY,false},port::Position{original::bankX,original::bankY,false},port::Position{original::casinoX,original::casinoY,false},port::Position{original::paintsprayX,original::paintsprayY,false}}){g.x=landmark.x;g.y=landmark.y;for(int i=0;i<20;i++)g.step({},.05f);assert(g.stats.money==500&&g.stats.wanted==0&&g.peds.empty()&&g.stats.kills==99);n++;}
  float elapsedFree=g.stats.elapsed;g.step({},.05f);assert(g.stats.elapsed>elapsedFree);n++;
  g.startFreeRoam();assert(g.stats.money==500&&g.stats.health==100&&g.stats.kills==0&&g.peds.size()==sizeof(original::peds)/sizeof(original::peds[0])&&g.cars.size()==sizeof(original::vehicles)/sizeof(original::vehicles[0]));n++;
+ for(auto f:fixtures::particleChecks){g.particles.clear();g.particleCursor=0;g.burst(100,200,f.count,f.kind,f.speed,f.size,.5f);g.updateFx(f.dt);auto p=g.particles[f.index];assert(std::abs(p.x-f.x)<.001f&&std::abs(p.y-f.y)<.001f&&std::abs(p.vx-f.vx)<.001f&&std::abs(p.vy-f.vy)<.001f&&std::abs(p.life-f.life)<.001f&&std::abs(p.maxLife-f.maxLife)<.001f&&std::abs(p.size-f.outSize)<.001f&&p.kind==f.kind);n++;}
+ g.particles.clear();g.particleCursor=0;g.burst(0,0,260,3,100,3,.5f);g.burst(10,20,1,1,100,3,.5f);assert(g.particles.size()==260&&g.particles[0].x==10&&g.particles[0].kind==1);n++;
  std::cout<<"Native gameplay checks: "<<n<<" passed (reference fixtures + free-roam smoke)\n";
 }

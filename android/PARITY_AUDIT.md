@@ -202,3 +202,6 @@ Mission and story progression are removed from the native target, not missing fe
 
 ## v0.21
 Audio bank parameters already matched source; restored tone throttling and pitch variation, added readiness and lifecycle handling. Touch smoke tests replace unreliable keyboard-only startup. v0.20 host checks and ARM64 build passed; no claim of full Android gameplay validation. Physical-device audio/latency and graphical parity remain open.
+
+## v0.22
+`spawnBurst` and `stepParticles` receive deterministic TypeScript reference fixtures, while render queue and effect geometry are corrected against source. Original full visual equivalence and runtime input remain pending. Missions intentionally excluded.

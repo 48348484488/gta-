@@ -2,7 +2,7 @@
 import { chromium } from 'playwright';
 import { mkdirSync,writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { CITY_BUILDINGS, getBuildingWallRect, getBuildingDepthSortY, ROAD_NODES, getLaneTargetPoint, WEAPON_SPECS, createInitialPlayerStats, getDayNightState, applyDamageToPlayer, startPlayerReload,finishPlayerReload, getBuildingOpenHours, isBuildingOpenAtHour, getBuildingStairs, extractSecondFloorObstacles, CITY_DOORWAYS, CITY_SOLID_RECTS, getIntersectionSignalPhase, getPrecinctSpawnPoint, getPrecinctRoadNodes, CITY_NAV_GRID, NAV_CELL, NAV_COLS, NAV_ROWS, getDesiredCitizenRoutineTarget, buildCornerCrosswalkTransition, ROAD_WIDTH, getCharacterDepthSortY, LANE_OFFSET, getSidewalkCorner, stepOffscreenRoadVehicle, stepOffscreenPedestrian, separatePedestrianPair, getBuildingRoomRects, getBuildingContainingPoint, stepVehiclePhysics, findSafeVehicleExit, resolveCityPropCollisions } from '../../src/gameLogic';
+import { CITY_BUILDINGS, getBuildingWallRect, getBuildingDepthSortY, ROAD_NODES, getLaneTargetPoint, WEAPON_SPECS, createInitialPlayerStats, getDayNightState, applyDamageToPlayer, startPlayerReload,finishPlayerReload, getBuildingOpenHours, isBuildingOpenAtHour, getBuildingStairs, extractSecondFloorObstacles, CITY_DOORWAYS, CITY_SOLID_RECTS, getIntersectionSignalPhase, getPrecinctSpawnPoint, getPrecinctRoadNodes, CITY_NAV_GRID, NAV_CELL, NAV_COLS, NAV_ROWS, getDesiredCitizenRoutineTarget, buildCornerCrosswalkTransition, ROAD_WIDTH, getCharacterDepthSortY, LANE_OFFSET, getSidewalkCorner, stepOffscreenRoadVehicle, stepOffscreenPedestrian, separatePedestrianPair, getBuildingRoomRects, getBuildingContainingPoint, stepVehiclePhysics, findSafeVehicleExit, resolveCityPropCollisions, PARTICLE_COLORS, createParticlePool, spawnBurst, stepParticles } from '../../src/gameLogic';
 const out=resolve('android/app/src/main/assets'),gen=resolve('android/app/src/main/cpp/generated');
 mkdirSync(out,{recursive:true});mkdirSync(gen,{recursive:true});
 const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
@@ -68,7 +68,7 @@ try {
  for(const name of texKeys){const t=data.images[name],key=t.w+':'+t.h+':'+t.png;let canonical=unique.get(key);if(!canonical){canonical=name;unique.set(key,name);writeFileSync(out+'/'+name+'.png',Buffer.from(t.png,'base64'));}aliases.push(canonical);}
  writeFileSync(out+'/original_names.txt',aliases.join('\n')+'\n');
  console.log('TEXTURE DEDUP',texKeys.length,'logical',unique.size,'unique');
- let h='#pragma once\nnamespace original {\nstruct Tex {int w,h,tw,th;};\nstruct Tile {int tex;float x,y,w,h;};\nstruct Building {const char* id;float x,y,w,h,sort;int roof,closed,inside,upper;};\nstruct Anim {const char* key;int d,s,frame,tex;};\nstruct Vehicle {int id;const char* kind;float x,y,angle,speed,maxSpeed,hp,maxHp;int driver,prev,next,tex,wreck;};\nstruct Ped {int id;const char* kind;float x,y,hp;const char* anim;int block,corner;float speed=55;int mag=12;float reload=1.5f;float homeX=0,homeY=0,homeR=0;int patrol=1;float radius=15;int strafe=1;};\nstruct Prop {const char* kind;float x,y;int tex;float radius=9;};\nstruct Pickup {const char* kind;float x,y;int amount,tex;};\nstruct Node {float x,y;int neighbors[4];};\nstruct Lane {int from,to;float x,y;};\nstruct Facility {int open,close;float sx,sy;bool stairs;};\nstruct Obstacle {int building;float x,y,w,h;};\nstruct SightRect {float x,y,w,h;};\n';
+ let h='#pragma once\nnamespace original {\nstruct Tex {int w,h,tw,th;};\nstruct Tile {int tex;float x,y,w,h;};\nstruct Building {const char* id;float x,y,w,h,sort;int roof,closed,inside,upper;};\nstruct Anim {const char* key;int d,s,frame,tex;};\nstruct Vehicle {int id;const char* kind;float x,y,angle,speed,maxSpeed,hp,maxHp;int driver,prev,next,tex,wreck;};\nstruct Ped {int id;const char* kind;float x,y,hp;const char* anim;int block,corner;float speed=55;int mag=12;float reload=1.5f;float homeX=0,homeY=0,homeR=0;int patrol=1;float radius=15;int strafe=1;};\nstruct Prop {const char* kind;float x,y;int tex;float radius=9;};\nstruct Pickup {const char* kind;float x,y;int amount,tex;float bob=0;};\nstruct Node {float x,y;int neighbors[4];};\nstruct Lane {int from,to;float x,y;};\nstruct Facility {int open,close;float sx,sy;bool stairs;};\nstruct Obstacle {int building;float x,y,w,h;};\nstruct SightRect {float x,y,w,h;};\n';
  h+=arr('Tex','textures',texKeys.map(k=>{let t=data.images[k];return '{'+[t.w,t.h,t.tw,t.th].join(',')+'}';}));
  h+=arr('Tile','tiles',data.tiles.map((t:any)=>'{'+idx(t.name)+','+rect(t)+'}'));
  h+=arr('Building','buildings',CITY_BUILDINGS.map(b=>{const w=getBuildingWallRect(b);return '{'+[quote(b.id),rect(w),f(getBuildingDepthSortY(b)),idx('roof_'+b.id),idx('closed_'+b.id),idx('inside_'+b.id+'_1'),idx('inside_'+b.id+'_2')].join(',')+'}';}));
@@ -79,7 +79,7 @@ try {
  h+=arr('Vehicle','vehicles',data.vehicles.map((v:any)=>'{'+[v.id,quote(v.kind),...([v.x,v.y,v.angle,v.speed,v.maxSpeed,v.hp,v.maxHp].map(f)),v.driver==='none'?0:v.driver==='cop'?2:1,v.prevNodeIndex,v.targetNodeIndex,idx(v.sprite),idx(v.wreck)].join(',')+'}'));
  h+=arr('Ped','peds',data.pedestrians.map((p:any,i:number)=>'{'+[i+1,quote(p.kind),f(p.x),f(p.y),f(p.hp??100),quote(p.anim),p.patrolBlockIndex??0,p.patrolCornerIndex??0,f(p.speed??55),p.maxMag??12,f(p.reloadDuration??1.5),f(p.homeAnchor?.x??0),f(p.homeAnchor?.y??0),f(p.homeAnchor?.radius??0),p.patrolDir??1,f(p.radius??15),p.strafeSign??1].join(',')+'}'));
  h+=arr('Prop','props',data.props.map((p:any)=>'{'+[quote(p.kind),f(p.x),f(p.y),idx(p.sprite),f(p.radius??9)].join(',')+'}'));
- h+=arr('Pickup','pickups',data.pickups.map((p:any)=>'{'+[quote(p.kind),f(p.x),f(p.y),Math.round(p.amount??p.value??100),idx(p.sprite)].join(',')+'}'));
+ h+=arr('Pickup','pickups',data.pickups.map((p:any)=>'{'+[quote(p.kind),f(p.x),f(p.y),Math.round(p.amount??p.value??100),idx(p.sprite),f(p.bobSeed??0)].join(',')+'}'));
  h+=arr('Node','nodes',ROAD_NODES.map(n=>'{'+[f(n.x),f(n.y),'{'+[...n.neighbors,...Array(4-n.neighbors.length).fill(-1)].join(',')+'}'].join(',')+'}'));
  h+=arr('Lane','lanes',ROAD_NODES.flatMap(n=>n.neighbors.map(to=>{const p=getLaneTargetPoint(n.index,to);return '{'+[n.index,to,f(p.x),f(p.y)].join(',')+'}';})));
  h+='inline constexpr float spawnX='+f(data.player.x)+',spawnY='+f(data.player.y)+';\n';
@@ -106,6 +106,10 @@ try {
  h+='inline constexpr float laneOffset='+f(LANE_OFFSET)+';\n';
  h+=arr('Obstacle','rooms',CITY_BUILDINGS.flatMap((b,i)=>getBuildingRoomRects(b,1).map(r=>'{'+i+','+rect(r)+'}')));
  h+=arr('bool','openInterior',CITY_BUILDINGS.map(b=>b.openInterior?'true':'false'));
+ h+='struct Color {float r,g,b;};\n';
+ h+=arr('Color','particleColors',PARTICLE_COLORS.map(c=>'{'+[1,3,5].map(i=>f(parseInt(c.slice(i,i+2),16)/255)).join(',')+'}'));
+ h+='struct Shutter {int building;float x,y,w,h;bool house;};\n';
+ h+=arr('Shutter','shutters',CITY_DOORWAYS.flatMap(d=>{const i=CITY_BUILDINGS.findIndex(b=>b.id===d.buildingId);if(i<0)return [];const b=CITY_BUILDINGS[i];if(d.side==='north'&&!b.openInterior)return [];const horiz=d.side==='north'||d.side==='south',span=Math.min(28,Math.max(14,(horiz?d.w:d.h)-8));const x=horiz?Math.round(d.cx-span*.5):d.side==='west'?d.x:d.x+d.w-6,y=horiz?(d.side==='north'?d.y:d.y+d.h-6):Math.round(d.cy-span*.5);return ['{'+[i,...[x,y,horiz?span:6,horiz?6:span].map(f),b.kind==='house'||b.id==='safehouse'?'true':'false'].join(',')+'}'];}));
  h+='}\n';writeFileSync(gen+'/original.hpp',h);
  console.log('ORIGINAL EXPORT',texKeys.length,'textures',data.vehicles.length,'vehicles',data.pedestrians.length,'NPCs',data.tiles.length,'map tiles',data.props.length,'props');
  // Generate authoritative reference fixtures for native unit tests.
@@ -159,5 +163,9 @@ try {
  const exits:string[]=[];
  for(const node of ROAD_NODES)for(const angle of [0,.7,1.57,3.14]){const v={...data.vehicles[0],x:node.x,y:node.y,angle};const out=findSafeVehicleExit(v);exits.push('{'+[v.x,v.y,v.angle,out.x,out.y].map(f).join(',')+'}');}
  t+=arr('ExitCheck','exitChecks',exits);
+ t+='struct ParticleCheck {int count,kind,index;float speed,size,dt,x,y,vx,vy,life,maxLife,outSize;};\n';
+ const pc:string[]=[];
+ for(const count of [1,3,6,12])for(const kind of [0,1,2,3,4,5])for(const dt of [0,.016,.05,.3]){const pool=createParticlePool(260);spawnBurst(pool,100,200,count,kind,135,3.5,()=>.5);stepParticles(pool,dt);for(let i=0;i<count;i++)pc.push('{'+[count,kind,i,...[135,3.5,dt,pool.x[i],pool.y[i],pool.vx[i],pool.vy[i],pool.life[i],pool.maxLife[i],pool.size[i]].map(f)].join(',')+'}');}
+ t+=arr('ParticleCheck','particleChecks',pc);
  t+='}\n';writeFileSync(gen+'/fixtures.hpp',t);
 }finally{await browser.close();}
