@@ -7,17 +7,18 @@ import java.util.Locale;
 final class NativeHud extends View {
  private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
  private final Bitmap portrait;
- private int[] s=new int[24];private String[] words={"","","","",""};
+ private int[] s=new int[27];private String[] words={"","","","",""};
  private float scale=1;
  NativeHud(Context c){super(c);setClickable(false);Bitmap b=null;try(java.io.InputStream in=c.getAssets().open("hud_rico.png")){b=BitmapFactory.decodeStream(in);}catch(Exception ignored){}portrait=b;}
- void update(int[] state,String[] text){if(state!=null&&state.length>=24)s=state;if(text!=null&&text.length>=5)words=text;invalidate();}
+ void update(int[] state,String[] text){if(state!=null&&state.length>=27)s=state;if(text!=null&&text.length>=5)words=text;invalidate();}
  private void rect(Canvas c,float x,float y,float w,float h,int col){p.setColor(col);p.setStyle(Paint.Style.FILL);c.drawRect(x,y,x+w,y+h,p);}
  private void label(Canvas c,String text,float x,float y,float size,int col,boolean bold){p.setColor(col);p.setTextSize(size);p.setTypeface(bold?Typeface.create("sans-serif-condensed",Typeface.BOLD):Typeface.SANS_SERIF);c.drawText(text==null?"":text,x,y,p);}
  private void panel(Canvas c,float x,float y,float w,float h){rect(c,x,y,w,h,0xe60b101a);p.setColor(0xff475569);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1);c.drawRect(x,y,x+w,y+h,p);p.setStyle(Paint.Style.FILL);}
  private void bar(Canvas c,float x,float y,float w,int val,int col){rect(c,x,y,w,7,0xff1e293b);rect(c,x,y,w*Math.max(0,Math.min(100,val))/100f,7,col);}
  private void wrap(Canvas c,String text,float x,float y,float w,int lines){if(text==null)return;p.setTextSize(12);p.setTypeface(Typeface.SANS_SERIF);String line="";for(String word:text.split(" ")){String candidate=line.isEmpty()?word:line+" "+word;if(p.measureText(candidate)>w&&!line.isEmpty()){label(c,line,x,y,12,0xffe2e8f0,false);if(--lines==0)return;y+=14;line=word;}else line=candidate;}if(lines>0)label(c,line,x,y,12,0xffe2e8f0,false);}
  @Override protected void onDraw(Canvas c){super.onDraw(c);scale=Math.min(getWidth()/900f,getHeight()/400f);if(scale<=0)return;c.save();c.scale(scale,scale);float W=getWidth()/scale,H=getHeight()/scale;
- if(s[16]==1){panel(c, W*.14f, H-122,W*.72f,65);label(c,"VICE PIXEL · HISTÓRIA",W*.14f+12,H-105,12,0xffffcc70,true);wrap(c,words[2],W*.14f+12,H-88,W*.72f-24,3);c.restore();return;}
+ if(s[16]==5){p.setShader(new LinearGradient(0,0,W*.78f,0,0xe6070a12,0x00070a12,Shader.TileMode.CLAMP));c.drawRect(0,0,W,H,p);p.setShader(null);label(c,"VICE PIXEL",32,H*.30f,54,0xfff8fafc,true);rect(c,35,H*.34f,165,29,0xffe11d48);label(c,"MODO HISTÓRIA",42,H*.34f+21,19,0xfffef08a,true);label(c,"GTA 2D",210,H*.34f+21,15,0xff22d3ee,true);wrap(c,"Assuma o papel de Rico Vega: enfrente os Lobos Roxos, assalte o Banco Central, despiste a polícia e derrube Don Viktor no Cassino da Orla.",35,H*.49f,360,4);label(c,"Joystick · Correr · Carro · Atirar · Recarga · Arma · Usar",32,H-12,11,0xffcbd5e1,false);c.restore();return;}
+ if(s[16]==1){rect(c,0,0,W,43,0xff05070c);label(c,"CENA DE ABERTURA · "+(s[24]+1)+" / "+s[25],20,26,14,0xffffcc70,true);rect(c,0,H-132,W,132,0xff05070c);if(portrait!=null){p.setFilterBitmap(false);c.drawBitmap(portrait,null,new RectF(24,H-115,84,H-55),p);}wrap(c,words[2],96,H-110,W-120,4);c.restore();return;}
  panel(c,10,10,210,49);if(portrait!=null){p.setFilterBitmap(false);c.drawBitmap(portrait,null,new RectF(14,14,54,54),p);}label(c,"HP",59,25,11,0xfffb7185,true);bar(c,82,19,112,s[0],0xfff43f5e);label(c,""+s[0],196,25,10,0xffffffff,true);label(c,"COL",59,43,10,0xff7dd3fc,true);bar(c,82,37,112,s[1],0xff38bdf8);label(c,""+s[1],196,43,10,0xffffffff,true);
  panel(c,10,65,244,62);label(c,words[0],18,81,13,0xffffce73,true);wrap(c,words[1],18,97,227,2);
  float x=W-252;panel(c,x,10,242,52);label(c,"CAIXA",x+8,23,10,0xff94a3b8,true);label(c,String.format(new Locale("pt","BR"),"$%,d",s[2]),x+8,46,23,0xff34d399,true);label(c,s[3]==0?"PROCURADO":s[4]==1?"AVISTADO":s[4]==2?"DISFARCE":"BUSCANDO",x+110,23,10,0xffcbd5e1,true);for(int i=0;i<5;i++)label(c,i<s[3]?"★":"☆",x+109+i*19,44,19,i<s[3]?(s[4]==2?0xff22d3ee:0xfffbbf24):0xff64748b,true);label(c,String.format(Locale.US,"%02d:%02d",s[11]/60,s[11]%60),x+184,57,10,0xfffbbf24,true);
@@ -26,7 +27,7 @@ final class NativeHud extends View {
  if(words[3]!=null&&!words[3].isEmpty()){panel(c,W*.30f,H-150,W*.40f,25);label(c,words[3],W*.30f+9,H-133,12,0xffffce73,true);}
  if(words[2]!=null&&!words[2].isEmpty()){panel(c,W*.23f,H-215,W*.54f,58);wrap(c,words[2],W*.23f+10,H-197,W*.54f-20,3);}
  if(!words[4].isEmpty()){panel(c,W*.32f,H*.27f,W*.36f,26);label(c,words[4],W*.32f+8,H*.27f+17,12,0xff34d399,true);}
- if(s[16]>=2){panel(c,W*.32f,H*.35f,W*.36f,75);label(c,s[16]==2?"PAUSADO":s[16]==3?"FIM DE JOGO":"VITÓRIA",W*.32f+16,H*.35f+30,24,0xffffce73,true);label(c,"Recorde: $"+s[20]+" · Respeito: "+s[22]+" · Eliminações: "+s[21],W*.32f+16,H*.35f+50,12,0xffe2e8f0,false);label(c,"Use Pausa ou Reiniciar",W*.32f+16,H*.35f+65,11,0xffe2e8f0,false);}
+ if(s[16]>=2){rect(c,0,0,W,H,0xc005070c);float x0=W*.27f,y0=H*.18f,ww=W*.46f;panel(c,x0,y0,ww,170);label(c,s[16]==2?"JOGO PAUSADO":s[16]==3?"WASTED":"CIDADE DOMINADA!",x0+16,y0+32,28,s[16]==3?0xfffb7185:s[16]==4?0xff34d399:0xfff8fafc,true);wrap(c,s[16]==2?words[0]:s[16]==3?"Rico Vega caiu nas ruas de Vice Pixel antes de concluir a história.":"Don Viktor foi derrotado e Rico Vega assumiu o controle absoluto de Vice Pixel!",x0+16,y0+54,ww-32,3);label(c,"Caixa: $"+s[2]+"  ·  Recorde: $"+s[20],x0+16,y0+110,15,0xff34d399,true);label(c,"Capítulo "+s[17]+"/5  ·  "+s[26]+"s  ·  Baixas "+s[21],x0+16,y0+133,13,0xffe2e8f0,false);label(c,"Veículos "+s[23]+"  ·  Procurado "+s[3]+"/5",x0+16,y0+152,12,0xffcbd5e1,false);}
  c.restore();
  }
 }

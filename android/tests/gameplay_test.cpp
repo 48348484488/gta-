@@ -1,4 +1,5 @@
 #include "../app/src/main/cpp/gameplay.hpp"
+#include "../app/src/main/cpp/menu.hpp"
 #include "../app/src/main/cpp/skeleton.hpp"
 #include "../app/src/main/cpp/traffic_visual.hpp"
 #include "../app/src/main/cpp/generated/fixtures.hpp"
@@ -56,5 +57,7 @@ int main(){int n=0;
  g.items.clear();g.items.push_back({{"cash",g.x+36,g.y,200,-1}});g.collectItems();assert(g.stats.money==700&&g.bestMoney>=700);g.reset();assert(g.bestMoney>=700);n+=2;
  size_t before=g.peds.size();g.spawnFinalEncounter();assert(g.peds.size()==before+3&&g.peds[before].hp==165&&g.peds[before].mag==18&&g.peds[before+1].hp==42&&g.peds[before+2].hp==42);n++;
  g.reset();g.peds.clear();g.stats.wanted=3;g.lastX=1000;g.lastY=1000;g.seen=false;g.escalatePolice(.1f);assert(g.peds.size()==1&&port::eq(g.peds[0].p.kind,"cop")&&g.peds[0].mag==12&&std::abs(g.copSpawnTimer-5.9f)<.001f);g.escalatePolice(.1f);assert(g.peds.size()==1);n+=2;
+ port::Menu menu;assert(menu.phase(-1,100,false)==port::Phase::Title);menu.start();assert(menu.phase(0,100,false)==port::Phase::Story);menu.toggle(0,100,false);assert(!menu.paused);assert(menu.phase(-1,100,false)==port::Phase::Playing);menu.toggle(-1,100,false);assert(menu.phase(-1,100,false)==port::Phase::Paused);menu.toggle(-1,100,false);assert(menu.phase(-1,100,false)==port::Phase::Playing);assert(menu.phase(-1,0,false)==port::Phase::Defeat);assert(menu.phase(-1,100,true)==port::Phase::Victory);menu.returnTitle();assert(menu.phase(-1,100,false)==port::Phase::Title);n+=9;
+ g.startStory();g.skipStory();assert(g.cut==-1&&!g.notice.empty());g.restartFast();assert(g.cut==-1&&g.stats.money==500&&!g.notice.empty());n+=2;
  std::cout<<"Native gameplay checks: "<<n<<" passed (reference fixtures + mission/scene smoke)\n";
 }

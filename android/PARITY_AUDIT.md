@@ -1,0 +1,186 @@
+# Original parity audit — v0.15
+
+Source: main/src/gameLogic.ts and main/src/game2d.ts. Every row is a review target, not proof of parity. No row is declared fully equivalent. Build-time asset export is not a runtime port. New character/rig excluded until all original behavior is validated.
+
+## Exported logic functions (79)
+
+| Original | Area | Gap |
+|---|---|---|
+| `computeCenteredCamera` | Dados e geometria | Exportação de dados e arte; geometria/cutaway e colisões ainda precisam de comparação. |
+| `screenToWorldCoords` | Dados e geometria | Exportação de dados e arte; geometria/cutaway e colisões ainda precisam de comparação. |
+| `getBuildingDoorSide` | Dados e geometria | Exportação de dados e arte; geometria/cutaway e colisões ainda precisam de comparação. |
+| `getHouseArchetype` | Dados e geometria | Exportação de dados e arte; geometria/cutaway e colisões ainda precisam de comparação. |
+| `buildingHasSecondFloor` | Dados e geometria | Exportação de dados e arte; geometria/cutaway e colisões ainda precisam de comparação. |
+| `getBuildingWallMaterial` | Dados e geometria | Exportação de dados e arte; geometria/cutaway e colisões ainda precisam de comparação. |
+| `getBuildingWindowStyle` | Dados e geometria | Exportação de dados e arte; geometria/cutaway e colisões ainda precisam de comparação. |
+| `getBuildingWallRect` | Dados e geometria | Exportação de dados e arte; geometria/cutaway e colisões ainda precisam de comparação. |
+| `getBuildingWallThickness` | Dados e geometria | Exportação de dados e arte; geometria/cutaway e colisões ainda precisam de comparação. |
+| `getBuildingDepthSortY` | Dados e geometria | Exportação de dados e arte; geometria/cutaway e colisões ainda precisam de comparação. |
+| `getCharacterDepthSortY` | Dados e geometria | Exportação de dados e arte; geometria/cutaway e colisões ainda precisam de comparação. |
+| `hasWalkableNorthBackyard` | Dados e geometria | Exportação de dados e arte; geometria/cutaway e colisões ainda precisam de comparação. |
+| `getBuildingRoomRects` | Dados e geometria | Exportação de dados e arte; geometria/cutaway e colisões ainda precisam de comparação. |
+| `getBuildingDoorwaysAndWalls` | Dados e geometria | Exportação de dados e arte; geometria/cutaway e colisões ainda precisam de comparação. |
+| `getBuildingDoors` | Dados e geometria | Exportação de dados e arte; geometria/cutaway e colisões ainda precisam de comparação. |
+| `getBuildingWindows` | Dados e geometria | Exportação de dados e arte; geometria/cutaway e colisões ainda precisam de comparação. |
+| `getBuildingStairs` | Dados e geometria | Exportação de dados e arte; geometria/cutaway e colisões ainda precisam de comparação. |
+| `getBuildingBlueprint` | Dados e geometria | Exportação de dados e arte; geometria/cutaway e colisões ainda precisam de comparação. |
+| `getBuildingFloorKind` | Dados e geometria | Exportação de dados e arte; geometria/cutaway e colisões ainda precisam de comparação. |
+| `getBuildingOpenHours` | Dados e geometria | Exportação de dados e arte; geometria/cutaway e colisões ainda precisam de comparação. |
+| `isBuildingOpenAtHour` | Dados e geometria | Exportação de dados e arte; geometria/cutaway e colisões ainda precisam de comparação. |
+| `getClosedBuildingIds` | Dados e geometria | Exportação de dados e arte; geometria/cutaway e colisões ainda precisam de comparação. |
+| `getBuildingFurniture` | Dados e geometria | Exportação de dados e arte; geometria/cutaway e colisões ainda precisam de comparação. |
+| `extractBuildingObstacles` | Dados e geometria | Exportação de dados e arte; geometria/cutaway e colisões ainda precisam de comparação. |
+| `extractSecondFloorObstacles` | Dados e geometria | Exportação de dados e arte; geometria/cutaway e colisões ainda precisam de comparação. |
+| `findNearestRoadNodeIndex` | Trânsito | Migração parcial; falta equivalência de física, colisões, veículos distantes e respawn. |
+| `getLaneTargetPoint` | Trânsito | Migração parcial; falta equivalência de física, colisões, veículos distantes e respawn. |
+| `createInitialCityProps` | Regras de jogo | Migração parcial; fixtures existentes para dano, recarga, luz, horários e sinais não comprovam equivalência total. |
+| `createInitialPlayerStats` | Regras de jogo | Migração parcial; fixtures existentes para dano, recarga, luz, horários e sinais não comprovam equivalência total. |
+| `getActiveMagAmmo` | Regras de jogo | Migração parcial; fixtures existentes para dano, recarga, luz, horários e sinais não comprovam equivalência total. |
+| `startPlayerReload` | Regras de jogo | Migração parcial; fixtures existentes para dano, recarga, luz, horários e sinais não comprovam equivalência total. |
+| `finishPlayerReload` | Regras de jogo | Migração parcial; fixtures existentes para dano, recarga, luz, horários e sinais não comprovam equivalência total. |
+| `createInitialMissionState` | Regras de jogo | Migração parcial; fixtures existentes para dano, recarga, luz, horários e sinais não comprovam equivalência total. |
+| `createParticlePool` | Regras de jogo | Migração parcial; fixtures existentes para dano, recarga, luz, horários e sinais não comprovam equivalência total. |
+| `spawnBurst` | Regras de jogo | Migração parcial; fixtures existentes para dano, recarga, luz, horários e sinais não comprovam equivalência total. |
+| `stepParticles` | Regras de jogo | Migração parcial; fixtures existentes para dano, recarga, luz, horários e sinais não comprovam equivalência total. |
+| `resolveBuildingCollisions` | Regras de jogo | Migração parcial; fixtures existentes para dano, recarga, luz, horários e sinais não comprovam equivalência total. |
+| `isPointInRoomUnion` | Regras de jogo | Migração parcial; fixtures existentes para dano, recarga, luz, horários e sinais não comprovam equivalência total. |
+| `getBuildingContainingPoint` | Regras de jogo | Migração parcial; fixtures existentes para dano, recarga, luz, horários e sinais não comprovam equivalência total. |
+| `resolveObstacleRectsCollisions` | Regras de jogo | Migração parcial; fixtures existentes para dano, recarga, luz, horários e sinais não comprovam equivalência total. |
+| `resolveCityPropCollisions` | Regras de jogo | Migração parcial; fixtures existentes para dano, recarga, luz, horários e sinais não comprovam equivalência total. |
+| `getPrimaryDoorwayForBuilding` | Regras de jogo | Migração parcial; fixtures existentes para dano, recarga, luz, horários e sinais não comprovam equivalência total. |
+| `hasLineOfSight` | Regras de jogo | Migração parcial; fixtures existentes para dano, recarga, luz, horários e sinais não comprovam equivalência total. |
+| `isSegmentBlockedByWall` | Regras de jogo | Migração parcial; fixtures existentes para dano, recarga, luz, horários e sinais não comprovam equivalência total. |
+| `distSqPointToSegment` | Regras de jogo | Migração parcial; fixtures existentes para dano, recarga, luz, horários e sinais não comprovam equivalência total. |
+| `isPointOnRoad` | Trânsito | Migração parcial; falta equivalência de física, colisões, veículos distantes e respawn. |
+| `findNavNextWaypoint` | NPCs e polícia | Migração parcial; falta separação, alvos NPC contra NPC, fila de respawn, offscreen e comparações determinísticas. |
+| `getDayNightState` | Regras de jogo | Migração parcial; fixtures existentes para dano, recarga, luz, horários e sinais não comprovam equivalência total. |
+| `getIntersectionSignalPhase` | Trânsito | Migração parcial; falta equivalência de física, colisões, veículos distantes e respawn. |
+| `stepRoadVehicleAI` | Trânsito | Migração parcial; falta equivalência de física, colisões, veículos distantes e respawn. |
+| `stepOffscreenRoadVehicle` | Trânsito | Migração parcial; falta equivalência de física, colisões, veículos distantes e respawn. |
+| `resolveVehicleToVehicleCollisions` | Trânsito | Migração parcial; falta equivalência de física, colisões, veículos distantes e respawn. |
+| `stepVehiclePhysics` | Trânsito | Migração parcial; falta equivalência de física, colisões, veículos distantes e respawn. |
+| `findSafeVehicleExit` | Trânsito | Migração parcial; falta equivalência de física, colisões, veículos distantes e respawn. |
+| `applyDamageToPlayer` | Regras de jogo | Migração parcial; fixtures existentes para dano, recarga, luz, horários e sinais não comprovam equivalência total. |
+| `getSidewalkCorner` | NPCs e polícia | Migração parcial; falta separação, alvos NPC contra NPC, fila de respawn, offscreen e comparações determinísticas. |
+| `resolvePropCircles` | NPCs e polícia | Migração parcial; falta separação, alvos NPC contra NPC, fila de respawn, offscreen e comparações determinísticas. |
+| `separatePedestrianPair` | NPCs e polícia | Migração parcial; falta separação, alvos NPC contra NPC, fila de respawn, offscreen e comparações determinísticas. |
+| `createInitialPoliceSearchState` | NPCs e polícia | Migração parcial; falta separação, alvos NPC contra NPC, fila de respawn, offscreen e comparações determinísticas. |
+| `getEntityForwardAngle` | NPCs e polícia | Migração parcial; falta separação, alvos NPC contra NPC, fila de respawn, offscreen e comparações determinísticas. |
+| `canPoliceSeeTarget` | NPCs e polícia | Migração parcial; falta separação, alvos NPC contra NPC, fila de respawn, offscreen e comparações determinísticas. |
+| `canPoliceHearEvent` | NPCs e polícia | Migração parcial; falta separação, alvos NPC contra NPC, fila de respawn, offscreen e comparações determinísticas. |
+| `getDayHourFromClock` | NPCs e polícia | Migração parcial; falta separação, alvos NPC contra NPC, fila de respawn, offscreen e comparações determinísticas. |
+| `getBuildingEntrancePoint` | NPCs e polícia | Migração parcial; falta separação, alvos NPC contra NPC, fila de respawn, offscreen e comparações determinísticas. |
+| `getDesiredCitizenRoutineTarget` | NPCs e polícia | Migração parcial; falta separação, alvos NPC contra NPC, fila de respawn, offscreen e comparações determinísticas. |
+| `buildCornerCrosswalkTransition` | NPCs e polícia | Migração parcial; falta separação, alvos NPC contra NPC, fila de respawn, offscreen e comparações determinísticas. |
+| `isPedestrianSafeToCross` | NPCs e polícia | Migração parcial; falta separação, alvos NPC contra NPC, fila de respawn, offscreen e comparações determinísticas. |
+| `stepOffscreenPedestrian` | NPCs e polícia | Migração parcial; falta separação, alvos NPC contra NPC, fila de respawn, offscreen e comparações determinísticas. |
+| `stepPedestrianAI` | NPCs e polícia | Migração parcial; falta separação, alvos NPC contra NPC, fila de respawn, offscreen e comparações determinísticas. |
+| `evaluateMissionProgress` | Regras de jogo | Migração parcial; fixtures existentes para dano, recarga, luz, horários e sinais não comprovam equivalência total. |
+| `getStoreSpriteTheme` | Dados e geometria | Exportação de dados e arte; geometria/cutaway e colisões ainda precisam de comparação. |
+| `getLandmarkExteriorKey` | Dados e geometria | Exportação de dados e arte; geometria/cutaway e colisões ainda precisam de comparação. |
+| `getVehicleMaxHp` | Trânsito | Migração parcial; falta equivalência de física, colisões, veículos distantes e respawn. |
+| `computeBulletDamageToVehicle` | Trânsito | Migração parcial; falta equivalência de física, colisões, veículos distantes e respawn. |
+| `getPrecinctSpawnPoint` | NPCs e polícia | Migração parcial; falta separação, alvos NPC contra NPC, fila de respawn, offscreen e comparações determinísticas. |
+| `getPrecinctRoadNodes` | NPCs e polícia | Migração parcial; falta separação, alvos NPC contra NPC, fila de respawn, offscreen e comparações determinísticas. |
+| `schedulePoliceRespawnCooldown` | NPCs e polícia | Migração parcial; falta separação, alvos NPC contra NPC, fila de respawn, offscreen e comparações determinísticas. |
+| `enqueuePoliceRespawn` | NPCs e polícia | Migração parcial; falta separação, alvos NPC contra NPC, fila de respawn, offscreen e comparações determinísticas. |
+| `popReadyPoliceRespawns` | NPCs e polícia | Migração parcial; falta separação, alvos NPC contra NPC, fila de respawn, offscreen e comparações determinísticas. |
+
+## Engine methods (83)
+
+| Original | Native counterpart / review target | Status |
+|---|---|---|
+| `unlock` | Not individually mapped | Review |
+| `playTone` | Not individually mapped | Review |
+| `shoot` | Not individually mapped | Review |
+| `smg` | Not individually mapped | Review |
+| `punch` | Not individually mapped | Review |
+| `hit` | Not individually mapped | Review |
+| `playerHurt` | Not individually mapped | Review |
+| `explosion` | Not individually mapped | Review |
+| `cash` | Not individually mapped | Review |
+| `enterCar` | Not individually mapped | Review |
+| `siren` | Not individually mapped | Review |
+| `missionComplete` | Not individually mapped | Review |
+| `dialogueBlip` | Not individually mapped | Review |
+| `reloadClick` | Not individually mapped | Review |
+| `dryFire` | Not individually mapped | Review |
+| `setBodyState` | Not individually mapped | Review |
+| `makeRoadVehicle` | Not individually mapped | Review |
+| `resetWorldEntities` | reset | Partial / validate |
+| `makePed` | spawnPed | Partial / validate |
+| `getBaseVehicleSprite` | export-original.ts | Partial / validate |
+| `buildSharedPedAnimPool` | export-original.ts | Partial / validate |
+| `assignUniquePedAnim` | export-original.ts / spawnPed | Partial / validate |
+| `getVehicleVariantPair` | export-original.ts | Partial / validate |
+| `rebuildVisualVariants` | export-original.ts | Partial / validate |
+| `buildFurnitureCatalog` | export-original.ts | Partial / validate |
+| `hashId` | Not individually mapped | Review |
+| `bakeBuildingExteriors` | export-original.ts | Partial / validate |
+| `bakeCityCache` | export-original.ts | Partial / validate |
+| `bakeMinimapCache` | nativeFrame minimap | Partial / validate |
+| `bakeFxSprites` | export-original.ts | Partial / validate |
+| `startGame` | startStory / restartFast | Partial / validate |
+| `advanceCutscene` | advanceStory / menu | Partial / validate |
+| `skipCutscene` | skipStory / menu | Partial / validate |
+| `finishCutscene` | finishStory | Partial / validate |
+| `pauseGame` | menu | Partial / validate |
+| `resumeGame` | menu | Partial / validate |
+| `returnToTitle` | menu / reset | Partial / validate |
+| `toggleMute` | nativeToggle | Partial / validate |
+| `toggleDayNight` | nativeToggle | Partial / validate |
+| `selectWeapon` | select | Partial / validate |
+| `showStorySpeech` | Not individually mapped | Review |
+| `handleResize` | nativeSize | Partial / validate |
+| `screenToWorld` | nativeAim | Partial / validate |
+| `loop` | nativeFrame | Partial / validate |
+| `isNearCamera` | Not individually mapped | Review |
+| `updateTitleTour` | nativeFrame / ambient | Partial / validate |
+| `updateCutscene` | nativeFrame / ambient | Partial / validate |
+| `stepAmbientVehicles` | traffic | Partial / validate |
+| `findClosestEnterableVehicle` | carToggle | Partial / validate |
+| `getCurrentPlayerVehicle` | inCar | Partial / validate |
+| `updatePlaying` | Game::step | Partial / validate |
+| `populatePropCombatGrid` | not ported | Missing |
+| `rebuildCombatGrids` | not ported | Missing |
+| `spawnProjectile` | emitBullet | Partial / validate |
+| `firePlayerWeapon` | fire | Partial / validate |
+| `getObservingCop` | observingCop | Partial / validate |
+| `canAnyPoliceSeePlayer` | police | Partial / validate |
+| `alertCopsByHearing` | alert | Partial / validate |
+| `updatePoliceSearch` | police | Partial / validate |
+| `raiseWanted` | raiseWanted | Partial / validate |
+| `damagePedestrian` | damagePed | Partial / validate |
+| `damageProp` | damageProp | Partial / validate |
+| `triggerVehicleExplosion` | updateExplosions | Partial / validate |
+| `handleVehicleCollisions` | collideCars / vehicleImpacts | Partial / validate |
+| `buildPedObstacles` | resolve / navigation (partial) | Partial / validate |
+| `buildHostileTargetPool` | not ported | Missing |
+| `updatePedestrians` | stepPed | Partial / validate |
+| `damagePlayer` | damagePlayer | Partial / validate |
+| `updateProjectiles` | updateBullets | Partial / validate |
+| `updatePickupsAndPads` | collectItems / interact / Mission::step | Partial / validate |
+| `saveBestMoney` | saveBest / SharedPreferences | Partial / validate |
+| `updateExplosionsAndTexts` | Not individually mapped | Review |
+| `checkPoliceEscalation` | escalatePolice | Partial / validate |
+| `addFloatingText` | not ported (screen notice) | Missing |
+| `getVehicleDisplayName` | nativeText (raw kind) | Partial / validate |
+| `getContextPrompt` | nativeText | Partial / validate |
+| `emitHudSnapshot` | nativeStatus / nativeText | Partial / validate |
+| `pickAnimFrame` | anim | Partial / validate |
+| `drawBuildingDoorsState` | not ported in full | Missing |
+| `render` | nativeFrame | Partial / validate |
+| `renderMinimap` | nativeFrame | Partial / validate |
+| `bindInput` | MainActivity | Partial / validate |
+| `dispose` | onDestroy | Partial / validate |
+
+## Completion gate
+
+- Deterministic per-function comparisons on representative and boundary cases.
+- Original and native side-by-side screenshots at title, story, interiors, vehicles, day/night and gameplay.
+- Real input replay, all five chapters through victory, pause/restart/title and defeat.
+- ARM64 phone run; measured FPS, memory, crash and audio checks.
+
+## Current next work
+
+Menu and phase handling (v0.15), then exact offscreen movement, hostile target selection and NPC separation, room/door collisions, vehicle and projectile rules. No percentage claimed.

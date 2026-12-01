@@ -38,3 +38,6 @@ Experimental 16-joint 3D pose with two-bone IK, 480-triangle bone proxy volumes 
 
 ## 0.14 — Original parity first
 Experimental skeletal overlay is inaccessible in the normal app; do not change Rico's art until original parity. Restores original pickup radius and per-item amounts, final boss (165 HP, 18 magazine) and two guards at original coordinates, wanted-level reinforcements with last-known-position anchor and original timer, shop feedback and persistent best money. Dynamic NPCs reuse exported visual variants rather than fully reproducing procedural variant generation. Notifications are screen-space rather than original floating world text. Runtime and full parity remain unverified.
+
+## 0.15 — audit and original phase flow
+See PARITY_AUDIT.md for function inventory, gaps and acceptance gates. Restores title mode with original camera-tour coordinates and moving ambient traffic, separate story/fast restart/pause/resume/title/defeat/victory states, original menu wording and story entry prompts. Android-native layout is a recreation, not pixel-identical; exact logo, speaker-specific portraits and ambient pedestrian behavior are still missing. Skeletal changes remain disabled. Smoke test enters story via menu before firing.

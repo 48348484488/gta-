@@ -25,7 +25,7 @@ public class MainActivity extends Activity {
  static native void nativeAim(float x,float y);
  static native void nativeReleaseAim();
  NativeHud hud; int frames;
- static native void nativeBest(int best); volatile int bestSaved=500; static native int[] nativeStatus(); static native String[] nativeText(); android.media.SoundPool audio; int[] tones=new int[13]; View storyControls,gameControls,joystick;
+ static native void nativeBest(int best); volatile int bestSaved=500; static native int[] nativeStatus(); static native String[] nativeText(); android.media.SoundPool audio; int[] tones=new int[13]; View storyControls,gameControls,joystick,topControls,titleControls,pauseControls,endControls;
  static native int[] nativeSounds(); static native boolean nativeStory();
  static native void nativeToggle(int action);
  GLSurfaceView gl;
@@ -69,7 +69,7 @@ public class MainActivity extends Activity {
   gl.setRenderer(new GLSurfaceView.Renderer(){
    public void onSurfaceCreated(GL10 g,EGLConfig c){nativeInit(0,0,0);nativeRig(rigTextures(g));}
    public void onSurfaceChanged(GL10 g,int w,int h){nativeSize(w,h);}
-   public void onDrawFrame(GL10 g){nativeBest(bestSaved);nativeFrame();for(int id:nativeSounds())if(id>=0&&id<tones.length&&audio!=null)audio.play(tones[id],1,1,1,0,1);if(++frames%12==0){int[] s=nativeStatus();String[] words=nativeText();boolean story=nativeStory();runOnUiThread(()->{if(hud!=null)hud.update(s,words);if(s.length>=21&&s[20]>bestSaved){bestSaved=s[20];getPreferences(MODE_PRIVATE).edit().putInt("vice_pixel_best_money",bestSaved).apply();}if(storyControls!=null){storyControls.setVisibility(story?View.VISIBLE:View.GONE);gameControls.setVisibility(story?View.GONE:View.VISIBLE);joystick.setVisibility(story?View.GONE:View.VISIBLE);}});}}
+   public void onDrawFrame(GL10 g){nativeBest(bestSaved);nativeFrame();for(int id:nativeSounds())if(id>=0&&id<tones.length&&audio!=null)audio.play(tones[id],1,1,1,0,1);if(++frames%12==0){int[] s=nativeStatus();String[] words=nativeText();int phase=s[16];runOnUiThread(()->{if(hud!=null)hud.update(s,words);if(s.length>=21&&s[20]>bestSaved){bestSaved=s[20];getPreferences(MODE_PRIVATE).edit().putInt("vice_pixel_best_money",bestSaved).apply();}if(storyControls!=null){storyControls.setVisibility(phase==1?View.VISIBLE:View.GONE);gameControls.setVisibility(phase==0?View.VISIBLE:View.GONE);joystick.setVisibility(phase==0?View.VISIBLE:View.GONE);topControls.setVisibility(phase==0?View.VISIBLE:View.GONE);titleControls.setVisibility(phase==5?View.VISIBLE:View.GONE);pauseControls.setVisibility(phase==2?View.VISIBLE:View.GONE);endControls.setVisibility(phase==3||phase==4?View.VISIBLE:View.GONE);}});}}
   });
   FrameLayout root=new FrameLayout(this);root.addView(gl);
   hud=new NativeHud(this);root.addView(hud,new FrameLayout.LayoutParams(-1,-1));
@@ -82,10 +82,14 @@ public class MainActivity extends Activity {
   LinearLayout buttons=new LinearLayout(this);gameControls=buttons;buttons.setOrientation(LinearLayout.VERTICAL);
   for(int k=0;k<3;k++){LinearLayout row=new LinearLayout(this);row.addView(k==0?hold("Correr",0):k==1?action("Carro",1):action("Usar",7),new LinearLayout.LayoutParams(dp(60),dp(42)));row.addView(k==0?hold("Atirar",2):k==1?action("Arma",3):action("Recarga",2),new LinearLayout.LayoutParams(dp(60),dp(42)));buttons.addView(row);}
   FrameLayout.LayoutParams bp=new FrameLayout.LayoutParams(dp(124),-2,Gravity.RIGHT|Gravity.BOTTOM);bp.setMargins(0,0,dp(10),dp(10));root.addView(buttons,bp);
-  LinearLayout top=new LinearLayout(this);top.addView(action("Pausa",0));top.addView(action("Dia/noite",4));top.addView(action("Zoom",6));top.addView(action("Reiniciar",5));top.addView(action("Som",10));top.addView(action("Mapa",11));
+  LinearLayout top=new LinearLayout(this);topControls=top;top.addView(action("Pausa",0));top.addView(action("Dia/noite",4));top.addView(action("Zoom",6));top.addView(action("Reiniciar",5));top.addView(action("Som",10));top.addView(action("Mapa",11));
   FrameLayout.LayoutParams tp=new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER_HORIZONTAL|Gravity.TOP);tp.topMargin=dp(12);root.addView(top,tp);
   gl.setOnTouchListener((v,e)->{if(e.getActionMasked()==MotionEvent.ACTION_DOWN||e.getActionMasked()==MotionEvent.ACTION_MOVE){float ax=e.getX()-v.getWidth()/2f,ay=e.getY()-v.getHeight()/2f;gl.queueEvent(()->nativeAim(ax,ay));return true;}if(e.getActionMasked()==MotionEvent.ACTION_UP||e.getActionMasked()==MotionEvent.ACTION_CANCEL)gl.queueEvent(()->nativeReleaseAim());return true;});
   LinearLayout story=new LinearLayout(this);story.addView(action("Continuar",8));story.addView(action("Pular história",9));storyControls=story;root.addView(story,new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL));
+  LinearLayout title=new LinearLayout(this);title.addView(action("Jogar Agora",13));titleControls=title;FrameLayout.LayoutParams titleP=new FrameLayout.LayoutParams(-2,-2,Gravity.LEFT|Gravity.BOTTOM);titleP.setMargins(dp(32),0,0,dp(50));root.addView(title,titleP);
+  LinearLayout pause=new LinearLayout(this);pause.addView(action("Continuar",0));pause.addView(action("Reiniciar História",15));pause.addView(action("Voltar ao Menu",14));pauseControls=pause;FrameLayout.LayoutParams modalP=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);modalP.bottomMargin=dp(40);root.addView(pause,modalP);
+  LinearLayout end=new LinearLayout(this);end.addView(action("Tentar / Jogar Novamente",15));end.addView(action("Menu",14));endControls=end;FrameLayout.LayoutParams endP=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);endP.bottomMargin=dp(40);root.addView(end,endP);
+  storyControls.setVisibility(View.GONE);gameControls.setVisibility(View.GONE);joystick.setVisibility(View.GONE);topControls.setVisibility(View.GONE);pauseControls.setVisibility(View.GONE);endControls.setVisibility(View.GONE);
   setContentView(root);
  }
  boolean gameKey(int code,boolean down){
@@ -100,7 +104,7 @@ public class MainActivity extends Activity {
    case KeyEvent.KEYCODE_E:if(down)gl.queueEvent(()->nativeToggle(7));return true;
    case KeyEvent.KEYCODE_R:if(down)gl.queueEvent(()->nativeToggle(2));return true;
    case KeyEvent.KEYCODE_1:case KeyEvent.KEYCODE_2:case KeyEvent.KEYCODE_3:if(down)gl.queueEvent(()->nativeToggle(20+code-KeyEvent.KEYCODE_1));return true;
-   case KeyEvent.KEYCODE_ENTER:if(down)gl.queueEvent(()->nativeToggle(8));return true;
+   case KeyEvent.KEYCODE_ENTER:if(down)gl.queueEvent(()->{int p=nativeStatus()[16];if(p==5)nativeToggle(13);else if(p==1)nativeToggle(8);else if(p==2)nativeToggle(0);else if(p==3||p==4)nativeToggle(15);});return true;
    case KeyEvent.KEYCODE_ESCAPE:if(down)gl.queueEvent(()->{if(nativeStory())nativeToggle(9);else nativeToggle(0);});return true;
    default:return false;
   }send();return true;

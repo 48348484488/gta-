@@ -75,8 +75,11 @@ struct Game {
  void saveBest(){bestMoney=std::max(bestMoney,stats.money);}
  void sound(int i){if(!muted&&sounds.size()<32)sounds.push_back(i);}
  void startStory(){reset();cut=0;sound(10);}
- void advanceStory(){if(cut<0)return;if(++cut>=int(sizeof(original::opening)/sizeof(original::opening[0])))cut=-1;sound(10);}
- void skipStory(){cut=-1;}
+ void finishStory(){cut=-1;notify("Vinnie: Pega o carro vermelho na avenida [F] e vem pro Clube Vice!");}
+ void advanceStory(){if(cut<0)return;if(++cut>=int(sizeof(original::opening)/sizeof(original::opening[0])))finishStory();else sound(10);}
+ void skipStory(){if(cut>=0)finishStory();}
+ void restartFast(){reset();notify("Vinnie: O Esportivo V8 está na rua, Rico! Te encontro na frente do Clube Vice!");}
+ void ambient(float dt){clock+=dt;for(auto&c:cars)traffic(c,dt);}
  void select(int w){if(w>=0&&w<=2&&(w!=2||stats.hasSmg)){if(stats.weapon!=w)stats.reload=0;stats.weapon=w;weaponDrawn=inCar<0&&w!=0;if(!weaponDrawn)exposure=0;}}
  void setAim(float a){aim=a;aimLocked=true;}
  void releaseAim(){aimLocked=false;aim=angle;}
