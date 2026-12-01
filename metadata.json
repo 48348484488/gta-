@@ -1,0 +1,8 @@
+{
+  "name": "Remix Remix Remix Remix Remix Remix PixelMind Arena — 30 IAs Simbólicas em Pixel Art",
+  "description": "Quadro editor de sprites em pixel art com arena competitiva de 30 IAs baseadas em regras simbólicas que aprendem e evoluem até desenhar um sprite idêntico ao alvo.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
