@@ -2,7 +2,7 @@
 import { chromium } from 'playwright';
 import { mkdirSync,writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { CITY_BUILDINGS, getBuildingWallRect, getBuildingDepthSortY, ROAD_NODES, getLaneTargetPoint, WEAPON_SPECS, createInitialPlayerStats, createInitialMissionState, getDayNightState, applyDamageToPlayer, startPlayerReload,finishPlayerReload,evaluateMissionProgress, getBuildingOpenHours, isBuildingOpenAtHour, getBuildingStairs, extractSecondFloorObstacles, CITY_DOORWAYS, CITY_SOLID_RECTS, getIntersectionSignalPhase, OPENING_CUTSCENE_BEATS, getPrecinctSpawnPoint, getPrecinctRoadNodes, CITY_NAV_GRID, NAV_CELL, NAV_COLS, NAV_ROWS, getDesiredCitizenRoutineTarget, buildCornerCrosswalkTransition, ROAD_WIDTH, getCharacterDepthSortY, LANE_OFFSET, getSidewalkCorner, stepOffscreenRoadVehicle, stepOffscreenPedestrian } from '../../src/gameLogic';
+import { CITY_BUILDINGS, getBuildingWallRect, getBuildingDepthSortY, ROAD_NODES, getLaneTargetPoint, WEAPON_SPECS, createInitialPlayerStats, createInitialMissionState, getDayNightState, applyDamageToPlayer, startPlayerReload,finishPlayerReload,evaluateMissionProgress, getBuildingOpenHours, isBuildingOpenAtHour, getBuildingStairs, extractSecondFloorObstacles, CITY_DOORWAYS, CITY_SOLID_RECTS, getIntersectionSignalPhase, OPENING_CUTSCENE_BEATS, getPrecinctSpawnPoint, getPrecinctRoadNodes, CITY_NAV_GRID, NAV_CELL, NAV_COLS, NAV_ROWS, getDesiredCitizenRoutineTarget, buildCornerCrosswalkTransition, ROAD_WIDTH, getCharacterDepthSortY, LANE_OFFSET, getSidewalkCorner, stepOffscreenRoadVehicle, stepOffscreenPedestrian, separatePedestrianPair } from '../../src/gameLogic';
 const out=resolve('android/app/src/main/assets'),gen=resolve('android/app/src/main/cpp/generated');
 mkdirSync(out,{recursive:true});mkdirSync(gen,{recursive:true});
 const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
@@ -68,7 +68,7 @@ try {
  for(const name of texKeys){const t=data.images[name],key=t.w+':'+t.h+':'+t.png;let canonical=unique.get(key);if(!canonical){canonical=name;unique.set(key,name);writeFileSync(out+'/'+name+'.png',Buffer.from(t.png,'base64'));}aliases.push(canonical);}
  writeFileSync(out+'/original_names.txt',aliases.join('\n')+'\n');
  console.log('TEXTURE DEDUP',texKeys.length,'logical',unique.size,'unique');
- let h='#pragma once\nnamespace original {\nstruct Tex {int w,h,tw,th;};\nstruct Tile {int tex;float x,y,w,h;};\nstruct Building {const char* id;float x,y,w,h,sort;int roof,closed,inside,upper;};\nstruct Anim {const char* key;int d,s,frame,tex;};\nstruct Vehicle {int id;const char* kind;float x,y,angle,speed,maxSpeed,hp,maxHp;int driver,prev,next,tex,wreck;};\nstruct Ped {int id;const char* kind;float x,y,hp;const char* anim;int block,corner;float speed=55;int mag=12;float reload=1.5f;float homeX=0,homeY=0,homeR=0;int patrol=1;};\nstruct Prop {const char* kind;float x,y;int tex;};\nstruct Pickup {const char* kind;float x,y;int amount,tex;};\nstruct Node {float x,y;int neighbors[4];};\nstruct Lane {int from,to;float x,y;};\nstruct Facility {int open,close;float sx,sy;bool stairs;};\nstruct Obstacle {int building;float x,y,w,h;};\nstruct SightRect {float x,y,w,h;};\n';
+ let h='#pragma once\nnamespace original {\nstruct Tex {int w,h,tw,th;};\nstruct Tile {int tex;float x,y,w,h;};\nstruct Building {const char* id;float x,y,w,h,sort;int roof,closed,inside,upper;};\nstruct Anim {const char* key;int d,s,frame,tex;};\nstruct Vehicle {int id;const char* kind;float x,y,angle,speed,maxSpeed,hp,maxHp;int driver,prev,next,tex,wreck;};\nstruct Ped {int id;const char* kind;float x,y,hp;const char* anim;int block,corner;float speed=55;int mag=12;float reload=1.5f;float homeX=0,homeY=0,homeR=0;int patrol=1;float radius=15;int strafe=1;};\nstruct Prop {const char* kind;float x,y;int tex;float radius=9;};\nstruct Pickup {const char* kind;float x,y;int amount,tex;};\nstruct Node {float x,y;int neighbors[4];};\nstruct Lane {int from,to;float x,y;};\nstruct Facility {int open,close;float sx,sy;bool stairs;};\nstruct Obstacle {int building;float x,y,w,h;};\nstruct SightRect {float x,y,w,h;};\n';
  h+=arr('Tex','textures',texKeys.map(k=>{let t=data.images[k];return '{'+[t.w,t.h,t.tw,t.th].join(',')+'}';}));
  h+=arr('Tile','tiles',data.tiles.map((t:any)=>'{'+idx(t.name)+','+rect(t)+'}'));
  h+=arr('Building','buildings',CITY_BUILDINGS.map(b=>{const w=getBuildingWallRect(b);return '{'+[quote(b.id),rect(w),f(getBuildingDepthSortY(b)),idx('roof_'+b.id),idx('closed_'+b.id),idx('inside_'+b.id+'_1'),idx('inside_'+b.id+'_2')].join(',')+'}';}));
@@ -77,8 +77,8 @@ try {
  h+='struct FlashArt {const char* key;int tex;};\n';
  h+=arr('FlashArt','flashArt',Object.entries(data.anims).map(([k,a])=>'{'+quote(k)+','+idx(a.flash?.[0]||'')+'}'));
  h+=arr('Vehicle','vehicles',data.vehicles.map((v:any)=>'{'+[v.id,quote(v.kind),...([v.x,v.y,v.angle,v.speed,v.maxSpeed,v.hp,v.maxHp].map(f)),v.driver==='none'?0:v.driver==='cop'?2:1,v.prevNodeIndex,v.targetNodeIndex,idx(v.sprite),idx(v.wreck)].join(',')+'}'));
- h+=arr('Ped','peds',data.pedestrians.map((p:any,i:number)=>'{'+[i+1,quote(p.kind),f(p.x),f(p.y),f(p.hp??100),quote(p.anim),p.patrolBlockIndex??0,p.patrolCornerIndex??0,f(p.speed??55),p.maxMag??12,f(p.reloadDuration??1.5),f(p.homeAnchor?.x??0),f(p.homeAnchor?.y??0),f(p.homeAnchor?.radius??0),p.patrolDir??1].join(',')+'}'));
- h+=arr('Prop','props',data.props.map((p:any)=>'{'+[quote(p.kind),f(p.x),f(p.y),idx(p.sprite)].join(',')+'}'));
+ h+=arr('Ped','peds',data.pedestrians.map((p:any,i:number)=>'{'+[i+1,quote(p.kind),f(p.x),f(p.y),f(p.hp??100),quote(p.anim),p.patrolBlockIndex??0,p.patrolCornerIndex??0,f(p.speed??55),p.maxMag??12,f(p.reloadDuration??1.5),f(p.homeAnchor?.x??0),f(p.homeAnchor?.y??0),f(p.homeAnchor?.radius??0),p.patrolDir??1,f(p.radius??15),p.strafeSign??1].join(',')+'}'));
+ h+=arr('Prop','props',data.props.map((p:any)=>'{'+[quote(p.kind),f(p.x),f(p.y),idx(p.sprite),f(p.radius??9)].join(',')+'}'));
  h+=arr('Pickup','pickups',data.pickups.map((p:any)=>'{'+[quote(p.kind),f(p.x),f(p.y),Math.round(p.amount??p.value??100),idx(p.sprite)].join(',')+'}'));
  h+=arr('Node','nodes',ROAD_NODES.map(n=>'{'+[f(n.x),f(n.y),'{'+[...n.neighbors,...Array(4-n.neighbors.length).fill(-1)].join(',')+'}'].join(',')+'}'));
  h+=arr('Lane','lanes',ROAD_NODES.flatMap(n=>n.neighbors.map(to=>{const p=getLaneTargetPoint(n.index,to);return '{'+[n.index,to,f(p.x),f(p.y)].join(',')+'}';})));
@@ -145,5 +145,9 @@ try {
   }
  }
  t+=arr('OffPed','offPeds',pedCases);
+ t+='struct Pair {float ax,ay,bx,by,ar,br,share,outAX,outAY,outBX,outBY;bool hit;};\n';
+ const pairs:string[]=[];
+ for(const node of ROAD_NODES)for(const offset of [0,12,29,30,40])for(const share of [0,.5,1]){let a={x:node.x,y:node.y,radius:15},b={x:node.x+offset,y:node.y,radius:15};const beforeA={...a},beforeB={...b};const hit=separatePedestrianPair(a,b,share);pairs.push('{'+[...([beforeA.x,beforeA.y,beforeB.x,beforeB.y,15,15,share,a.x,a.y,b.x,b.y].map(f)),hit?'true':'false'].join(',')+'}');}
+ t+=arr('Pair','pairs',pairs);
  t+='}\n';writeFileSync(gen+'/fixtures.hpp',t);
 }finally{await browser.close();}

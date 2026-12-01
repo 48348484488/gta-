@@ -44,3 +44,6 @@ See PARITY_AUDIT.md for function inventory, gaps and acceptance gates. Restores 
 
 ## 0.16 — original offscreen rules
 Ports stepOffscreenRoadVehicle and stepOffscreenPedestrian, including lane transitions, signal stopping, stationary blockers, jam behavior and routines. Camera-based dispatch preserves active police pursuit and home-anchored NPCs in the near simulation. Adds TypeScript-generated direct comparison fixtures for isolated vehicles and pedestrians at four times of day. Still pending: obstacle separation, full near AI, ambient near-ped behavior, exact runtime parity and measured performance.
+
+## 0.17 — police versus hostile NPCs
+Ports hostile target scoring, cop defense of civilians, allied projectile filtering, original NPC shot speeds/damage/windup and shooter limit. Restores ordinary civilian/gangster KO respawn, source ped/prop radii, obstacle probes, push-out and stuck recovery. Ports separatePedestrianPair as a reference-tested helper only: the inspected original gameplay loop does not call it, so no extra pairwise runtime separation was introduced. Near AI, LOS and collision ordering still differ and need parity tests. Original character untouched.

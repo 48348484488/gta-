@@ -187,3 +187,6 @@ Menu and phase handling (v0.15), then exact offscreen movement, hostile target s
 
 ## v0.16 update
 `stepOffscreenRoadVehicle` and `stepOffscreenPedestrian`: direct native counterparts and generated one-step TS reference cases added; pending CI validation. Camera-driven dispatch implemented. Blocker and multi-entity trajectories require additional tests. No other function is promoted to full parity.
+
+## v0.17 update
+`buildHostileTargetPool`, cop defensive targeting, allied projectile branch and obstacle pool now have native counterparts. `separatePedestrianPair` has generated TS comparison cases, but is not called by the original engine's inspected gameplay loop and remains a standalone helper. Full near AI still partial. v0.16 isolated offscreen reference cases passed (5,412 total native checks). v0.17 pending CI.
