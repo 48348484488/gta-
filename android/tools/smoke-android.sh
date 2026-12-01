@@ -28,11 +28,6 @@ for i in $(seq 1 40); do
 done
 adb shell input keyevent --longpress KEYCODE_D
 sleep 8
-adb shell input keyevent KEYCODE_B
-sleep 3
-adb exec-out screencap -p > android-smoke/rig.png
-adb shell input keyevent KEYCODE_B
-sleep 3
 adb exec-out screencap -p > android-smoke/gameplay.png
 adb logcat -d -s GTA:I > android-smoke/game.log
 adb logcat -d > android-smoke/logcat.log

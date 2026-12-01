@@ -50,5 +50,11 @@ int main(){int n=0;
  for(float speed:{0.f,175.f,245.f})for(int phase=0;phase<36;phase++){auto p=skeleton::make(phase*7,speed,phase%2,phase*.12f);for(auto v:p.j)assert(std::isfinite(v.x)&&std::isfinite(v.y)&&std::isfinite(v.z));for(int k=0;k<2;k++){int a=4+3*k,l=10+3*k;assert(std::abs(skeleton::len(p.j[a+1]-p.j[a])-.26f)<.0001f);assert(std::abs(skeleton::len(p.j[a+2]-p.j[a+1])-.25f)<.0001f);assert(std::abs(skeleton::len(p.j[l+1]-p.j[l])-.4f)<.0001f);assert(std::abs(skeleton::len(p.j[l+2]-p.j[l+1])-.4f)<.0001f);}n++;}
  auto pose=skeleton::make(0,0,false);int triangles=0;skeleton::proxy(pose,[&](auto a,auto b,auto c){assert(skeleton::len(skeleton::cross(b-a,c-a))>0);triangles++;});assert(triangles==480);n++;
  skeleton::Ragdoll doll;doll.begin(pose,{.25f,-.5f,.1f});for(int i=0;i<240;i++)doll.step(1.f/60);for(auto v:doll.pose().j)assert(std::isfinite(v.z)&&v.z>=.044f);for(auto b:skeleton::bones)assert(std::abs(skeleton::len(doll.pose().j[b.b]-doll.pose().j[b.a])-skeleton::len(pose.j[b.b]-pose.j[b.a]))<.06f);n++;
+ g.reset();g.items.clear();g.items.push_back({{"armor",g.x,g.y,15,-1}});g.stats.armor=25;g.collectItems();assert(g.stats.armor==40&&g.items[0].taken);n++;
+ g.items.clear();g.items.push_back({{"medkit",g.x,g.y,20,-1}});g.stats.health=30;g.collectItems();assert(g.stats.health==50);n++;
+ g.items.clear();g.items.push_back({{"weapon",g.x,g.y,45,-1}});g.collectItems();assert(g.stats.weapon==2&&g.stats.hasSmg&&g.stats.reserve==105);n++;
+ g.items.clear();g.items.push_back({{"cash",g.x+36,g.y,200,-1}});g.collectItems();assert(g.stats.money==700&&g.bestMoney>=700);g.reset();assert(g.bestMoney>=700);n+=2;
+ size_t before=g.peds.size();g.spawnFinalEncounter();assert(g.peds.size()==before+3&&g.peds[before].hp==165&&g.peds[before].mag==18&&g.peds[before+1].hp==42&&g.peds[before+2].hp==42);n++;
+ g.reset();g.peds.clear();g.stats.wanted=3;g.lastX=1000;g.lastY=1000;g.seen=false;g.escalatePolice(.1f);assert(g.peds.size()==1&&port::eq(g.peds[0].p.kind,"cop")&&g.peds[0].mag==12&&std::abs(g.copSpawnTimer-5.9f)<.001f);g.escalatePolice(.1f);assert(g.peds.size()==1);n+=2;
  std::cout<<"Native gameplay checks: "<<n<<" passed (reference fixtures + mission/scene smoke)\n";
 }

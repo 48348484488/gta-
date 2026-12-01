@@ -58,7 +58,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nat
 extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nativeAim(JNIEnv*,jclass,jfloat x,jfloat y){float wx=viewX+(x/W+.5f)*viewW,wy=viewY+(y/H+.5f)*viewH;game.setAim(std::atan2(wy-game.y,wx-game.x));}
 extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nativeReleaseAim(JNIEnv*,jclass){game.releaseAim();}
 extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nativeToggle(JNIEnv*,jclass,jint a){
- if(a==8){game.advanceStory();return;}if(a==9){game.skipStory();telemetryTime=0;reportedAmmo=game.stats.pistol;__android_log_print(ANDROID_LOG_INFO,"GTA","GAMEPLAY_START x=%.2f y=%.2f ammo=%d",game.x,game.y,game.stats.pistol);return;}if(a==10){game.muted=!game.muted;return;}if(a==11){showMap=!showMap;return;}if(a==12){showRig=!showRig;return;}if(a>=20&&a<=22){game.select(a-20);return;}if(game.cut>=0&&a!=5)return;
+ if(a==8){game.advanceStory();return;}if(a==9){game.skipStory();telemetryTime=0;reportedAmmo=game.stats.pistol;__android_log_print(ANDROID_LOG_INFO,"GTA","GAMEPLAY_START x=%.2f y=%.2f ammo=%d",game.x,game.y,game.stats.pistol);return;}if(a==10){game.muted=!game.muted;return;}if(a==11){showMap=!showMap;return;}if(a==12)return;if(a>=20&&a<=22){game.select(a-20);return;}if(game.cut>=0&&a!=5)return;
  if(a==0){if(!started){game.reset();started=true;paused=false;}else paused=!paused;}else if(a==1)game.carToggle();else if(a==2){if(game.stats.startReload())game.sound(11);}else if(a==3)game.select((game.stats.weapon+1)%(game.stats.hasSmg?3:2));else if(a==4)game.clock+=720;else if(a==5){game.startStory();started=true;paused=false;}else if(a==6)zoom=zoom>1.6f?1.48f:2.0f;else if(a==7)game.interact();
 }
 extern "C" JNIEXPORT jstring JNICALL Java_com_urbanpixel_gtanative_MainActivity_nativeHud(JNIEnv* e,jclass){
@@ -71,9 +71,10 @@ extern "C" JNIEXPORT jintArray JNICALL Java_com_urbanpixel_gtanative_MainActivit
 extern "C" JNIEXPORT jboolean JNICALL Java_com_urbanpixel_gtanative_MainActivity_nativeStory(JNIEnv*,jclass){return game.cut>=0;}
 extern "C" JNIEXPORT jintArray JNICALL Java_com_urbanpixel_gtanative_MainActivity_nativeStatus(JNIEnv* e,jclass){
  auto&s=game.stats;int hp=0,speed=0;if(game.inCar>=0){auto v=game.cars[game.inCar].v;hp=int(v.hp/std::max(1.f,v.maxHp)*100);speed=int(std::abs(v.speed)*.42f);}
- int v[]={s.health,s.armor,s.money,s.wanted,game.seen?1:game.disguised?2:0,s.weapon,s.weapon?s.mag():0,port::weapons[s.weapon].mag,s.reserve,s.reload>0?int(std::clamp(1-s.reload/port::weapons[s.weapon].reload,0.f,1.f)*100):-1,s.hasSmg?1:0,int(port::dayHour(game.clock)*60),game.inCar>=0?1:0,hp,speed,game.upper,game.cut>=0?1:paused?2:s.health<=0?3:game.mission.completed?4:0,game.mission.chapter,game.muted?1:0,int(fps+.5f)};
+ int v[]={s.health,s.armor,s.money,s.wanted,game.seen?1:game.disguised?2:0,s.weapon,s.weapon?s.mag():0,port::weapons[s.weapon].mag,s.reserve,s.reload>0?int(std::clamp(1-s.reload/port::weapons[s.weapon].reload,0.f,1.f)*100):-1,s.hasSmg?1:0,int(port::dayHour(game.clock)*60),game.inCar>=0?1:0,hp,speed,game.upper,game.cut>=0?1:paused?2:s.health<=0?3:game.mission.completed?4:0,game.mission.chapter,game.muted?1:0,int(fps+.5f),game.bestMoney,s.kills,s.respect,s.stolen};
  jintArray a=e->NewIntArray(sizeof(v)/sizeof(v[0]));e->SetIntArrayRegion(a,0,sizeof(v)/sizeof(v[0]),v);return a;
 }
+extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nativeBest(JNIEnv*,jclass,jint best){game.bestMoney=std::max(game.bestMoney,int(best));}
 extern "C" JNIEXPORT jobjectArray JNICALL Java_com_urbanpixel_gtanative_MainActivity_nativeText(JNIEnv*e,jclass){
  auto card=original::missionCards[std::clamp(game.mission.chapter-1,0,4)];std::string speech,context;
  if(game.cut>=0){auto s=original::opening[game.cut];speech=std::string(s.speaker)+": "+s.text;}
@@ -82,7 +83,7 @@ extern "C" JNIEXPORT jobjectArray JNICALL Java_com_urbanpixel_gtanative_MainActi
  else if(port::dist(game.x,game.y,1646,368)<=46)context="Ammunation · $150";
  else if(port::dist(game.x,game.y,400,1502)<=56)context="Pay'n'Spray · $250";
  else {int room=game.inside(game.x,game.y);if(room>=0){auto f=original::facilities[room];if(f.stairs&&port::dist(game.x,game.y,f.sx,f.sy)<=30)context=game.upper?"Descer escada":"Subir escada";}if(context.empty())for(auto c:game.cars)if(!c.dead&&port::dist(game.x,game.y,c.v.x,c.v.y)<72){context="Entrar no veículo";break;}}
- jobjectArray a=e->NewObjectArray(4,e->FindClass("java/lang/String"),nullptr);const char* v[]={card.speaker,card.text,speech.c_str(),context.c_str()};for(int i=0;i<4;i++){jstring s=e->NewStringUTF(v[i]);e->SetObjectArrayElement(a,i,s);e->DeleteLocalRef(s);}return a;
+ jobjectArray a=e->NewObjectArray(5,e->FindClass("java/lang/String"),nullptr);const char* v[]={card.speaker,card.text,speech.c_str(),context.c_str(),game.noticeTime>0?game.notice.c_str():""};for(int i=0;i<5;i++){jstring s=e->NewStringUTF(v[i]);e->SetObjectArrayElement(a,i,s);e->DeleteLocalRef(s);}return a;
 }
 extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nativeFrame(JNIEnv*,jclass){
  auto now=std::chrono::steady_clock::now();float dt=std::chrono::duration<float>(now-last).count();last=now;perfTime+=dt;perfFrames++;if(perfTime>=1){fps=perfFrames/perfTime;perfFrames=0;perfTime=0;}if(++totalFrames==120)__android_log_print(ANDROID_LOG_INFO,"GTA","RUNTIME_READY fps=%.1f",fps);if(started&&!paused&&game.cut<0)sim.advance(dt,[&](float tick){

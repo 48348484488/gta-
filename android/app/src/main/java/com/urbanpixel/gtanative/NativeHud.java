@@ -7,10 +7,10 @@ import java.util.Locale;
 final class NativeHud extends View {
  private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
  private final Bitmap portrait;
- private int[] s=new int[20];private String[] words={"","","",""};
+ private int[] s=new int[24];private String[] words={"","","","",""};
  private float scale=1;
  NativeHud(Context c){super(c);setClickable(false);Bitmap b=null;try(java.io.InputStream in=c.getAssets().open("hud_rico.png")){b=BitmapFactory.decodeStream(in);}catch(Exception ignored){}portrait=b;}
- void update(int[] state,String[] text){if(state!=null&&state.length>=20)s=state;if(text!=null&&text.length>=4)words=text;invalidate();}
+ void update(int[] state,String[] text){if(state!=null&&state.length>=24)s=state;if(text!=null&&text.length>=5)words=text;invalidate();}
  private void rect(Canvas c,float x,float y,float w,float h,int col){p.setColor(col);p.setStyle(Paint.Style.FILL);c.drawRect(x,y,x+w,y+h,p);}
  private void label(Canvas c,String text,float x,float y,float size,int col,boolean bold){p.setColor(col);p.setTextSize(size);p.setTypeface(bold?Typeface.create("sans-serif-condensed",Typeface.BOLD):Typeface.SANS_SERIF);c.drawText(text==null?"":text,x,y,p);}
  private void panel(Canvas c,float x,float y,float w,float h){rect(c,x,y,w,h,0xe60b101a);p.setColor(0xff475569);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1);c.drawRect(x,y,x+w,y+h,p);p.setStyle(Paint.Style.FILL);}
@@ -25,7 +25,8 @@ final class NativeHud extends View {
  label(c,"FPS "+s[19]+(s[15]>0?" · 2º ANDAR":""),W/2-43,15,10,0xffe2e8f0,true);
  if(words[3]!=null&&!words[3].isEmpty()){panel(c,W*.30f,H-150,W*.40f,25);label(c,words[3],W*.30f+9,H-133,12,0xffffce73,true);}
  if(words[2]!=null&&!words[2].isEmpty()){panel(c,W*.23f,H-215,W*.54f,58);wrap(c,words[2],W*.23f+10,H-197,W*.54f-20,3);}
- if(s[16]>=2){panel(c,W*.32f,H*.35f,W*.36f,75);label(c,s[16]==2?"PAUSADO":s[16]==3?"FIM DE JOGO":"VITÓRIA",W*.32f+16,H*.35f+30,24,0xffffce73,true);label(c,"Use Pausa ou Reiniciar",W*.32f+16,H*.35f+54,12,0xffe2e8f0,false);}
+ if(!words[4].isEmpty()){panel(c,W*.32f,H*.27f,W*.36f,26);label(c,words[4],W*.32f+8,H*.27f+17,12,0xff34d399,true);}
+ if(s[16]>=2){panel(c,W*.32f,H*.35f,W*.36f,75);label(c,s[16]==2?"PAUSADO":s[16]==3?"FIM DE JOGO":"VITÓRIA",W*.32f+16,H*.35f+30,24,0xffffce73,true);label(c,"Recorde: $"+s[20]+" · Respeito: "+s[22]+" · Eliminações: "+s[21],W*.32f+16,H*.35f+50,12,0xffe2e8f0,false);label(c,"Use Pausa ou Reiniciar",W*.32f+16,H*.35f+65,11,0xffe2e8f0,false);}
  c.restore();
  }
 }
