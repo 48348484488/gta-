@@ -23,3 +23,6 @@ Android-native HUD with original mission text and Rico portrait, vitality bars, 
 
 ## 0.9
 Fixed 60 Hz simulation independent of render cadence, separate aim and locomotion angles, original walk/run/idle sprite cadence, same-weapon reload preservation, and keyboard input for emulator gameplay checks. Smoke script captures actual gameplay after skipping story and checks that a weapon input consumes ammunition. Movement delta is reported, not asserted. Original Rico art remains unchanged; skeletal conversion remains pending. Physical-device performance and full behavioral parity are not established.
+
+## 0.10
+Ports police hearing with wall attenuation, 5.5-second investigation and 0.75-second visible drawn-weapon detection, plus empty-mag auto-reload. Adds original vehicle-impact damage attribution, vehicle shielding of player damage, one-shot explosion events and 45-point exit damage, civilian vehicle respawn, original police respawn timing. Vehicle explosion graphics are a procedural placeholder, civilian respawn uses initial spawn data rather than the complete original spawn selection. No skeletal art changes. Runtime verification is still required.

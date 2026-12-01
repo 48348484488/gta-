@@ -30,5 +30,10 @@ int main(){int n=0;
  g.reset();g.setAim(0);g.fire();assert(!g.bullets.empty()&&g.bullets.back().vx>0&&std::abs(g.bullets.back().vy)<.01f);n++;
  g.reset();g.stats.pistol=2;assert(g.stats.startReload());float reload=g.stats.reload;g.select(1);assert(g.stats.reload==reload);n++;
  g.releaseAim();assert(!g.aimLocked&&g.aim==g.angle);n++;
+ g.reset();g.peds.clear();g.cars.clear();g.fire();assert(g.stats.wanted==0&&g.weaponDrawn);n++;
+ g.reset();g.peds.clear();g.cars.clear();g.stats.pistol=1;g.fire();assert(g.stats.pistol==0&&g.stats.reload>0);n++;
+ g.reset();g.cars.resize(1);g.inCar=0;g.cars[0].v.driver=3;g.cars[0].v.hp=1;g.damagePlayer(10);assert(g.cars[0].dead&&g.stats.health==100);g.updateExplosions(0);assert(g.inCar==-1&&g.cars[0].explosionHandled&&g.explosions.size()==1&&g.stats.health<100);n+=2;
+ g.reset();g.peds.clear();g.cars.clear();g.raiseWanted(7,g.x,g.y);assert(g.stats.wanted==5);n++;
+ assert(g.canHear(g.x,g.y,g.x,g.y,440));assert(!g.canHear(g.x,g.y,g.x+1000,g.y,440));n+=2;
  std::cout<<"Native gameplay checks: "<<n<<" passed (reference fixtures + mission/scene smoke)\n";
 }

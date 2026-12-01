@@ -93,6 +93,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nat
  case 5:{bool shooting=game.cooldown>.04f&&game.stats.weapon!=0;int state=shooting?3:game.moving?(game.running?2:1):0;actor("player",game.x,game.y,shooting?game.aim:game.angle,state,game.moving?game.walk/(game.running?20:18):game.clock*2.4f);break;}
  }}
  if(game.cut<0&&totalFrames%120==0)__android_log_print(ANDROID_LOG_INFO,"GTA","PLAY_STATE x=%.2f y=%.2f ammo=%d hp=%d fps=%.1f",game.x,game.y,game.stats.pistol,game.stats.health,fps);
+ for(auto e:game.explosions){float p=1-e.life/.55f;glLineWidth(3);color(e.life*.9f,e.life*.45f,0,e.life);ring(e.x,e.y,12+45*p,12+45*p);color(e.life,e.life*.7f,e.life*.2f,e.life);ring(e.x,e.y,7+28*p,7+28*p);}
  color(1,.86f,.36f,1);for(auto b:game.bullets)if(b.floor==game.upper)quad(b.x-2,b.y-2,4,4);
  color(.8f,.65f,.1f,1);quad(game.mission.x-3,game.mission.y-3,6,6);
  lighting::draw(game,cx,cy,vw,vh,inside);
