@@ -1,0 +1,12 @@
+#include "../app/src/main/cpp/gameplay.hpp"
+#include "../app/src/main/cpp/generated/fixtures.hpp"
+#include <cassert>
+#include <iostream>
+int main(){int n=0;
+ for(auto t:fixtures::damage){port::Stats s;s.armor=t.armor;s.health=t.health;s.damage(t.damage);assert(s.armor==t.outArmor&&s.health==t.outHealth);n++;}
+ for(auto t:fixtures::reload){port::Stats s;s.weapon=t.weapon;s.pistol=s.smg=t.mag;s.reserve=t.reserve;bool ok=s.startReload();assert(ok==t.start);if(ok)s.finishReload();assert((s.weapon==2?s.smg:s.pistol)==t.outMag&&s.reserve==t.outReserve);n++;}
+ for(auto t:fixtures::night){assert(std::abs(port::night(t.clock)-t.factor)<.0001f);n++;}
+ port::Stats s;port::Mission m;assert(m.step(s,m.x,m.y)&&m.chapter==2&&s.money==900);s.kills=3;assert(m.step(s,0,0)&&m.chapter==3);assert(m.step(s,m.x,m.y)&&m.chapter==4&&s.wanted==3);s.wanted=0;assert(m.step(s,m.x,m.y)&&m.chapter==5&&m.bossSpawned);m.bossDefeated=true;assert(m.step(s,0,0)&&m.completed&&s.money==8200);n+=5;
+ port::Game g;assert(g.cars.size()>=50&&g.peds.size()>=100);assert(g.stats.money==500);g.step({},.016f);assert(std::isfinite(g.x));n+=3;
+ std::cout<<"Native gameplay checks: "<<n<<" passed (reference fixtures + mission/scene smoke)\n";
+}

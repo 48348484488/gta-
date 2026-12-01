@@ -1,0 +1,88 @@
+// Build-time only: use the original game's own pixel pipeline; Android runtime is C++.
+import { chromium } from 'playwright';
+import { mkdirSync,writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { CITY_BUILDINGS, getBuildingWallRect, getBuildingDepthSortY, ROAD_NODES, getLaneTargetPoint, WEAPON_SPECS, createInitialPlayerStats, createInitialMissionState, getDayNightState, applyDamageToPlayer, startPlayerReload,finishPlayerReload,evaluateMissionProgress } from '../../src/gameLogic';
+const out=resolve('android/app/src/main/assets'),gen=resolve('android/app/src/main/cpp/generated');
+mkdirSync(out,{recursive:true});mkdirSync(gen,{recursive:true});
+const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+try {
+ const page=await browser.newPage({viewport:{width:1280,height:720}});
+ page.on('pageerror',e=>console.error('Source game:',e.message));
+ await page.goto('http://127.0.0.1:4173/',{waitUntil:'load'});
+ await page.waitForFunction(()=>{const g=(window as any).__GTA_GAME__;return g?.spritesReady&&g.animSets.player&&g.cityCacheCanvas;},{},{timeout:180000});
+ const data=await page.evaluate(()=>{
+  const g=(window as any).__GTA_GAME__, images:Record<string,{png:string,w:number,h:number,tw:number,th:number}>={};
+  function image(name:string,c:HTMLCanvasElement|null|undefined){
+   if(!c||!c.width||!c.height)return '';
+   if(images[name])return name;
+   const t=document.createElement('canvas');t.width=2**Math.ceil(Math.log2(c.width));t.height=2**Math.ceil(Math.log2(c.height));
+   t.getContext('2d')!.drawImage(c,0,0);
+   images[name]={png:t.toDataURL('image/png').split(',')[1],w:c.width,h:c.height,tw:t.width,th:t.height};return name;
+  }
+  const tiles=[];const city=g.cityCacheCanvas;
+  for(let y=0;y<city.height;y+=512)for(let x=0;x<city.width;x+=512){
+   const t=document.createElement('canvas');t.width=Math.min(512,city.width-x);t.height=Math.min(512,city.height-y);
+   t.getContext('2d')!.drawImage(city,x,y,t.width,t.height,0,0,t.width,t.height);
+   tiles.push({name:image('tile_'+x+'_'+y,t),x,y,w:t.width,h:t.height});
+  }
+  for(const [id,c] of g.buildingRoofSprites)image('roof_'+id,c);
+  for(const [id,c] of g.buildingClosedRoofSprites)image('closed_'+id,c);
+  for(const [id,c] of g.buildingInteriorSprites)image('inside_'+id.replace(':','_'),c);
+  const anims:Record<string,any>={};
+  function anim(prefix:string,a:any){
+   if(!a||anims[prefix])return;
+   const res:Record<string,string[]>={};
+   for(const d of ['down','up','side'])for(const s of ['idle','walk','run','shoot']){
+    const frames=a[d]?.[s]||a[d]?.idle||[];
+    res[d+'_'+s]=frames.map((c:HTMLCanvasElement,i:number)=>image(prefix+'_'+d+'_'+s+'_'+i,c));
+   }
+   anims[prefix]=res;
+  }
+  for(const [key,a] of Object.entries(g.animSets))anim(key,a);
+  const vehicles=g.vehicles.map((v:any)=>{const p=g.getVehicleVariantPair(v);return {...v,sprite:image('car_'+v.id,p?.sprite||g.getBaseVehicleSprite(v.kind)),wreck:image('wreck_'+v.id,p?.wreck)};});
+  const pedestrians=g.pedestrians.map((p:any)=>{let key=p.kind;if(p.visualKey&&g.pedAnimPool.has(p.visualKey)){key='ped_'+p.visualKey.replace(/[^a-zA-Z0-9_-]/g,'_');anim(key,g.pedAnimPool.get(p.visualKey));}return {...p,anim:key};});
+  const props=g.cityProps.map((p:any)=>{let c;
+   if(p.kind==='palm')c=g.sprites.trees[(p.variant||0)%Math.min(4,g.sprites.trees.length)];
+   else if(p.kind==='lamp')c=(p.variant||0)%2?g.modernLampSprite||g.sprites.props[1]:g.sprites.props[1]||g.modernLampSprite;
+   else if(p.kind==='bench')c=g.sprites.streetFixtures[3];
+   else c=g.sprites.props[p.kind==='hydrant'?2:3];
+   return {...p,sprite:image('prop_'+p.kind+'_'+(p.variant||0),c)};
+  });
+  const pickups=g.pickups.map((p:any)=>({...p,sprite:image('pickup_'+p.kind,p.kind==='cash'?g.sprites.pickups[0]:p.kind==='weapon'?g.sprites.pickups[1]:p.kind==='star'?g.sprites.pickups[2]:p.kind==='armor'?g.sprites.itemsFx[0]:g.sprites.itemsFx[1])}));
+  image('shadow',g.shadowSprite);
+  return {images,tiles,anims,vehicles,pedestrians,props,pickups,player:{x:g.player.x,y:g.player.y}};
+ });
+ const quote=(v:any)=>JSON.stringify(String(v??''));
+ const f=(v:any)=>{if(!Number.isFinite(Number(v)))throw Error('Nonfinite scene value '+v);return Number(v).toFixed(5)+'f';};
+ const rect=(b:any)=>[b.x,b.y,b.w,b.h].map(f).join(',');
+ const arr=(type:string,name:string,rows:string[])=>'inline const '+type+' '+name+'[]={\n'+rows.join(',\n')+'\n};\n';
+ const texKeys=Object.keys(data.images);const idx=(s:string)=>texKeys.indexOf(s);
+ if(!data.anims.player?.down_idle?.length||data.vehicles.length<50||data.pedestrians.length<100)throw Error('Incomplete original export');
+ for(const [name,t] of Object.entries(data.images))writeFileSync(out+'/'+name+'.png',Buffer.from(t.png,'base64'));
+ writeFileSync(out+'/original_names.txt',texKeys.join('\n')+'\n');
+ let h='#pragma once\nnamespace original {\nstruct Tex {int w,h,tw,th;};\nstruct Tile {int tex;float x,y,w,h;};\nstruct Building {const char* id;float x,y,w,h,sort;int roof,closed,inside,upper;};\nstruct Anim {const char* key;int d,s,frame,tex;};\nstruct Vehicle {int id;const char* kind;float x,y,angle,speed,maxSpeed,hp,maxHp;int driver,prev,next,tex,wreck;};\nstruct Ped {int id;const char* kind;float x,y,hp;const char* anim;int block,corner;};\nstruct Prop {const char* kind;float x,y;int tex;};\nstruct Pickup {const char* kind;float x,y;int amount,tex;};\nstruct Node {float x,y;int neighbors[4];};\nstruct Lane {int from,to;float x,y;};\n';
+ h+=arr('Tex','textures',texKeys.map(k=>{let t=data.images[k];return '{'+[t.w,t.h,t.tw,t.th].join(',')+'}';}));
+ h+=arr('Tile','tiles',data.tiles.map((t:any)=>'{'+idx(t.name)+','+rect(t)+'}'));
+ h+=arr('Building','buildings',CITY_BUILDINGS.map(b=>{const w=getBuildingWallRect(b);return '{'+[quote(b.id),rect(w),f(getBuildingDepthSortY(b)),idx('roof_'+b.id),idx('closed_'+b.id),idx('inside_'+b.id+'_1'),idx('inside_'+b.id+'_2')].join(',')+'}';}));
+ const frames:string[]=[];for(const [key,a] of Object.entries(data.anims))for(const [d,dir] of ['down','up','side'].entries())for(const [s,state] of ['idle','walk','run','shoot'].entries())(a[dir+'_'+state]||[]).forEach((n:string,i:number)=>frames.push('{'+[quote(key),d,s,i,idx(n)].join(',')+'}'));
+ h+=arr('Anim','animations',frames);
+ h+=arr('Vehicle','vehicles',data.vehicles.map((v:any)=>'{'+[v.id,quote(v.kind),...([v.x,v.y,v.angle,v.speed,v.maxSpeed,v.hp,v.maxHp].map(f)),v.driver==='none'?0:v.driver==='cop'?2:1,v.prevNodeIndex,v.targetNodeIndex,idx(v.sprite),idx(v.wreck)].join(',')+'}'));
+ h+=arr('Ped','peds',data.pedestrians.map((p:any,i:number)=>'{'+[i+1,quote(p.kind),f(p.x),f(p.y),f(p.hp??100),quote(p.anim),p.blockIdx??0,p.cornerIdx??0].join(',')+'}'));
+ h+=arr('Prop','props',data.props.map((p:any)=>'{'+[quote(p.kind),f(p.x),f(p.y),idx(p.sprite)].join(',')+'}'));
+ h+=arr('Pickup','pickups',data.pickups.map((p:any)=>'{'+[quote(p.kind),f(p.x),f(p.y),Math.round(p.amount??p.value??100),idx(p.sprite)].join(',')+'}'));
+ h+=arr('Node','nodes',ROAD_NODES.map(n=>'{'+[f(n.x),f(n.y),'{'+[...n.neighbors,...Array(4-n.neighbors.length).fill(-1)].join(',')+'}'].join(',')+'}'));
+ h+=arr('Lane','lanes',ROAD_NODES.flatMap(n=>n.neighbors.map(to=>{const p=getLaneTargetPoint(n.index,to);return '{'+[n.index,to,f(p.x),f(p.y)].join(',')+'}';})));
+ h+='inline constexpr float spawnX='+f(data.player.x)+',spawnY='+f(data.player.y)+';\n';
+ h+='inline constexpr int shadow='+idx('shadow')+';\n';
+ for(const id of ['club','bank','paintspray','casino']){const p=CITY_BUILDINGS.find(b=>b.id===id)?.pad;if(!p)throw Error('Missing mission pad '+id);h+='inline constexpr float '+id+'X='+f(p.x)+','+id+'Y='+f(p.y)+';\n';}
+ h+='}\n';writeFileSync(gen+'/original.hpp',h);
+ console.log('ORIGINAL EXPORT',texKeys.length,'textures',data.vehicles.length,'vehicles',data.pedestrians.length,'NPCs',data.tiles.length,'map tiles',data.props.length,'props');
+ // Generate authoritative reference fixtures for native unit tests.
+ let t='#pragma once\nnamespace fixtures {\nstruct Damage {int armor,health,damage,outArmor,outHealth;};\n';
+ t+=arr('Damage','damage', [0,1,25,100].flatMap(armor=>[0,1,22,45,100,300].map(d=>{let s=createInitialPlayerStats();s.armor=armor;applyDamageToPlayer(s,d);return '{'+[armor,100,d,s.armor,s.health].join(',')+'}';})));
+ t+='struct Reload {int weapon,mag,reserve,outMag,outReserve;bool start;};\n';
+ t+=arr('Reload','reload',[0,1,2].flatMap(w=>[0,5,12,30].flatMap(m=>[0,3,60].map(a=>{let s=createInitialPlayerStats();s.weapon=(['fists','pistol','smg'] as const)[w];s.pistolMag=m;s.smgMag=m;s.ammo=a;const ok=startPlayerReload(s);if(ok)finishPlayerReload(s);return '{'+[w,m,a,w===1?s.pistolMag:w===2?s.smgMag:m,s.ammo,ok?'true':'false'].join(',')+'}';}))));
+ t+='struct Night {float clock,factor;};\n'+arr('Night','night',[0,432,480,624,700,900,1104,1200,1296,1440,-120].map(n=>'{'+f(n)+','+f(getDayNightState(n).nightFactor)+'}'));
+ t+='}\n';writeFileSync(gen+'/fixtures.hpp',t);
+}finally{await browser.close();}

@@ -8,9 +8,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
+      - uses: oven-sh/setup-bun@v2
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -18,15 +16,23 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Export original city and textures
+      - name: Original dependencies and tests
         run: |
-          npx --yes tsx@4.19.3 android/tools/export-city.ts
-          python3 -m pip install Pillow
-          python3 android/tools/prepare-assets.py
-      - name: Native simulation tests
+          bun install --frozen-lockfile
+          bun test tests/engine.test.ts
+          bun add --no-save playwright@1.56.1
+          bunx playwright install --with-deps chromium
+      - name: Export original processed art and world
         run: |
-          g++ -std=c++17 -Wall -Wextra android/tests/core_test.cpp -o /tmp/gta-core-test
-          /tmp/gta-core-test
+          bun run build
+          bun run preview --host 127.0.0.1 --port 4173 > /tmp/gta-preview.log 2>&1 &
+          for i in $(seq 1 45); do curl -fsS http://127.0.0.1:4173/ >/dev/null && break; sleep 1; done
+          bun android/tools/export-city.ts
+          bun android/tools/export-original.ts
+      - name: Native reference tests
+        run: |
+          g++ -std=c++17 -Wall -Wextra android/tests/gameplay_test.cpp -o /tmp/gta-test
+          /tmp/gta-test
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools'
@@ -36,6 +42,6 @@ jobs:
         run: gradle -p android :app:assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
-          name: GTA-native-arm64-debug
+          name: GTA-native-original-arm64
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
