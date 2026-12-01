@@ -51,6 +51,26 @@ jobs:
           gradle -p android :app:assembleDebug -PsmokeAbi=x86_64 --no-daemon
           mkdir -p android-smoke
           cp android/app/build/outputs/apk/debug/app-debug.apk android-smoke/emulator.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GTA-emulator-test-apk
+          path: android-smoke/emulator.apk
+          if-no-files-found: error
+  runtime:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: GTA-emulator-test-apk
+          path: android-smoke
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+      - name: Check runtime disk space
+        run: df -h
       - name: Enable KVM for Android runtime test
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -62,6 +82,8 @@ jobs:
           api-level: 30
           arch: x86_64
           target: google_apis
+          disk-size: 2048M
+          emulator-boot-timeout: 300
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
           script: bash android/tools/smoke-android.sh

@@ -35,5 +35,9 @@ int main(){int n=0;
  g.reset();g.cars.resize(1);g.inCar=0;g.cars[0].v.driver=3;g.cars[0].v.hp=1;g.damagePlayer(10);assert(g.cars[0].dead&&g.stats.health==100);g.updateExplosions(0);assert(g.inCar==-1&&g.cars[0].explosionHandled&&g.explosions.size()==1&&g.stats.health<100);n+=2;
  g.reset();g.peds.clear();g.cars.clear();g.raiseWanted(7,g.x,g.y);assert(g.stats.wanted==5);n++;
  assert(g.canHear(g.x,g.y,g.x,g.y,440));assert(!g.canHear(g.x,g.y,g.x+1000,g.y,440));n+=2;
+ g.reset();g.peds.clear();g.cars.clear();g.fire();assert(g.flashes.size()==1&&g.particles.size()==3&&g.bullets.back().kind==0);n++;
+ g.updateFx(.7f);assert(g.flashes.empty()&&g.particles.empty());n++;
+ g.burst(0,0,1000,3,100,3);assert(g.particles.size()==384);n++;
+ assert(original::fx_explosion>=0&&original::fx_bullet_0>=0&&original::fx_bullet_3>=0);n++;
  std::cout<<"Native gameplay checks: "<<n<<" passed (reference fixtures + mission/scene smoke)\n";
 }

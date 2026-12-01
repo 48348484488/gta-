@@ -26,3 +26,6 @@ Fixed 60 Hz simulation independent of render cadence, separate aim and locomotio
 
 ## 0.10
 Ports police hearing with wall attenuation, 5.5-second investigation and 0.75-second visible drawn-weapon detection, plus empty-mag auto-reload. Adds original vehicle-impact damage attribution, vehicle shielding of player damage, one-shot explosion events and 45-point exit damage, civilian vehicle respawn, original police respawn timing. Vehicle explosion graphics are a procedural placeholder, civilian respawn uses initial spawn data rather than the complete original spawn selection. No skeletal art changes. Runtime verification is still required.
+
+## 0.11
+Exports original explosion, projectile and muzzle-flash sprites. Native particles use bounded lifetimes and independent visual RNG; restores original street-prop geometry and outside actors while inside buildings. Traffic signal art is exported but not drawn yet. Runtime CI runs on a separate runner with 2048M userdata after v0.8 failed before app startup due to insufficient disk. Still no confirmed Android runtime or skeletal conversion; original art is preserved.

@@ -52,6 +52,9 @@ try {
   });
   const pickups=g.pickups.map((p:any)=>({...p,sprite:image('pickup_'+p.kind,p.kind==='cash'?g.sprites.pickups[0]:p.kind==='weapon'?g.sprites.pickups[1]:p.kind==='star'?g.sprites.pickups[2]:p.kind==='armor'?g.sprites.itemsFx[0]:g.sprites.itemsFx[1])}));
   image('shadow',g.shadowSprite);
+  for(let i=0;i<4;i++)image('bullet_'+i,g.sprites.bullets[i]);
+  image('explosion',g.sprites.itemsFx[2]);image('signal',g.sprites.streetFixtures[2]);
+  for(const [i,col] of ['#ef4444','#facc15','#22c55e'].entries())image('signal_glow_'+i,g.signalGlowSprites[col]);
   return {images,tiles,anims,vehicles,pedestrians,props,pickups,player:{x:g.player.x,y:g.player.y}};
  });
  const quote=(v:any)=>JSON.stringify(String(v??''));
@@ -101,6 +104,7 @@ try {
  h+='struct Crosswalk {int node,block,corner,axis,destBlock,destCorner;float cx,cy,fx,fy;};\n';
  const crosses:string[]=[];for(let b=0;b<12;b++)for(let c=0;c<4;c++)for(const axis of ['ew','ns'] as const){const q=buildCornerCrosswalkTransition(b,c,axis);if(q&&q.axis===axis)crosses.push('{'+[q.nodeIdx,b,c,axis==='ns'?1:0,q.destBlockIndex,q.destCornerIndex,f(q.curbX),f(q.curbY),f(q.farX),f(q.farY)].join(',')+'}');}
  h+=arr('Crosswalk','crosswalks',crosses);
+ for(const name of ['bullet_0','bullet_1','bullet_2','bullet_3','explosion','signal','signal_glow_0','signal_glow_1','signal_glow_2'])h+='inline constexpr int fx_'+name+'='+idx(name)+';\n';
  h+='}\n';writeFileSync(gen+'/original.hpp',h);
  console.log('ORIGINAL EXPORT',texKeys.length,'textures',data.vehicles.length,'vehicles',data.pedestrians.length,'NPCs',data.tiles.length,'map tiles',data.props.length,'props');
  // Generate authoritative reference fixtures for native unit tests.
