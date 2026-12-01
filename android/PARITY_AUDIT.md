@@ -208,3 +208,6 @@ Audio bank parameters already matched source; restored tone throttling and pitch
 
 ## v0.23
 v0.22 full CI passed, including real touch startup, shooting, measured joystick displacement and pause/resume. Vehicle theft/witness rules and stronger runtime regression added; new tests pending. Driving, stores, collision, extended sessions and visual equivalence still require independent validation.
+
+## Validation gate (not an added gameplay version)
+Original reference checks, integrated system scenarios and 3-seed full-city soak with sanitizers are now required before a new APK is built. Source canvas reference is saved for inspection, not counted as visual equivalence. Android touch smoke and physical ARM64 validation are separate gates. Results are published as `GTA-validation-report` rather than inferred from test count. Pending results must not be marked PASS. No missions or skeletal changes.

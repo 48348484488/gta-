@@ -65,3 +65,6 @@ Restores exterior visibility from upper floors, original interior inclusion in a
 
 ## 0.23 — free-roam interaction and runtime regression
 Vehicle entry/exit now synchronizes player coordinates, police witnesses, wanted escalation on police vehicle theft or witnessed occupied-car theft, and disguise feedback. Wanted clearance emits original floating notification. Adds host regression tests. Emulator test now asserts movement, reload reserve accounting, paused simulation time, 45s live observation and restart position/ammo. v0.22 passed all CI jobs (10,944 host checks, four shots consumed and 105 units moved); v0.23 validation pending. Original mission-free scope unchanged.
+
+## Validation-only gate (v0.23, no new gameplay features)
+13 independent integrated scenarios plus 21,600 fixed-tick full-city stress steps (360 simulated seconds across three seeds), ASan/UBSan, invariant checks, original-source canvas capture and report artifact. The tests deliberately isolate some interactions for reproducibility; the soak keeps the original population and restarts after deaths, which are counted. No assertion of complete parity or ARM64 physical execution. v0.22 emulator touch smoke passed; sampled median 21.8 FPS (12.5–27.5), PSS 41,876 KiB. The v0.23 build passed 10,949 reference checks before this gate was added. New integrated checks pending CI.

@@ -168,4 +168,11 @@ try {
  for(const count of [1,3,6,12])for(const kind of [0,1,2,3,4,5])for(const dt of [0,.016,.05,.3]){const pool=createParticlePool(260);spawnBurst(pool,100,200,count,kind,135,3.5,()=>.5);stepParticles(pool,dt);for(let i=0;i<count;i++)pc.push('{'+[count,kind,i,...[135,3.5,dt,pool.x[i],pool.y[i],pool.vx[i],pool.vy[i],pool.life[i],pool.maxLife[i],pool.size[i]].map(f)].join(',')+'}');}
  t+=arr('ParticleCheck','particleChecks',pc);
  t+='}\n';writeFileSync(gen+'/fixtures.hpp',t);
+ // Capture source engine canvas independently of the Android HUD. Reference only, not a pixel parity assertion.
+ mkdirSync('android-validation',{recursive:true});
+ try {
+  await page.setViewportSize({width:640,height:320});
+  const reference=await page.evaluate(()=>{const g=(window as any).__GTA_GAME__;g.startGame(true);g.pauseGame();g.render();return g.canvas.toDataURL('image/png').split(',')[1];});
+  writeFileSync('android-validation/original-spawn.png',Buffer.from(reference,'base64'));
+ }catch(error){writeFileSync('android-validation/visual-reference-error.txt',String(error));}
 }finally{await browser.close();}

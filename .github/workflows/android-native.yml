@@ -33,8 +33,22 @@ jobs:
           python3 android/tools/export-audio.py
       - name: Native reference tests
         run: |
+          mkdir -p android-validation
+          set -o pipefail
           g++ -std=c++17 -Wall -Wextra android/tests/gameplay_test.cpp -o /tmp/gta-test
-          /tmp/gta-test
+          /tmp/gta-test | tee android-validation/reference-tests.txt
+      - name: Integrated free-roam validation and sanitizers
+        timeout-minutes: 12
+        run: |
+          set -o pipefail
+          g++ -std=c++17 -O2 -g -fsanitize=address,undefined -fno-omit-frame-pointer android/tests/free_roam_validation.cpp -o /tmp/gta-integrated
+          ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 /tmp/gta-integrated 2>&1 | tee android-validation/integrated-tests.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: GTA-validation-report
+          path: android-validation/
+          if-no-files-found: warn
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools'
