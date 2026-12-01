@@ -76,5 +76,10 @@ int main(){int n=0;
  g.startFreeRoam();assert(g.stats.money==500&&g.stats.health==100&&g.stats.kills==0&&g.peds.size()==sizeof(original::peds)/sizeof(original::peds[0])&&g.cars.size()==sizeof(original::vehicles)/sizeof(original::vehicles[0]));n++;
  for(auto f:fixtures::particleChecks){g.particles.clear();g.particleCursor=0;g.burst(100,200,f.count,f.kind,f.speed,f.size,.5f);g.updateFx(f.dt);auto p=g.particles[f.index];assert(std::abs(p.x-f.x)<.001f&&std::abs(p.y-f.y)<.001f&&std::abs(p.vx-f.vx)<.001f&&std::abs(p.vy-f.vy)<.001f&&std::abs(p.life-f.life)<.001f&&std::abs(p.maxLife-f.maxLife)<.001f&&std::abs(p.size-f.outSize)<.001f&&p.kind==f.kind);n++;}
  g.particles.clear();g.particleCursor=0;g.burst(0,0,260,3,100,3,.5f);g.burst(10,20,1,1,100,3,.5f);assert(g.particles.size()==260&&g.particles[0].x==10&&g.particles[0].kind==1);n++;
+ // Vehicle entry/exit and witness-driven wanted state in free roam.
+ g.reset();g.peds.clear();g.cars.clear();g.items.clear();auto road=original::nodes[5];auto v=original::vehicles[0];v.x=road.x;v.y=road.y;v.angle=0;v.driver=0;v.kind="sports";g.x=v.x-20;g.y=v.y;g.cars.push_back({v});g.carToggle();assert(g.inCar==0&&g.stats.stolen==1&&g.stats.wanted==0);g.carToggle();assert(g.inCar==-1&&g.cars[0].v.driver==0);n+=2;
+ g.x=v.x;g.y=v.y;g.cars[0].v.kind="police";g.carToggle();assert(g.inCar==0&&g.stats.wanted==1);n++;
+ g.reset();g.peds.clear();g.cars.clear();g.items.clear();g.x=v.x;g.y=v.y;g.cars.push_back({v});g.stats.wanted=2;g.suspectCar=-1;g.carToggle();assert(g.disguised&&!g.seen&&g.stats.wanted==2);n++;
+ g.reset();g.peds.clear();g.cars.clear();g.items.clear();g.stats.wanted=1;g.stats.heat=.01f;g.police(.05f);assert(g.stats.wanted==0&&!g.seen&&!g.disguised&&!g.floatingTexts.empty());n++;
  std::cout<<"Native gameplay checks: "<<n<<" passed (reference fixtures + free-roam smoke)\n";
 }

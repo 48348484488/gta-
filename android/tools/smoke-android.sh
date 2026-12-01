@@ -70,13 +70,49 @@ start=re.findall(r'GAMEPLAY_START x=([\d.]+) y=([\d.]+) ammo=(\d+)',s)
 end=re.findall(r'PLAY_STATE x=([\d.]+) y=([\d.]+) ammo=(\d+)',s)
 assert start and end, 'No gameplay telemetry'
 assert 'UI_ACTION 13' in s and 'UI_HOLD 2' in s and 'FIRE_OBSERVED' in s
-print('Touch start and shooting verified; movement delta:',float(end[-1][0])-float(start[-1][0]),float(end[-1][1])-float(start[-1][1]))
+dx=float(end[-1][0])-float(start[-1][0]);dy=float(end[-1][1])-float(start[-1][1])
+assert dx*dx+dy*dy>25, 'Joystick did not move player'
+print('Touch start, shooting and movement verified:',dx,dy)
+PY
+tap_button 'Recarga'
+sleep 5
+adb logcat -d -s GTA:I > android-smoke/game.log
+python3 - <<'PY'
+import re
+from pathlib import Path
+s=Path('android-smoke/game.log').read_text()
+v=re.findall(r'PLAY_STATE .*?ammo=(\d+) hp=\d+ fps=[\d.]+ reserve=(\d+)',s)
+assert v and int(v[-1][0])==12 and int(v[-1][1])<60,'Reload did not restore magazine and consume reserve'
 PY
 tap_button 'Pausa'
+wait_log 'PHASE_CHANGE 2' 20
 sleep 3
 adb exec-out screencap -p > android-smoke/pause.png
 tap_button 'Continuar'
+wait_log 'PHASE_CHANGE 0' 20
 sleep 3
+adb logcat -d -s GTA:I > android-smoke/game.log
+python3 - <<'PY'
+import re
+from pathlib import Path
+s=Path('android-smoke/game.log').read_text()
+a=re.findall(r'PHASE_CHANGE (\d+) elapsed=([\d.]+)',s)
+assert len(a)>=2 and a[-2][0]=='2' and a[-1][0]=='0' and abs(float(a[-1][1])-float(a[-2][1]))<.05,'Simulation advanced while paused'
+PY
+# Observe a live city for 45 seconds, then verify a fresh restart.
+sleep 45
+adb shell pidof "$pkg" > android-smoke/pid.txt
+tap_button 'Reiniciar'
+sleep 5
+adb logcat -d -s GTA:I > android-smoke/game.log
+python3 - <<'PY'
+import re
+from pathlib import Path
+s=Path('android-smoke/game.log').read_text()
+a=re.findall(r'GAMEPLAY_START x=([\d.]+) y=([\d.]+) ammo=(\d+)',s)
+assert len(a)>=2 and a[0]==a[-1], 'Restart did not restore starting position and ammo'
+PY
+adb exec-out screencap -p > android-smoke/restart.png
 adb shell dumpsys meminfo "$pkg" > android-smoke/memory.txt
 adb shell dumpsys gfxinfo "$pkg" > android-smoke/gfxinfo.txt
-echo 'Touch start, fire and pause/resume smoke passed. Movement delta reported; physical ARM64 performance unverified.'
+echo 'Touch start, movement, fire, reload, pause timing and restart smoke passed. 45-second live observation; physical ARM64 performance unverified.'

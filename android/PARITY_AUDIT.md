@@ -205,3 +205,6 @@ Audio bank parameters already matched source; restored tone throttling and pitch
 
 ## v0.22
 `spawnBurst` and `stepParticles` receive deterministic TypeScript reference fixtures, while render queue and effect geometry are corrected against source. Original full visual equivalence and runtime input remain pending. Missions intentionally excluded.
+
+## v0.23
+v0.22 full CI passed, including real touch startup, shooting, measured joystick displacement and pause/resume. Vehicle theft/witness rules and stronger runtime regression added; new tests pending. Driving, stores, collision, extended sessions and visual equivalence still require independent validation.

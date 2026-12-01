@@ -67,10 +67,10 @@ extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nat
  if(a==14){clear();game.reset();menu.returnTitle();return;}
  if(a==15||a==5){clear();game.startFreeRoam();menu.start();logStart();return;}
  if(a==10){game.muted=!game.muted;return;}if(a==11){showMap=!showMap;return;}if(a==12)return;
- if(a==0){clear();menu.toggle(game.stats.health);return;}
+ if(a==0){clear();menu.toggle(game.stats.health);__android_log_print(ANDROID_LOG_INFO,"GTA","PHASE_CHANGE %d elapsed=%.2f",int(menu.phase(game.stats.health)),game.stats.elapsed);return;}
  if(p!=port::Phase::Playing)return;
  if(a>=20&&a<=22){game.select(a-20);return;}
- if(a==1)game.carToggle();else if(a==2){if(game.inCar<0&&game.stats.startReload()){game.sound(11);game.floating(game.x,game.y-26,"RECARREGANDO...",0xfffbbf24);}}else if(a==3)game.select((game.stats.weapon+1)%(game.stats.hasSmg?3:2));else if(a==4)game.clock+=720;else if(a==6)zoom=zoom>1.6f?1.48f:2.0f;else if(a==7)game.interact();
+ if(a==1){game.carToggle();__android_log_print(ANDROID_LOG_INFO,"GTA","CAR_STATE inCar=%d stolen=%d wanted=%d",game.inCar,game.stats.stolen,game.stats.wanted);}else if(a==2){if(game.inCar<0&&game.stats.startReload()){game.sound(11);game.floating(game.x,game.y-26,"RECARREGANDO...",0xfffbbf24);}}else if(a==3)game.select((game.stats.weapon+1)%(game.stats.hasSmg?3:2));else if(a==4)game.clock+=720;else if(a==6)zoom=zoom>1.6f?1.48f:2.0f;else if(a==7)game.interact();
 }
 extern "C" JNIEXPORT jintArray JNICALL Java_com_urbanpixel_gtanative_MainActivity_nativeSounds(JNIEnv*e,jclass){jintArray a=e->NewIntArray(game.sounds.size());if(!game.sounds.empty())e->SetIntArrayRegion(a,0,game.sounds.size(),game.sounds.data());game.sounds.clear();return a;}
 extern "C" JNIEXPORT jintArray JNICALL Java_com_urbanpixel_gtanative_MainActivity_nativeStatus(JNIEnv* e,jclass){
@@ -130,7 +130,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nat
  if(phase==port::Phase::Playing&&!game.upper){int telegraphs=0;for(auto&p:game.peds){if(p.hp<=0||!visible(p.x,p.y,cx,cy,vw,vh))continue;int room=game.inside(p.x,p.y);if(room>=0&&room!=inside)continue;if(p.windup>0&&telegraphs<3&&(!port::eq(p.p.kind,"cop")||game.stats.wanted)){color(.52f,.15f,.15f,.55f);glLineWidth(1.75f);line(p.x,p.y,game.x,game.y);telegraphs++;}if(p.reload>0){color(.06f,.09f,.16f);quad(p.x-14,p.y-30,28,5);color(.98f,.75f,.14f);quad(p.x-13,p.y-29,26*port::reloadProgress(p.reload,p.p.reload),3);}}}
  if(game.inCar<0&&game.stats.reload>0){color(.06f,.09f,.16f);quad(game.x-16,game.y-33,32,6);color(.22f,.74f,.97f);quad(game.x-15,game.y-32,30*port::reloadProgress(game.stats.reload,port::weapons[game.stats.weapon].reload),4);}
  if(game.melee>0){color(.99f,.90f,.54f);glLineWidth(4);for(int i=0;i<12;i++){float a=game.aim-.8f+i*1.6f/12,b=a+1.6f/12;line(game.x+34*std::cos(a),game.y+34*std::sin(a),game.x+34*std::cos(b),game.y+34*std::sin(b));}}
- if(phase==port::Phase::Playing&&telemetryTime>=1){telemetryTime=0;__android_log_print(ANDROID_LOG_INFO,"GTA","PLAY_STATE x=%.2f y=%.2f ammo=%d hp=%d fps=%.1f",game.x,game.y,game.stats.pistol,game.stats.health,fps);}
+ if(phase==port::Phase::Playing&&telemetryTime>=1){telemetryTime=0;__android_log_print(ANDROID_LOG_INFO,"GTA","PLAY_STATE x=%.2f y=%.2f ammo=%d hp=%d fps=%.1f reserve=%d elapsed=%.2f inCar=%d",game.x,game.y,game.stats.pistol,game.stats.health,fps,game.stats.reserve,game.stats.elapsed,game.inCar);}
  if(inside>=0){auto b=original::buildings[inside];float ax=b.x,ay=b.y,bx=b.x+b.w,by=b.y+b.h;
  color(5/255.f*.56f,8/255.f*.56f,16/255.f*.56f,.56f);
  if(ay>cy)quad(cx,cy,vw,ay-cy);if(cy+vh>by)quad(cx,by,vw,cy+vh-by);
