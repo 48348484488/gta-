@@ -36,12 +36,12 @@ extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nat
 extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nativeInput(JNIEnv*,jclass,jfloat x,jfloat y,jboolean r,jboolean,jboolean f){input={x,y,bool(r),bool(f)};}
 extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nativeAim(JNIEnv*,jclass,jfloat x,jfloat y){game.angle=std::atan2(y,x);}
 extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nativeToggle(JNIEnv*,jclass,jint a){
- if(a==0){if(!started){game.reset();started=true;paused=false;}else paused=!paused;}else if(a==1)game.carToggle();else if(a==2)game.stats.startReload();else if(a==3)game.select((game.stats.weapon+1)%(game.stats.hasSmg?3:2));else if(a==4)game.clock+=720;else if(a==5){game.reset();started=true;paused=false;}else if(a==6)zoom=zoom>1.6f?1.48f:2.0f;else if(a==7&&game.inCar>=0)game.carToggle();
+ if(a==0){if(!started){game.reset();started=true;paused=false;}else paused=!paused;}else if(a==1)game.carToggle();else if(a==2)game.stats.startReload();else if(a==3)game.select((game.stats.weapon+1)%(game.stats.hasSmg?3:2));else if(a==4)game.clock+=720;else if(a==5){game.reset();started=true;paused=false;}else if(a==6)zoom=zoom>1.6f?1.48f:2.0f;else if(a==7)game.interact();
 }
 extern "C" JNIEXPORT jstring JNICALL Java_com_urbanpixel_gtanative_MainActivity_nativeHud(JNIEnv* e,jclass){
  char buf[300];auto&s=game.stats;const char* goals[]={"Encontre Vinnie no Clube Vice","Derrote 3 rivais","Vá ao cofre do Banco Central","Use o Pay'n'Spray","Derrote Don Viktor no Cassino"};
  std::string msg=(!started?"VICE PIXEL • TOQUE EM JOGAR":paused?"PAUSADO":s.health<=0?"FIM DE JOGO":game.mission.completed?"VITÓRIA":goals[std::clamp(game.mission.chapter-1,0,4)]);
- snprintf(buf,sizeof(buf),"$%d  |  VIDA %d  |  COLETE %d  |  PROCURADO %d  |  %s %d/%d%s\nCAP. %d  •  %s",s.money,s.health,s.armor,s.wanted,s.weapon==0?"PUNHOS":s.weapon==1?"PISTOLA":"SMG",s.weapon?s.mag():0,s.reserve,s.reload>0?" RECARGA":"",game.mission.chapter,msg.c_str());return e->NewStringUTF(buf);
+ snprintf(buf,sizeof(buf),"$%d  |  VIDA %d  |  COLETE %d  |  PROCURADO %d  |  %s %d/%d%s\nCAP. %d  •  %s",s.money,s.health,s.armor,s.wanted,s.weapon==0?"PUNHOS":s.weapon==1?"PISTOLA":"SMG",s.weapon?s.mag():0,s.reserve,s.reload>0?" RECARGA":"",game.mission.chapter,msg.c_str());std::string out=buf;out+=game.upper?" | 2o ANDAR":"";if(s.wanted)out+=game.seen?" | POLICIA AVISTOU":" | EM BUSCA";return e->NewStringUTF(out.c_str());
 }
 extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nativeFrame(JNIEnv*,jclass){
  auto now=std::chrono::steady_clock::now();float dt=std::chrono::duration<float>(now-last).count();last=now;if(started&&!paused)game.step(input,dt);
@@ -49,15 +49,15 @@ extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nat
  glMatrixMode(GL_PROJECTION);glLoadIdentity();glOrthof(cx,cx+vw,cy+vh,cy,-1,1);glMatrixMode(GL_MODELVIEW);glLoadIdentity();
  color(1,1,1);for(auto t:original::tiles)if(t.x+t.w>=cx&&t.x<=cx+vw&&t.y+t.h>=cy&&t.y<=cy+vh)quad(t.x,t.y,t.w,t.h,t.tex);
  int inside=game.inside(game.x,game.y);std::vector<Draw> q;int j=0;
- for(auto b:original::buildings){if(j==inside&&b.inside>=0){auto m=original::textures[b.inside];quad(b.x,b.y,m.w,m.h,b.inside);}else if(b.x+b.w>=cx-90&&b.x<=cx+vw+90&&b.y+b.h>=cy-90&&b.y<=cy+vh+90)q.push_back({b.sort,0,j});j++;}
- j=0;for(auto p:original::props){if(visible(p.x,p.y,cx,cy,vw,vh))q.push_back({p.y+4,1,j});j++;}
- for(int i=0;i<int(game.cars.size());i++){auto v=game.cars[i].v;if(visible(v.x,v.y,cx,cy,vw,vh))q.push_back({v.y+16,2,i});}
- for(int i=0;i<int(game.peds.size());i++){auto&p=game.peds[i];if(game.inside(p.x,p.y)==inside&&visible(p.x,p.y,cx,cy,vw,vh))q.push_back({p.y+16,3,i});}
- for(int i=0;i<int(game.items.size());i++){auto&p=game.items[i];if(!p.taken&&game.inside(p.p.x,p.p.y)==inside&&visible(p.p.x,p.p.y,cx,cy,vw,vh))q.push_back({p.p.y+8,4,i});}
+ for(auto b:original::buildings){if(j==inside&&b.inside>=0){int tx=game.upper&&b.upper>=0?b.upper:b.inside;auto m=original::textures[tx];quad(b.x,b.y,m.w,m.h,tx);}else if(b.x+b.w>=cx-90&&b.x<=cx+vw+90&&b.y+b.h>=cy-90&&b.y<=cy+vh+90)q.push_back({b.sort,0,j});j++;}
+ j=0;for(auto p:game.props){if(!game.upper&&!p.broken&&visible(p.p.x,p.p.y,cx,cy,vw,vh))q.push_back({p.p.y+4,1,j});j++;}
+ for(int i=0;i<int(game.cars.size());i++){auto v=game.cars[i].v;if(!game.upper&&visible(v.x,v.y,cx,cy,vw,vh))q.push_back({v.y+16,2,i});}
+ for(int i=0;i<int(game.peds.size());i++){auto&p=game.peds[i];if(!game.upper&&game.inside(p.x,p.y)==inside&&visible(p.x,p.y,cx,cy,vw,vh))q.push_back({p.y+16,3,i});}
+ for(int i=0;i<int(game.items.size());i++){auto&p=game.items[i];if(!game.upper&&!p.taken&&game.inside(p.p.x,p.p.y)==inside&&visible(p.p.x,p.p.y,cx,cy,vw,vh))q.push_back({p.p.y+8,4,i});}
  if(game.inCar<0)q.push_back({game.y+16,5,0});std::stable_sort(q.begin(),q.end(),[](auto a,auto b){return a.y<b.y||(a.y==b.y&&a.kind<b.kind);});
  for(auto d:q){color(1,1,1);switch(d.kind){
- case 0:{auto b=original::buildings[d.i];if(b.roof>=0){auto m=original::textures[b.roof];quad(b.x,b.y,m.w,m.h,b.roof);}break;}
- case 1:{auto p=original::props[d.i];bool tree=port::eq(p.kind,"palm"),lamp=port::eq(p.kind,"lamp");float w=tree?40:lamp?28:22,h=tree?52:lamp?36:22;quad(p.x-w/2,p.y-h+8,w,h,p.tex);break;}
+ case 0:{auto b=original::buildings[d.i];int tx=!game.open(d.i)&&b.closed>=0?b.closed:b.roof;if(tx>=0){auto m=original::textures[tx];quad(b.x,b.y,m.w,m.h,tx);}break;}
+ case 1:{auto p=game.props[d.i].p;bool tree=port::eq(p.kind,"palm"),lamp=port::eq(p.kind,"lamp");float w=tree?40:lamp?28:22,h=tree?52:lamp?36:22;quad(p.x-w/2,p.y-h+8,w,h,p.tex);break;}
  case 2:{auto c=game.cars[d.i];auto v=c.v;glPushMatrix();glTranslatef(v.x,v.y,0);glRotatef((v.angle+port::pi/2)*180/port::pi,0,0,1);quad(-26,-40,52,80,c.dead&&v.wreck>=0?v.wreck:v.tex);glPopMatrix();break;}
  case 3:{auto&p=game.peds[d.i];actor(p.p.anim,p.x,p.y,p.angle,p.moving?1:0,p.phase/12,p.hp<=0);break;}
  case 4:{auto&p=game.items[d.i].p;quad(p.x-16,p.y-16+std::sin(game.clock*4)*3,32,32,p.tex);break;}

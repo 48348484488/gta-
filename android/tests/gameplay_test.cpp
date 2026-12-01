@@ -7,6 +7,11 @@ int main(){int n=0;
  for(auto t:fixtures::reload){port::Stats s;s.weapon=t.weapon;s.pistol=s.smg=t.mag;s.reserve=t.reserve;bool ok=s.startReload();assert(ok==t.start);if(ok)s.finishReload();assert((s.weapon==2?s.smg:s.pistol)==t.outMag&&s.reserve==t.outReserve);n++;}
  for(auto t:fixtures::night){assert(std::abs(port::night(t.clock)-t.factor)<.0001f);n++;}
  port::Stats s;port::Mission m;assert(m.step(s,m.x,m.y)&&m.chapter==2&&s.money==900);s.kills=3;assert(m.step(s,0,0)&&m.chapter==3);assert(m.step(s,m.x,m.y)&&m.chapter==4&&s.wanted==3);s.wanted=0;assert(m.step(s,m.x,m.y)&&m.chapter==5&&m.bossSpawned);m.bossDefeated=true;assert(m.step(s,0,0)&&m.completed&&s.money==8200);n+=5;
+ for(auto h:fixtures::hours){assert(port::buildingOpen(h.building,h.hour)==h.open);n++;}
+ for(auto s:fixtures::signal){assert(port::signal(s.node,s.clock,true)==s.ns&&port::signal(s.node,s.clock,false)==s.ew);n++;}
  port::Game g;assert(g.cars.size()>=50&&g.peds.size()>=100);assert(g.stats.money==500);g.step({},.016f);assert(std::isfinite(g.x));n+=3;
+ g.x=1646;g.y=368;assert(g.interact()&&g.stats.money==350&&g.stats.hasSmg&&g.stats.weapon==2&&g.stats.reserve==120);n++;
+ g.x=400;g.y=1502;g.stats.wanted=2;assert(g.interact()&&g.stats.money==100&&g.stats.wanted==0);n++;
+ for(size_t i=0;i<sizeof(original::facilities)/sizeof(original::facilities[0]);i++){auto f=original::facilities[i];if(f.stairs){g.x=f.sx;g.y=f.sy;g.upper=0;g.stairCooldown=0;assert(g.stairs(true)&&g.upper==1);n++;break;}}
  std::cout<<"Native gameplay checks: "<<n<<" passed (reference fixtures + mission/scene smoke)\n";
 }

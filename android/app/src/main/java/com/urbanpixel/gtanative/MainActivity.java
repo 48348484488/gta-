@@ -76,7 +76,7 @@ public class MainActivity extends Activity {
    y=Math.max(-1,Math.min(1,(e.getY()-v.getHeight()/2f)/(v.getHeight()/2f)));
   }send();return true;});
   LinearLayout buttons=new LinearLayout(this);buttons.setOrientation(LinearLayout.VERTICAL);
-  buttons.addView(hold("Correr",0));buttons.addView(action("Carro",1));buttons.addView(hold("Atirar",2));buttons.addView(action("Arma",3));buttons.addView(action("Recarregar",2));
+  buttons.addView(hold("Correr",0));buttons.addView(action("Carro",1));buttons.addView(action("Usar",7));buttons.addView(hold("Atirar",2));buttons.addView(action("Arma",3));buttons.addView(action("Recarregar",2));
   FrameLayout.LayoutParams bp=new FrameLayout.LayoutParams(dp(120),-2,Gravity.RIGHT|Gravity.BOTTOM);root.addView(buttons,bp);
   LinearLayout top=new LinearLayout(this);top.addView(action("Pausa",0));top.addView(action("Dia/noite",4));top.addView(action("Zoom",6));top.addView(action("Reiniciar",5));
   root.addView(top,new FrameLayout.LayoutParams(-2,-2,Gravity.RIGHT|Gravity.TOP));
