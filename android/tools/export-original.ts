@@ -2,7 +2,7 @@
 import { chromium } from 'playwright';
 import { mkdirSync,writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { CITY_BUILDINGS, getBuildingWallRect, getBuildingDepthSortY, ROAD_NODES, getLaneTargetPoint, WEAPON_SPECS, createInitialPlayerStats, createInitialMissionState, getDayNightState, applyDamageToPlayer, startPlayerReload,finishPlayerReload,evaluateMissionProgress, getBuildingOpenHours, isBuildingOpenAtHour, getBuildingStairs, extractSecondFloorObstacles, CITY_DOORWAYS, CITY_SOLID_RECTS, getIntersectionSignalPhase, OPENING_CUTSCENE_BEATS, getPrecinctSpawnPoint, getPrecinctRoadNodes, CITY_NAV_GRID, NAV_CELL, NAV_COLS, NAV_ROWS, getDesiredCitizenRoutineTarget, buildCornerCrosswalkTransition, ROAD_WIDTH, getCharacterDepthSortY } from '../../src/gameLogic';
+import { CITY_BUILDINGS, getBuildingWallRect, getBuildingDepthSortY, ROAD_NODES, getLaneTargetPoint, WEAPON_SPECS, createInitialPlayerStats, createInitialMissionState, getDayNightState, applyDamageToPlayer, startPlayerReload,finishPlayerReload,evaluateMissionProgress, getBuildingOpenHours, isBuildingOpenAtHour, getBuildingStairs, extractSecondFloorObstacles, CITY_DOORWAYS, CITY_SOLID_RECTS, getIntersectionSignalPhase, OPENING_CUTSCENE_BEATS, getPrecinctSpawnPoint, getPrecinctRoadNodes, CITY_NAV_GRID, NAV_CELL, NAV_COLS, NAV_ROWS, getDesiredCitizenRoutineTarget, buildCornerCrosswalkTransition, ROAD_WIDTH, getCharacterDepthSortY, LANE_OFFSET, getSidewalkCorner, stepOffscreenRoadVehicle, stepOffscreenPedestrian } from '../../src/gameLogic';
 const out=resolve('android/app/src/main/assets'),gen=resolve('android/app/src/main/cpp/generated');
 mkdirSync(out,{recursive:true});mkdirSync(gen,{recursive:true});
 const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
@@ -109,6 +109,7 @@ try {
  const crosses:string[]=[];for(let b=0;b<12;b++)for(let c=0;c<4;c++)for(const axis of ['ew','ns'] as const){const q=buildCornerCrosswalkTransition(b,c,axis);if(q&&q.axis===axis)crosses.push('{'+[q.nodeIdx,b,c,axis==='ns'?1:0,q.destBlockIndex,q.destCornerIndex,f(q.curbX),f(q.curbY),f(q.farX),f(q.farY)].join(',')+'}');}
  h+=arr('Crosswalk','crosswalks',crosses);
  for(const name of ['bullet_0','bullet_1','bullet_2','bullet_3','explosion','signal','signal_glow_0','signal_glow_1','signal_glow_2'])h+='inline constexpr int fx_'+name+'='+idx(name)+';\n';
+ h+='inline constexpr float laneOffset='+f(LANE_OFFSET)+';\n';
  h+='}\n';writeFileSync(gen+'/original.hpp',h);
  console.log('ORIGINAL EXPORT',texKeys.length,'textures',data.vehicles.length,'vehicles',data.pedestrians.length,'NPCs',data.tiles.length,'map tiles',data.props.length,'props');
  // Generate authoritative reference fixtures for native unit tests.
@@ -119,5 +120,30 @@ try {
  t+='struct Night {float clock,factor;};\n'+arr('Night','night',[0,432,480,624,700,900,1104,1200,1296,1440,-120].map(n=>'{'+f(n)+','+f(getDayNightState(n).nightFactor)+'}'));
  t+='struct Hours {int building,hour;bool open;};\n'+arr('Hours','hours',CITY_BUILDINGS.flatMap((b,i)=>Array.from({length:24},(_,hour)=>'{'+[i,hour,isBuildingOpenAtHour(b,hour)?'true':'false'].join(',')+'}')));
  t+='struct Signal {int node;float clock;int ns,ew;};\n'+arr('Signal','signal',ROAD_NODES.flatMap((node,i)=>[0,4.9,6.1,11,12.1,36.5].map(clock=>{const s=getIntersectionSignalPhase(clock,node.index),v=(x:string)=>['red','yellow','green'].indexOf(x);return '{'+[i,f(clock),v(s.ns),v(s.ew)].join(',')+'}';})));
+ t+='struct OffCar {int index;float x,y,angle,speed,jam,dt,clock,outX,outY,outAngle,outSpeed,outJam;int prev,next,outPrev,outNext;};\n';
+ const carCases:string[]=[];
+ for(let i=0;i<data.vehicles.length;i++){
+  const src=data.vehicles[i];if(src.driver==='none'||src.driver==='player')continue;
+  for(const variant of [0,1,2]){
+   const v={...src,exploded:false,jamTimer:0};const dt=variant===0?.016:variant===1?.05:.032,clock=variant*3.1;
+   const lane=getLaneTargetPoint(v.prevNodeIndex,v.targetNodeIndex);
+   if(variant===1){v.x=lane.x+3;v.y=lane.y+2;v.speed=76;}
+   if(variant===2){v.x=lane.x-Math.cos(v.angle)*140;v.y=lane.y-Math.sin(v.angle)*140;v.speed=100;}
+   const before={...v};stepOffscreenRoadVehicle(v,dt,()=>.5,clock,[]);
+   carCases.push('{'+[i,...[before.x,before.y,before.angle,before.speed,before.jamTimer,dt,clock,v.x,v.y,v.angle,v.speed,v.jamTimer??0].map(f),before.prevNodeIndex,before.targetNodeIndex,v.prevNodeIndex,v.targetNodeIndex].join(',')+'}');
+  }
+ }
+ t+=arr('OffCar','offCars',carCases);
+ t+='struct OffPed {int index,corner;float x,y,dt,hour,outX,outY,outWalk;int outCorner;};\n';
+ const pedCases:string[]=[];
+ for(let i=0;i<data.pedestrians.length;i++){const src=data.pedestrians[i];if(src.kind==='vinnie'||src.homeAnchor)continue;
+  for(const hour of [0,9,13,20])for(const near of [false,true]){
+   const p={...src,state:'wander',walkDist:0,hitFlash:0,speechTimer:0,investigateTimer:0};const dt=.05;
+   if(near){const target=(p.kind==='pedestrian'?getDesiredCitizenRoutineTarget(p,hour):null)||getSidewalkCorner(p.patrolBlockIndex,p.patrolCornerIndex);p.x=target.x+2;p.y=target.y+1;}
+   const before={...p};stepOffscreenPedestrian(p,dt,CITY_BUILDINGS,hour);
+   pedCases.push('{'+[i,before.patrolCornerIndex,...[before.x,before.y,dt,hour,p.x,p.y,p.walkDist].map(f),p.patrolCornerIndex].join(',')+'}');
+  }
+ }
+ t+=arr('OffPed','offPeds',pedCases);
  t+='}\n';writeFileSync(gen+'/fixtures.hpp',t);
 }finally{await browser.close();}

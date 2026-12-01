@@ -41,3 +41,6 @@ Experimental skeletal overlay is inaccessible in the normal app; do not change R
 
 ## 0.15 — audit and original phase flow
 See PARITY_AUDIT.md for function inventory, gaps and acceptance gates. Restores title mode with original camera-tour coordinates and moving ambient traffic, separate story/fast restart/pause/resume/title/defeat/victory states, original menu wording and story entry prompts. Android-native layout is a recreation, not pixel-identical; exact logo, speaker-specific portraits and ambient pedestrian behavior are still missing. Skeletal changes remain disabled. Smoke test enters story via menu before firing.
+
+## 0.16 — original offscreen rules
+Ports stepOffscreenRoadVehicle and stepOffscreenPedestrian, including lane transitions, signal stopping, stationary blockers, jam behavior and routines. Camera-based dispatch preserves active police pursuit and home-anchored NPCs in the near simulation. Adds TypeScript-generated direct comparison fixtures for isolated vehicles and pedestrians at four times of day. Still pending: obstacle separation, full near AI, ambient near-ped behavior, exact runtime parity and measured performance.

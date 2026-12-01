@@ -184,3 +184,6 @@ Source: main/src/gameLogic.ts and main/src/game2d.ts. Every row is a review targ
 ## Current next work
 
 Menu and phase handling (v0.15), then exact offscreen movement, hostile target selection and NPC separation, room/door collisions, vehicle and projectile rules. No percentage claimed.
+
+## v0.16 update
+`stepOffscreenRoadVehicle` and `stepOffscreenPedestrian`: direct native counterparts and generated one-step TS reference cases added; pending CI validation. Camera-driven dispatch implemented. Blocker and multi-entity trajectories require additional tests. No other function is promoted to full parity.
