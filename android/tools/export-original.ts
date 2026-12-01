@@ -2,7 +2,7 @@
 import { chromium } from 'playwright';
 import { mkdirSync,writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { CITY_BUILDINGS, getBuildingWallRect, getBuildingDepthSortY, ROAD_NODES, getLaneTargetPoint, WEAPON_SPECS, createInitialPlayerStats, createInitialMissionState, getDayNightState, applyDamageToPlayer, startPlayerReload,finishPlayerReload,evaluateMissionProgress, getBuildingOpenHours, isBuildingOpenAtHour, getBuildingStairs, extractSecondFloorObstacles, CITY_DOORWAYS, CITY_SOLID_RECTS, getIntersectionSignalPhase } from '../../src/gameLogic';
+import { CITY_BUILDINGS, getBuildingWallRect, getBuildingDepthSortY, ROAD_NODES, getLaneTargetPoint, WEAPON_SPECS, createInitialPlayerStats, createInitialMissionState, getDayNightState, applyDamageToPlayer, startPlayerReload,finishPlayerReload,evaluateMissionProgress, getBuildingOpenHours, isBuildingOpenAtHour, getBuildingStairs, extractSecondFloorObstacles, CITY_DOORWAYS, CITY_SOLID_RECTS, getIntersectionSignalPhase, OPENING_CUTSCENE_BEATS } from '../../src/gameLogic';
 const out=resolve('android/app/src/main/assets'),gen=resolve('android/app/src/main/cpp/generated');
 mkdirSync(out,{recursive:true});mkdirSync(gen,{recursive:true});
 const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
@@ -82,6 +82,11 @@ try {
  h+=arr('Obstacle','upperSolids',CITY_BUILDINGS.flatMap((b,i)=>getBuildingStairs(b)?extractSecondFloorObstacles(b).map(r=>'{'+i+','+rect(r)+'}'):[]));
  h+=arr('SightRect','sight',CITY_SOLID_RECTS.filter(r=>r.isWall||r.blocksBullets).map(r=>'{'+rect(r)+'}'));
  h+=arr('int','signalStagger',ROAD_NODES.map(n=>String((n.row+n.col)%2*6)));
+ h+='struct Speech {const char* speaker;const char* text;float x,y;};\n';
+ h+=arr('Speech','opening',OPENING_CUTSCENE_BEATS.map(s=>'{'+[quote(s.speaker),quote(s.text),f(s.camX),f(s.camY)].join(',')+'}'));
+ const speeches=[];let mission=createInitialMissionState(),stats=createInitialPlayerStats();
+ for(let i=1;i<=5;i++){if(i===2)stats.kills=3;if(i===4)stats.wantedLevel=0;if(i===5)mission.bossDefeated=true;const a=evaluateMissionProgress(mission,stats,mission.targetX,mission.targetY);if(!a.advanced||!a.storySpeech)throw Error('Missing story speech '+i);speeches.push('{'+[quote(a.storySpeech.speaker),quote(a.storySpeech.text),'0','0'].join(',')+'}');}
+ h+=arr('Speech','missionSpeech',speeches);
  h+='}\n';writeFileSync(gen+'/original.hpp',h);
  console.log('ORIGINAL EXPORT',texKeys.length,'textures',data.vehicles.length,'vehicles',data.pedestrians.length,'NPCs',data.tiles.length,'map tiles',data.props.length,'props');
  // Generate authoritative reference fixtures for native unit tests.

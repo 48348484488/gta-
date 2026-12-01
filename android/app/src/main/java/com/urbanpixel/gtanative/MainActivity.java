@@ -23,7 +23,8 @@ public class MainActivity extends Activity {
  static native void nativeFrame();
  static native String nativeHud();
  static native void nativeAim(float x,float y);
- TextView title; int frames;
+ TextView title; int frames; android.media.SoundPool audio; int[] tones=new int[13]; View storyControls,gameControls,joystick;
+ static native int[] nativeSounds(); static native boolean nativeStory();
  static native void nativeToggle(int action);
  GLSurfaceView gl;
  float x,y; boolean run,jump,fire;
@@ -60,29 +61,31 @@ public class MainActivity extends Activity {
   });return b;
  }
  @Override public void onCreate(Bundle saved){
-  super.onCreate(saved);getWindow().getDecorView().setSystemUiVisibility(5894);
+  super.onCreate(saved);audio=new android.media.SoundPool.Builder().setMaxStreams(8).setAudioAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_GAME).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build()).build();for(int i=0;i<tones.length;i++){try(android.content.res.AssetFileDescriptor fd=getAssets().openFd("tone_"+i+".wav")){tones[i]=audio.load(fd,1);}catch(Exception e){android.util.Log.e("GTA","Tone",e);}}getWindow().getDecorView().setSystemUiVisibility(5894);
   gl=new GLSurfaceView(this);gl.setEGLContextClientVersion(1);gl.setEGLConfigChooser(8,8,8,8,16,0);gl.setPreserveEGLContextOnPause(true);
   gl.setRenderer(new GLSurfaceView.Renderer(){
    public void onSurfaceCreated(GL10 g,EGLConfig c){nativeInit(0,0,0);nativeRig(rigTextures(g));}
    public void onSurfaceChanged(GL10 g,int w,int h){nativeSize(w,h);}
-   public void onDrawFrame(GL10 g){nativeFrame();if(++frames%12==0){String s=nativeHud();runOnUiThread(()->{if(title!=null)title.setText(s);});}}
+   public void onDrawFrame(GL10 g){nativeFrame();for(int id:nativeSounds())if(id>=0&&id<tones.length&&audio!=null)audio.play(tones[id],1,1,1,0,1);if(++frames%12==0){String s=nativeHud();boolean story=nativeStory();runOnUiThread(()->{if(title!=null)title.setText(s);if(storyControls!=null){storyControls.setVisibility(story?View.VISIBLE:View.GONE);gameControls.setVisibility(story?View.GONE:View.VISIBLE);joystick.setVisibility(story?View.GONE:View.VISIBLE);}});}}
   });
   FrameLayout root=new FrameLayout(this);root.addView(gl);
   title=new TextView(this);title.setText("VICE PIXEL NATIVE");title.setTextSize(12);title.setBackgroundColor(0x99091018);title.setTextColor(-1);title.setPadding(dp(12),dp(6),0,0);root.addView(title);
-  View pad=new View(this);android.graphics.drawable.GradientDrawable circle=new android.graphics.drawable.GradientDrawable();circle.setShape(1);circle.setColor(0x66334455);circle.setStroke(dp(2),0x99ffffff);pad.setBackground(circle);
+  View pad=new View(this);joystick=pad;android.graphics.drawable.GradientDrawable circle=new android.graphics.drawable.GradientDrawable();circle.setShape(1);circle.setColor(0x66334455);circle.setStroke(dp(2),0x99ffffff);pad.setBackground(circle);
   FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(dp(140),dp(140),Gravity.BOTTOM|Gravity.LEFT);p.setMargins(dp(18),0,0,dp(18));root.addView(pad,p);
   pad.setOnTouchListener((v,e)->{int a=e.getActionMasked();if(a==MotionEvent.ACTION_UP||a==MotionEvent.ACTION_CANCEL){x=y=0;}else{
    x=Math.max(-1,Math.min(1,(e.getX()-v.getWidth()/2f)/(v.getWidth()/2f)));
    y=Math.max(-1,Math.min(1,(e.getY()-v.getHeight()/2f)/(v.getHeight()/2f)));
   }send();return true;});
-  LinearLayout buttons=new LinearLayout(this);buttons.setOrientation(LinearLayout.VERTICAL);
+  LinearLayout buttons=new LinearLayout(this);gameControls=buttons;buttons.setOrientation(LinearLayout.VERTICAL);
   buttons.addView(hold("Correr",0));buttons.addView(action("Carro",1));buttons.addView(action("Usar",7));buttons.addView(hold("Atirar",2));buttons.addView(action("Arma",3));buttons.addView(action("Recarregar",2));
   FrameLayout.LayoutParams bp=new FrameLayout.LayoutParams(dp(120),-2,Gravity.RIGHT|Gravity.BOTTOM);root.addView(buttons,bp);
-  LinearLayout top=new LinearLayout(this);top.addView(action("Pausa",0));top.addView(action("Dia/noite",4));top.addView(action("Zoom",6));top.addView(action("Reiniciar",5));
+  LinearLayout top=new LinearLayout(this);top.addView(action("Pausa",0));top.addView(action("Dia/noite",4));top.addView(action("Zoom",6));top.addView(action("Reiniciar",5));top.addView(action("Som",10));
   root.addView(top,new FrameLayout.LayoutParams(-2,-2,Gravity.RIGHT|Gravity.TOP));
   gl.setOnTouchListener((v,e)->{if(e.getActionMasked()==MotionEvent.ACTION_DOWN||e.getActionMasked()==MotionEvent.ACTION_MOVE){float ax=e.getX()-v.getWidth()/2f,ay=e.getY()-v.getHeight()/2f;gl.queueEvent(()->nativeAim(ax,ay));return true;}return true;});
+  LinearLayout story=new LinearLayout(this);story.addView(action("Continuar",8));story.addView(action("Pular história",9));storyControls=story;root.addView(story,new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL));
   setContentView(root);
  }
  @Override protected void onPause(){x=y=0;run=jump=fire=false;send();gl.onPause();super.onPause();}
+ @Override protected void onDestroy(){if(audio!=null){audio.release();audio=null;}super.onDestroy();}
  @Override protected void onResume(){super.onResume();gl.onResume();}
 }

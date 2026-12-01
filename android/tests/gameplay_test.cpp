@@ -13,5 +13,9 @@ int main(){int n=0;
  g.x=1646;g.y=368;assert(g.interact()&&g.stats.money==350&&g.stats.hasSmg&&g.stats.weapon==2&&g.stats.reserve==120);n++;
  g.x=400;g.y=1502;g.stats.wanted=2;assert(g.interact()&&g.stats.money==100&&g.stats.wanted==0);n++;
  for(size_t i=0;i<sizeof(original::facilities)/sizeof(original::facilities[0]);i++){auto f=original::facilities[i];if(f.stairs){g.x=f.sx;g.y=f.sy;g.upper=0;g.stairCooldown=0;assert(g.stairs(true)&&g.upper==1);n++;break;}}
+ g.startStory();assert(g.cut==0);float old=g.clock;g.step({},.05f);assert(g.clock==old);for(size_t i=0;i<sizeof(original::opening)/sizeof(original::opening[0]);i++)g.advanceStory();assert(g.cut==-1);n+=3;
+ g.reset();g.fire();assert(g.stats.pistol==11&&g.bullets.size()==1);g.updateBullets(.01f);assert(g.bullets.size()<=1);n+=2;
+ assert(std::abs(port::segmentT(5,2,0,0,10,0)-.5f)<.001f);n++;
+ port::Ped p=g.peds.front();p.p.kind="gangster";p.hp=1;int cash=g.stats.money;g.damagePed(p,22,0,0);assert(p.hp==0&&g.stats.money==cash+120);n++;
  std::cout<<"Native gameplay checks: "<<n<<" passed (reference fixtures + mission/scene smoke)\n";
 }

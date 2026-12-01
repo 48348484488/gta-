@@ -29,6 +29,7 @@ jobs:
           for i in $(seq 1 45); do curl -fsS http://127.0.0.1:4173/ >/dev/null && break; sleep 1; done
           bun android/tools/export-city.ts
           bun android/tools/export-original.ts
+          python3 android/tools/export-audio.py
       - name: Native reference tests
         run: |
           g++ -std=c++17 -Wall -Wextra android/tests/gameplay_test.cpp -o /tmp/gta-test

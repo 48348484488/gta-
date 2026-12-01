@@ -8,3 +8,6 @@ CI: install original dependencies, run original tests, export assets with headle
 
 ## 0.4
 Ports original business opening hours and door collision, upper-floor art and obstacles, stair transitions, Ammunation and Pay'n'Spray interactions, street prop collision/destruction, capsule-based car impacts and police FOV/search/heat logic. Traffic signals influence approach speed; full original traffic routing, police dispatch and NPC behavior are still not equivalent. Opening hours and traffic signals have generated TS reference fixtures. Original audio/cutscene and visual runtime testing are pending.
+
+## 0.5
+Original opening dialogue and camera coordinates plus mission dialogue exported directly. Native story progression, skip and pause, synthetic sound effects matching original oscillator settings (sampled WAV, no WebView audio), projectile travel and swept collisions with walls/actors/vehicles/props, melee, rewards. Enemy AI and collision details remain approximate; no Android visual/audio runtime validation yet.

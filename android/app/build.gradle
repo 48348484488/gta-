@@ -7,8 +7,8 @@ android {
         applicationId 'com.urbanpixel.gtanative'
         minSdk 23
         targetSdk 35
-        versionCode 4
-        versionName '0.4-original-native'
+        versionCode 5
+        versionName '0.5-original-native'
         ndk { abiFilters 'arm64-v8a' }
         externalNativeBuild { cmake { cppFlags '-std=c++17 -Wall -Wextra' } }
     }
