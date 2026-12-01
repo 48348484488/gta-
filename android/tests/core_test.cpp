@@ -11,6 +11,6 @@ int main(){
  j.step({0,0,false,false,true},.016f);assert(j.ammo==11);
  j.step({0,0,false,false,true},.016f);assert(j.ammo==11);
  j.step({1,0,true,false,false},.016f);assert(j.vx>0);
- gta::Vec3 joints[15];j.pose(joints);for(auto v:joints)assert(std::isfinite(v.x)&&std::isfinite(v.y)&&std::isfinite(v.z));
+ gta::Vec3 joints[16];j.pose(joints);for(auto v:joints)assert(std::isfinite(v.x)&&std::isfinite(v.y)&&std::isfinite(v.z));
  std::cout<<"Native core smoke tests passed\n";
 }

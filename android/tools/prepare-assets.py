@@ -32,3 +32,27 @@ im.thumbnail((128,248),Image.Resampling.NEAREST)
 card=Image.new('RGBA',(128,256))
 card.paste(im,((128-im.width)//2,256-im.height))
 card.save(out/'player.png')
+
+# Approved Urban Pixel 0.6 art: exact PNG payloads, original pivots and bone endpoints.
+import json,base64,io
+atlas=json.loads((root/'android/approved-assets/atlas.json').read_text())
+assert len(atlas)==46
+meta=[]
+names=[]
+for name,t in atlas.items():
+    im=Image.open(io.BytesIO(base64.b64decode(t['src'].split(',',1)[1]))).convert('RGBA')
+    assert im.size==(t['w'],t['h']),name
+    w,h=im.size
+    tw,th=1<<(w-1).bit_length(),1<<(h-1).bit_length()
+    padded=Image.new('RGBA',(tw,th))
+    padded.paste(im,(0,0))
+    padded.save(out/('rig_'+name+'.png'))
+    names.append(name)
+    p=t['p']; e=t.get('end',[0,0])
+    vals=[w,h,tw,th,p[0],p[1],e[0],e[1]]
+    meta.append('  {"'+name+'",'+','.join(f'{float(v):.6f}f' for v in vals)+','+str('end' in t).lower()+'},')
+(out/'rig_names.txt').write_text('\n'.join(names)+'\n')
+gen=root/'android/app/src/main/cpp/generated'
+gen.mkdir(parents=True,exist_ok=True)
+(gen/'rig_meta.hpp').write_text('#pragma once\nstruct RigMeta { const char* name; float w,h,tw,th,px,py,ex,ey; bool end; };\ninline constexpr RigMeta rigMeta[]={\n'+'\n'.join(meta)+'\n};\n')
+print('Prepared',len(names),'approved native textures without resizing.')

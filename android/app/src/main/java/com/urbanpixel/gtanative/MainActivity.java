@@ -10,10 +10,14 @@ import android.widget.*;
 import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.opengles.GL10;
 import java.io.InputStream;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.util.ArrayList;
 
 public class MainActivity extends Activity {
  static {System.loadLibrary("gtanative");}
  static native void nativeInit(int road,int roof,int player);
+ static native void nativeRig(int[] ids);
  static native void nativeSize(int w,int h);
  static native void nativeInput(float x,float y,boolean run,boolean jump,boolean fire);
  static native void nativeFrame();
@@ -28,10 +32,18 @@ public class MainActivity extends Activity {
    int[] id=new int[1];g.glGenTextures(1,id,0);g.glBindTexture(GL10.GL_TEXTURE_2D,id[0]);
    g.glTexParameterf(GL10.GL_TEXTURE_2D,GL10.GL_TEXTURE_MIN_FILTER,GL10.GL_NEAREST);
    g.glTexParameterf(GL10.GL_TEXTURE_2D,GL10.GL_TEXTURE_MAG_FILTER,GL10.GL_NEAREST);
-   g.glTexParameterf(GL10.GL_TEXTURE_2D,GL10.GL_TEXTURE_WRAP_S,GL10.GL_REPEAT);
-   g.glTexParameterf(GL10.GL_TEXTURE_2D,GL10.GL_TEXTURE_WRAP_T,GL10.GL_REPEAT);
+   g.glTexParameterf(GL10.GL_TEXTURE_2D,GL10.GL_TEXTURE_WRAP_S,name.startsWith("rig_")?GL10.GL_CLAMP_TO_EDGE:GL10.GL_REPEAT);
+   g.glTexParameterf(GL10.GL_TEXTURE_2D,GL10.GL_TEXTURE_WRAP_T,name.startsWith("rig_")?GL10.GL_CLAMP_TO_EDGE:GL10.GL_REPEAT);
    GLUtils.texImage2D(GL10.GL_TEXTURE_2D,0,b,0);b.recycle();return id[0];
   }catch(Exception e){android.util.Log.e("GTA","Texture "+name,e);return 0;}
+ }
+ int[] rigTextures(GL10 g){
+  ArrayList<Integer> list=new ArrayList<>();
+  try(BufferedReader reader=new BufferedReader(new InputStreamReader(getAssets().open("rig_names.txt")))){
+   String line;while((line=reader.readLine())!=null)list.add(texture(g,"rig_"+line));
+  }catch(Exception e){android.util.Log.e("GTA","Rig atlas",e);}
+  int[] ids=new int[list.size()];for(int i=0;i<ids.length;i++)ids[i]=list.get(i);
+  return ids;
  }
  int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
  Button action(String label,int code){
@@ -48,12 +60,12 @@ public class MainActivity extends Activity {
   super.onCreate(saved);getWindow().getDecorView().setSystemUiVisibility(5894);
   gl=new GLSurfaceView(this);gl.setEGLContextClientVersion(1);gl.setEGLConfigChooser(8,8,8,8,16,0);gl.setPreserveEGLContextOnPause(true);
   gl.setRenderer(new GLSurfaceView.Renderer(){
-   public void onSurfaceCreated(GL10 g,EGLConfig c){nativeInit(texture(g,"road"),texture(g,"roof"),texture(g,"player"));}
+   public void onSurfaceCreated(GL10 g,EGLConfig c){nativeInit(texture(g,"road"),texture(g,"roof"),texture(g,"player"));nativeRig(rigTextures(g));}
    public void onSurfaceChanged(GL10 g,int w,int h){nativeSize(w,h);}
    public void onDrawFrame(GL10 g){nativeFrame();}
   });
   FrameLayout root=new FrameLayout(this);root.addView(gl);
-  TextView title=new TextView(this);title.setText("GTA NATIVE • PORT 0.1");title.setTextColor(-1);title.setPadding(dp(12),dp(6),0,0);root.addView(title);
+  TextView title=new TextView(this);title.setText("GTA NATIVE • RIG 0.2");title.setTextColor(-1);title.setPadding(dp(12),dp(6),0,0);root.addView(title);
   View pad=new View(this);pad.setBackgroundColor(0x55333333);
   FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(dp(140),dp(140),Gravity.BOTTOM|Gravity.LEFT);p.setMargins(dp(18),0,0,dp(18));root.addView(pad,p);
   pad.setOnTouchListener((v,e)->{int a=e.getActionMasked();if(a==MotionEvent.ACTION_UP||a==MotionEvent.ACTION_CANCEL){x=y=0;}else{
@@ -61,7 +73,7 @@ public class MainActivity extends Activity {
    y=Math.max(-1,Math.min(1,(e.getY()-v.getHeight()/2f)/(v.getHeight()/2f)));
   }send();return true;});
   LinearLayout buttons=new LinearLayout(this);buttons.setOrientation(LinearLayout.VERTICAL);
-  buttons.addView(hold("Correr",0));buttons.addView(hold("Pular",1));buttons.addView(hold("Atirar",2));buttons.addView(action("Recarregar",2));
+  buttons.addView(hold("Correr",0));buttons.addView(hold("Pular",1));buttons.addView(hold("Atirar",2));buttons.addView(action("Arma",3));buttons.addView(action("Recarregar",2));
   FrameLayout.LayoutParams bp=new FrameLayout.LayoutParams(dp(120),-2,Gravity.RIGHT|Gravity.BOTTOM);root.addView(buttons,bp);
   LinearLayout top=new LinearLayout(this);top.addView(action("Girar",0));top.addView(action("Ossos",1));
   root.addView(top,new FrameLayout.LayoutParams(-2,-2,Gravity.RIGHT|Gravity.TOP));
