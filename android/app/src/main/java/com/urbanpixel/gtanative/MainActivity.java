@@ -23,7 +23,8 @@ public class MainActivity extends Activity {
  static native void nativeFrame();
  static native String nativeHud();
  static native void nativeAim(float x,float y);
- TextView title; int frames; android.media.SoundPool audio; int[] tones=new int[13]; View storyControls,gameControls,joystick;
+ NativeHud hud; int frames;
+ static native int[] nativeStatus(); static native String[] nativeText(); android.media.SoundPool audio; int[] tones=new int[13]; View storyControls,gameControls,joystick;
  static native int[] nativeSounds(); static native boolean nativeStory();
  static native void nativeToggle(int action);
  GLSurfaceView gl;
@@ -49,12 +50,13 @@ public class MainActivity extends Activity {
   int[] ids=new int[list.size()];for(int i=0;i<ids.length;i++)ids[i]=list.get(i);
   return ids;
  }
+ void styleButton(Button b,String label){b.setText(label);b.setTextSize(11);b.setTextColor(0xffe2e8f0);b.setAllCaps(false);b.setMinHeight(dp(32));b.setMinimumHeight(dp(32));b.setMinWidth(dp(46));b.setMinimumWidth(dp(46));b.setPadding(dp(4),0,dp(4),0);android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setColor(0xcc0b101a);bg.setCornerRadius(dp(8));bg.setStroke(dp(1),0xff64748b);b.setBackground(bg);}
  int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
  Button action(String label,int code){
-  Button b=new Button(this);b.setText(label);b.setOnClickListener(v->gl.queueEvent(()->nativeToggle(code)));return b;
+  Button b=new Button(this);styleButton(b,label);b.setOnClickListener(v->gl.queueEvent(()->nativeToggle(code)));return b;
  }
  Button hold(String label,int code){
-  Button b=new Button(this);b.setText(label);b.setOnTouchListener((v,e)->{
+  Button b=new Button(this);styleButton(b,label);b.setOnTouchListener((v,e)->{
    int a=e.getActionMasked();if(a==MotionEvent.ACTION_DOWN||a==MotionEvent.ACTION_UP||a==MotionEvent.ACTION_CANCEL){
     boolean on=a==MotionEvent.ACTION_DOWN;if(code==0)run=on;else if(code==1)jump=on;else fire=on;send();
    }return true;
@@ -66,25 +68,26 @@ public class MainActivity extends Activity {
   gl.setRenderer(new GLSurfaceView.Renderer(){
    public void onSurfaceCreated(GL10 g,EGLConfig c){nativeInit(0,0,0);nativeRig(rigTextures(g));}
    public void onSurfaceChanged(GL10 g,int w,int h){nativeSize(w,h);}
-   public void onDrawFrame(GL10 g){nativeFrame();for(int id:nativeSounds())if(id>=0&&id<tones.length&&audio!=null)audio.play(tones[id],1,1,1,0,1);if(++frames%12==0){String s=nativeHud();boolean story=nativeStory();runOnUiThread(()->{if(title!=null)title.setText(s);if(storyControls!=null){storyControls.setVisibility(story?View.VISIBLE:View.GONE);gameControls.setVisibility(story?View.GONE:View.VISIBLE);joystick.setVisibility(story?View.GONE:View.VISIBLE);}});}}
+   public void onDrawFrame(GL10 g){nativeFrame();for(int id:nativeSounds())if(id>=0&&id<tones.length&&audio!=null)audio.play(tones[id],1,1,1,0,1);if(++frames%12==0){int[] s=nativeStatus();String[] words=nativeText();boolean story=nativeStory();runOnUiThread(()->{if(hud!=null)hud.update(s,words);if(storyControls!=null){storyControls.setVisibility(story?View.VISIBLE:View.GONE);gameControls.setVisibility(story?View.GONE:View.VISIBLE);joystick.setVisibility(story?View.GONE:View.VISIBLE);}});}}
   });
   FrameLayout root=new FrameLayout(this);root.addView(gl);
-  title=new TextView(this);title.setText("VICE PIXEL NATIVE");title.setTextSize(12);title.setBackgroundColor(0x99091018);title.setTextColor(-1);title.setPadding(dp(12),dp(6),0,0);root.addView(title);
+  hud=new NativeHud(this);root.addView(hud,new FrameLayout.LayoutParams(-1,-1));
   View pad=new View(this);joystick=pad;android.graphics.drawable.GradientDrawable circle=new android.graphics.drawable.GradientDrawable();circle.setShape(1);circle.setColor(0x66334455);circle.setStroke(dp(2),0x99ffffff);pad.setBackground(circle);
-  FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(dp(140),dp(140),Gravity.BOTTOM|Gravity.LEFT);p.setMargins(dp(18),0,0,dp(18));root.addView(pad,p);
+  FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(dp(112),dp(112),Gravity.BOTTOM|Gravity.LEFT);p.setMargins(dp(18),0,0,dp(18));root.addView(pad,p);
   pad.setOnTouchListener((v,e)->{int a=e.getActionMasked();if(a==MotionEvent.ACTION_UP||a==MotionEvent.ACTION_CANCEL){x=y=0;}else{
    x=Math.max(-1,Math.min(1,(e.getX()-v.getWidth()/2f)/(v.getWidth()/2f)));
    y=Math.max(-1,Math.min(1,(e.getY()-v.getHeight()/2f)/(v.getHeight()/2f)));
   }send();return true;});
   LinearLayout buttons=new LinearLayout(this);gameControls=buttons;buttons.setOrientation(LinearLayout.VERTICAL);
-  buttons.addView(hold("Correr",0));buttons.addView(action("Carro",1));buttons.addView(action("Usar",7));buttons.addView(hold("Atirar",2));buttons.addView(action("Arma",3));buttons.addView(action("Recarregar",2));
-  FrameLayout.LayoutParams bp=new FrameLayout.LayoutParams(dp(120),-2,Gravity.RIGHT|Gravity.BOTTOM);root.addView(buttons,bp);
-  LinearLayout top=new LinearLayout(this);top.addView(action("Pausa",0));top.addView(action("Dia/noite",4));top.addView(action("Zoom",6));top.addView(action("Reiniciar",5));top.addView(action("Som",10));
-  root.addView(top,new FrameLayout.LayoutParams(-2,-2,Gravity.RIGHT|Gravity.TOP));
+  for(int k=0;k<3;k++){LinearLayout row=new LinearLayout(this);row.addView(k==0?hold("Correr",0):k==1?action("Carro",1):action("Usar",7),new LinearLayout.LayoutParams(dp(60),dp(42)));row.addView(k==0?hold("Atirar",2):k==1?action("Arma",3):action("Recarga",2),new LinearLayout.LayoutParams(dp(60),dp(42)));buttons.addView(row);}
+  FrameLayout.LayoutParams bp=new FrameLayout.LayoutParams(dp(124),-2,Gravity.RIGHT|Gravity.BOTTOM);bp.setMargins(0,0,dp(10),dp(10));root.addView(buttons,bp);
+  LinearLayout top=new LinearLayout(this);top.addView(action("Pausa",0));top.addView(action("Dia/noite",4));top.addView(action("Zoom",6));top.addView(action("Reiniciar",5));top.addView(action("Som",10));top.addView(action("Mapa",11));
+  FrameLayout.LayoutParams tp=new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER_HORIZONTAL|Gravity.TOP);tp.topMargin=dp(12);root.addView(top,tp);
   gl.setOnTouchListener((v,e)->{if(e.getActionMasked()==MotionEvent.ACTION_DOWN||e.getActionMasked()==MotionEvent.ACTION_MOVE){float ax=e.getX()-v.getWidth()/2f,ay=e.getY()-v.getHeight()/2f;gl.queueEvent(()->nativeAim(ax,ay));return true;}return true;});
   LinearLayout story=new LinearLayout(this);story.addView(action("Continuar",8));story.addView(action("Pular história",9));storyControls=story;root.addView(story,new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL));
   setContentView(root);
  }
+ @Override public void onBackPressed(){gl.queueEvent(()->nativeToggle(0));}
  @Override protected void onPause(){x=y=0;run=jump=fire=false;send();gl.onPause();super.onPause();}
  @Override protected void onDestroy(){if(audio!=null){audio.release();audio=null;}super.onDestroy();}
  @Override protected void onResume(){super.onResume();gl.onResume();}

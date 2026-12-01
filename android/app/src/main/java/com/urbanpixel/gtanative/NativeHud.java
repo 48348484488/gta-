@@ -1,0 +1,31 @@
+package com.urbanpixel.gtanative;
+import android.content.Context;
+import android.graphics.*;
+import android.view.View;
+import java.util.Locale;
+
+final class NativeHud extends View {
+ private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+ private final Bitmap portrait;
+ private int[] s=new int[20];private String[] words={"","","",""};
+ private float scale=1;
+ NativeHud(Context c){super(c);setClickable(false);Bitmap b=null;try(java.io.InputStream in=c.getAssets().open("hud_rico.png")){b=BitmapFactory.decodeStream(in);}catch(Exception ignored){}portrait=b;}
+ void update(int[] state,String[] text){if(state!=null&&state.length>=20)s=state;if(text!=null&&text.length>=4)words=text;invalidate();}
+ private void rect(Canvas c,float x,float y,float w,float h,int col){p.setColor(col);p.setStyle(Paint.Style.FILL);c.drawRect(x,y,x+w,y+h,p);}
+ private void label(Canvas c,String text,float x,float y,float size,int col,boolean bold){p.setColor(col);p.setTextSize(size);p.setTypeface(bold?Typeface.create("sans-serif-condensed",Typeface.BOLD):Typeface.SANS_SERIF);c.drawText(text==null?"":text,x,y,p);}
+ private void panel(Canvas c,float x,float y,float w,float h){rect(c,x,y,w,h,0xe60b101a);p.setColor(0xff475569);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1);c.drawRect(x,y,x+w,y+h,p);p.setStyle(Paint.Style.FILL);}
+ private void bar(Canvas c,float x,float y,float w,int val,int col){rect(c,x,y,w,7,0xff1e293b);rect(c,x,y,w*Math.max(0,Math.min(100,val))/100f,7,col);}
+ private void wrap(Canvas c,String text,float x,float y,float w,int lines){if(text==null)return;p.setTextSize(12);p.setTypeface(Typeface.SANS_SERIF);String line="";for(String word:text.split(" ")){String candidate=line.isEmpty()?word:line+" "+word;if(p.measureText(candidate)>w&&!line.isEmpty()){label(c,line,x,y,12,0xffe2e8f0,false);if(--lines==0)return;y+=14;line=word;}else line=candidate;}if(lines>0)label(c,line,x,y,12,0xffe2e8f0,false);}
+ @Override protected void onDraw(Canvas c){super.onDraw(c);scale=Math.min(getWidth()/900f,getHeight()/400f);if(scale<=0)return;c.save();c.scale(scale,scale);float W=getWidth()/scale,H=getHeight()/scale;
+ if(s[16]==1){panel(c, W*.14f, H-122,W*.72f,65);label(c,"VICE PIXEL · HISTÓRIA",W*.14f+12,H-105,12,0xffffcc70,true);wrap(c,words[2],W*.14f+12,H-88,W*.72f-24,3);c.restore();return;}
+ panel(c,10,10,210,49);if(portrait!=null){p.setFilterBitmap(false);c.drawBitmap(portrait,null,new RectF(14,14,54,54),p);}label(c,"HP",59,25,11,0xfffb7185,true);bar(c,82,19,112,s[0],0xfff43f5e);label(c,""+s[0],196,25,10,0xffffffff,true);label(c,"COL",59,43,10,0xff7dd3fc,true);bar(c,82,37,112,s[1],0xff38bdf8);label(c,""+s[1],196,43,10,0xffffffff,true);
+ panel(c,10,65,244,62);label(c,words[0],18,81,13,0xffffce73,true);wrap(c,words[1],18,97,227,2);
+ float x=W-252;panel(c,x,10,242,52);label(c,"CAIXA",x+8,23,10,0xff94a3b8,true);label(c,String.format(new Locale("pt","BR"),"$%,d",s[2]),x+8,46,23,0xff34d399,true);label(c,s[3]==0?"PROCURADO":s[4]==1?"AVISTADO":s[4]==2?"DISFARCE":"BUSCANDO",x+110,23,10,0xffcbd5e1,true);for(int i=0;i<5;i++)label(c,i<s[3]?"★":"☆",x+109+i*19,44,19,i<s[3]?(s[4]==2?0xff22d3ee:0xfffbbf24):0xff64748b,true);label(c,String.format(Locale.US,"%02d:%02d",s[11]/60,s[11]%60),x+184,57,10,0xfffbbf24,true);
+ panel(c,x,68,242,40);String[] names={"PUNHOS","PISTOLA","SMG"};label(c,names[Math.max(0,Math.min(2,s[5]))],x+8,83,12,0xffffd582,true);label(c,s[5]==0?"∞":s[6]+"/"+s[7]+"  ·  "+s[8],x+8,100,14,0xff7dd3fc,true);if(s[9]>=0){label(c,"RECARREGANDO",x+114,83,10,0xfffbbf24,true);bar(c,x+114,91,118,s[9],0xfffbbf24);}else if(s[12]>0){label(c,s[14]+" km/h · MOTOR "+s[13]+"%",x+105,100,11,0xffe2e8f0,true);}
+ label(c,"FPS "+s[19]+(s[15]>0?" · 2º ANDAR":""),W/2-43,15,10,0xffe2e8f0,true);
+ if(words[3]!=null&&!words[3].isEmpty()){panel(c,W*.30f,H-150,W*.40f,25);label(c,words[3],W*.30f+9,H-133,12,0xffffce73,true);}
+ if(words[2]!=null&&!words[2].isEmpty()){panel(c,W*.23f,H-215,W*.54f,58);wrap(c,words[2],W*.23f+10,H-197,W*.54f-20,3);}
+ if(s[16]>=2){panel(c,W*.32f,H*.35f,W*.36f,75);label(c,s[16]==2?"PAUSADO":s[16]==3?"FIM DE JOGO":"VITÓRIA",W*.32f+16,H*.35f+30,24,0xffffce73,true);label(c,"Use Pausa ou Reiniciar",W*.32f+16,H*.35f+54,12,0xffe2e8f0,false);}
+ c.restore();
+ }
+}

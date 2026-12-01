@@ -86,9 +86,11 @@ try {
  h+=arr('int','signalStagger',ROAD_NODES.map(n=>String((n.row+n.col)%2*6)));
  h+='struct Speech {const char* speaker;const char* text;float x,y;};\n';
  h+=arr('Speech','opening',OPENING_CUTSCENE_BEATS.map(s=>'{'+[quote(s.speaker),quote(s.text),f(s.camX),f(s.camY)].join(',')+'}'));
- const speeches=[];let mission=createInitialMissionState(),stats=createInitialPlayerStats();
- for(let i=1;i<=5;i++){if(i===2)stats.kills=3;if(i===4)stats.wantedLevel=0;if(i===5)mission.bossDefeated=true;const a=evaluateMissionProgress(mission,stats,mission.targetX,mission.targetY);if(!a.advanced||!a.storySpeech)throw Error('Missing story speech '+i);speeches.push('{'+[quote(a.storySpeech.speaker),quote(a.storySpeech.text),'0','0'].join(',')+'}');}
+ const speeches=[],missionCards=[];let mission=createInitialMissionState(),stats=createInitialPlayerStats();
+ for(let i=1;i<=5;i++){missionCards.push('{'+[quote(mission.title),quote(mission.objectiveText),'0','0'].join(',')+'}');if(i===2)stats.kills=3;if(i===4)stats.wantedLevel=0;if(i===5)mission.bossDefeated=true;const a=evaluateMissionProgress(mission,stats,mission.targetX,mission.targetY);if(!a.advanced||!a.storySpeech)throw Error('Missing story speech '+i);speeches.push('{'+[quote(a.storySpeech.speaker),quote(a.storySpeech.text),'0','0'].join(',')+'}');}
  h+=arr('Speech','missionSpeech',speeches);
+ h+=arr('Speech','missionCards',missionCards);
+ const rico=data.images[data.anims.player.down_idle[0]];writeFileSync(out+'/hud_rico.png',Buffer.from(rico.png,'base64'));
  const precinct=getPrecinctSpawnPoint();
  h+='inline constexpr float precinctX='+f(precinct.x)+',precinctY='+f(precinct.y)+';\n';
  h+=arr('Lane','precinctLanes',getPrecinctRoadNodes().map(n=>{const p=getLaneTargetPoint(n.prevNodeIndex,n.targetNodeIndex);return '{'+[n.prevNodeIndex,n.targetNodeIndex,f(p.x),f(p.y)].join(',')+'}';}));

@@ -17,3 +17,6 @@ Traffic AI now ports lane transitions, weighted straight preference, police rout
 
 ## 0.7
 Weighted bounded A* uses the exact original navigation grid, with diagonal corner checks and cached replans. Original daily citizen schedule targets are exported at half-hour boundaries; crosswalk state follows original transition coordinates and signal rules. Identical pixel payloads share GPU texture IDs; animation frame lookup is indexed once. These optimizations require runtime profiling and navigation parity remains approximate (different heap tie handling and partial route decisions).
+
+## 0.8
+Android-native HUD with original mission text and Rico portrait, vitality bars, wanted stars, ammo/reload, clock, vehicle telemetry and FPS display. Adds optional minimap, compact mobile controls, accurate world-space touch aiming, car shadows and lights, and a premultiplied low-resolution darkness mask with local lamp/door/headlight cutouts. Lighting remains a 2D approximation; the original sprite-based 2.5D art is retained (not a 3D skeletal conversion). Runtime smoke workflow builds a separate x86_64 test APK and captures a screenshot; this does not prove ARM64 physical-device FPS or gameplay parity.

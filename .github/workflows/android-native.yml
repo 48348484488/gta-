@@ -46,3 +46,31 @@ jobs:
           name: GTA-native-original-arm64
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+      - name: Build emulator test APK
+        run: |
+          gradle -p android :app:assembleDebug -PsmokeAbi=x86_64 --no-daemon
+          mkdir -p android-smoke
+          cp android/app/build/outputs/apk/debug/app-debug.apk android-smoke/emulator.apk
+      - name: Enable KVM for Android runtime test
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Android runtime smoke test
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: bash android/tools/smoke-android.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: GTA-android-runtime-evidence
+          path: |
+            android-smoke/*.png
+            android-smoke/*.log
+            android-smoke/*.txt
+          if-no-files-found: warn
