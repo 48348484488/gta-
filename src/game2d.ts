@@ -5747,6 +5747,8 @@ export class Gta2DGame {
     ctx.stroke();
   }
 
+  public useMovementAim() { this.hasPointer = false; }
+
   private bindInput() {
     window.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('keyup', this.handleKeyUp);
@@ -5756,6 +5758,7 @@ export class Gta2DGame {
     this.canvas.addEventListener('pointermove', this.handlePointerMove);
     this.canvas.addEventListener('pointerdown', this.handlePointerDown);
     window.addEventListener('pointerup', this.handlePointerUp);
+    window.addEventListener('pointercancel', this.handlePointerUp);
   }
 
   private handleKeyDown = (e: KeyboardEvent) => {
@@ -5846,5 +5849,6 @@ export class Gta2DGame {
     this.canvas.removeEventListener('pointermove', this.handlePointerMove);
     this.canvas.removeEventListener('pointerdown', this.handlePointerDown);
     window.removeEventListener('pointerup', this.handlePointerUp);
+    window.removeEventListener('pointercancel', this.handlePointerUp);
   }
 }

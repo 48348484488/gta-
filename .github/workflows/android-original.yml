@@ -1,0 +1,48 @@
+name: Vice Pixel original Android
+on:
+  push:
+    branches: [android-original]
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Install original game dependencies
+        run: bun install --frozen-lockfile
+      - name: Original gameplay tests
+        run: bun test tests/engine.test.ts
+      - name: Bundle complete original game
+        run: |
+          bun run build
+          mkdir -p android-original/app/src/main/assets/game
+          cp -a dist/. android-original/app/src/main/assets/game/
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p=Path('android-original/app/src/main/assets/game/index.html')
+          s=p.read_text()
+          s=re.sub(r'<link[^>]+(?:fonts.googleapis.com|fonts.gstatic.com)[^>]*>', '', s)
+          p.write_text(s)
+          print('Offline assets:',len(list(p.parent.rglob('*'))))
+          PY
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+      - name: Android SDK
+        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Build original APK
+        run: gradle -p android-original :app:assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Vice-Pixel-Original-Android
+          path: android-original/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error

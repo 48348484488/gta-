@@ -1,0 +1,11 @@
+.touch-controls{display:none;pointer-events:none;position:fixed;inset:0;z-index:15;user-select:none;-webkit-user-select:none}
+@media(pointer:coarse){.touch-controls{display:block}}
+body.android-original .touch-controls{display:block}
+.touch-stick,.touch-action{touch-action:none;pointer-events:auto;-webkit-tap-highlight-color:transparent}
+.touch-stick{position:absolute;left:18px;bottom:65px;width:clamp(90px,22vh,136px);aspect-ratio:1;border:2px solid #b8c6d177;border-radius:50%;background:#0b101a55;display:grid;place-items:center}
+.touch-knob{width:40%;aspect-ratio:1;border-radius:50%;background:#cbd5e180;border:1px solid #e2e8f0}
+.touch-buttons{position:absolute;right:14px;bottom:65px;display:grid;grid-template-columns:repeat(2,1fr);gap:7px}
+.touch-action{border-radius:50%;width:clamp(44px,13vh,63px);aspect-ratio:1;background:#0b101ac9;color:#fff;border:1px solid #a3b0c0aa;font:bold 10px system-ui;display:grid;place-items:center}
+.touch-action.pressed{background:#d97706cc}
+canvas[data-testid=game-2d-canvas]{touch-action:none}
+@media(max-height:400px){.touch-stick,.touch-buttons{bottom:48px}.touch-controls{z-index:15}}

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Gta2DGame, type HudSnapshot } from './game2d';
 import { createInitialMissionState, createInitialPlayerStats, OPENING_CUTSCENE_BEATS } from './gameLogic';
 import { GameHud } from './components/GameHud';
+import { MobileControls } from './components/MobileControls';
 import { GameModals } from './components/GameModals';
 
 declare global {
@@ -112,6 +113,7 @@ export default function App() {
         onRestart={() => gameRef.current?.startGame(true)}
       />
 
+      {hud.phase === 'playing' && <MobileControls onMove={() => gameRef.current?.useMovementAim()} />}
       <GameModals
         hud={hud}
         onStartStory={() => gameRef.current?.startGame(false)}
