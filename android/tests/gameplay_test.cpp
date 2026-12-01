@@ -1,4 +1,5 @@
 #include "../app/src/main/cpp/gameplay.hpp"
+#include "../app/src/main/cpp/skeleton.hpp"
 #include "../app/src/main/cpp/traffic_visual.hpp"
 #include "../app/src/main/cpp/generated/fixtures.hpp"
 #include <cassert>
@@ -46,5 +47,8 @@ int main(){int n=0;
  assert(port::reloadProgress(.5f,1)==.5f&&port::reloadProgress(2,1)==0&&port::reloadProgress(0,1)==1);n+=3;
  bool hasFlash=false;for(auto a:original::flashArt)if(port::eq(a.key,"player")&&a.tex>=0)hasFlash=true;assert(hasFlash);n++;
  g.reset();g.select(0);g.fire();assert(g.melee>.19f);n++;
+ for(float speed:{0.f,175.f,245.f})for(int phase=0;phase<36;phase++){auto p=skeleton::make(phase*7,speed,phase%2,phase*.12f);for(auto v:p.j)assert(std::isfinite(v.x)&&std::isfinite(v.y)&&std::isfinite(v.z));for(int k=0;k<2;k++){int a=4+3*k,l=10+3*k;assert(std::abs(skeleton::len(p.j[a+1]-p.j[a])-.26f)<.0001f);assert(std::abs(skeleton::len(p.j[a+2]-p.j[a+1])-.25f)<.0001f);assert(std::abs(skeleton::len(p.j[l+1]-p.j[l])-.4f)<.0001f);assert(std::abs(skeleton::len(p.j[l+2]-p.j[l+1])-.4f)<.0001f);}n++;}
+ auto pose=skeleton::make(0,0,false);int triangles=0;skeleton::proxy(pose,[&](auto a,auto b,auto c){assert(skeleton::len(skeleton::cross(b-a,c-a))>0);triangles++;});assert(triangles==480);n++;
+ skeleton::Ragdoll doll;doll.begin(pose,{.25f,-.5f,.1f});for(int i=0;i<240;i++)doll.step(1.f/60);for(auto v:doll.pose().j)assert(std::isfinite(v.z)&&v.z>=.044f);for(auto b:skeleton::bones)assert(std::abs(skeleton::len(doll.pose().j[b.b]-doll.pose().j[b.a])-skeleton::len(pose.j[b.b]-pose.j[b.a]))<.06f);n++;
  std::cout<<"Native gameplay checks: "<<n<<" passed (reference fixtures + mission/scene smoke)\n";
 }

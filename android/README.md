@@ -32,3 +32,6 @@ Exports original explosion, projectile and muzzle-flash sprites. Native particle
 
 ## 0.12
 Original traffic-pole sprite and synchronized red/yellow/green glow, stop-bar geometry, original character depth sort and hit-flash art, KO fade, pickup shadows, emergency lights, reload progress indicators and melee arc. Added geometry and state checks. Emergency light rendering is a simplified ring, not full original glow; no 3D skeletal conversion or visual runtime parity is claimed.
+
+## 0.13
+Experimental 16-joint 3D pose with two-bone IK, 480-triangle bone proxy volumes and position-based ragdoll with floor constraints. Hold Map or press B to show the projected debug overlay. Original Rico sprite stays unchanged; sprite parts are NOT yet attached to the bones, and proxy is not a gameplay collider or shadow caster. Adds optimized native debug compilation, broad-phase collision rejection, queued short fire presses and wall-clock gameplay telemetry. Emulator smoke now waits for observed ammunition consumption. Runtime and performance gains must be measured.

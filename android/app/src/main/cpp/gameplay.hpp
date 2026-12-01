@@ -15,6 +15,7 @@ struct Position {float x,y;bool hit;};
 inline Position resolve(float x,float y,float radius,int floorBuilding=-1,float clock=0,int inside=-1,int chapter=1,bool doorsEnabled=false){
  bool hit=false;
  auto test=[&](auto r){
+   if(x+radius<=r.x||x-radius>=r.x+r.w||y+radius<=r.y||y-radius>=r.y+r.h)return;
    float dx=x-std::clamp(x,r.x,r.x+r.w),dy=y-std::clamp(y,r.y,r.y+r.h),ds=dx*dx+dy*dy;
    if(ds>=radius*radius)return;hit=true;
    if(ds>.00000001f){float d=std::sqrt(ds);x+=dx/d*(radius-d);y+=dy/d*(radius-d);}
@@ -155,7 +156,7 @@ struct Game {
  for(auto&c:cars){if(!c.dead||(!eq(c.v.kind,"police")&&!eq(c.v.kind,"swat")))continue;if(c.respawn<=0){c.respawn=cooldownRespawn(random());continue;}c.respawn-=dt;if(c.respawn<=0){int count=sizeof(original::precinctLanes)/sizeof(original::precinctLanes[0]);auto l=original::precinctLanes[std::min(count-1,int(random()*count))];auto a=original::nodes[l.from],b=original::nodes[l.to];c.v.prev=l.from;c.v.next=l.to;c.v.x=(a.x+b.x)*.5f+(l.x-b.x);c.v.y=(a.y+b.y)*.5f+(l.y-b.y);c.v.angle=std::atan2(b.y-a.y,b.x-a.x);c.v.hp=c.v.maxHp;c.v.speed=0;c.v.driver=2;c.dead=false;c.explosionHandled=false;c.jam=0;}}
  }
  bool clearLine(float ax,float ay,float bx,float by)const{
- for(auto r:original::sight){float lo=0,hi=1;bool valid=true;float origin[]={ax,ay},dir[]={bx-ax,by-ay},minv[]={r.x,r.y},maxv[]={r.x+r.w,r.y+r.h};for(int k=0;k<2;k++){if(std::abs(dir[k])<.0001f){if(origin[k]<minv[k]||origin[k]>maxv[k])valid=false;continue;}float a=(minv[k]-origin[k])/dir[k],b=(maxv[k]-origin[k])/dir[k];if(a>b)std::swap(a,b);lo=std::max(lo,a);hi=std::min(hi,b);if(lo>hi)valid=false;}if(valid&&hi>.01f&&lo<.99f)return false;}return true;
+ float minX=std::min(ax,bx),maxX=std::max(ax,bx),minY=std::min(ay,by),maxY=std::max(ay,by);for(auto r:original::sight){if(maxX<r.x||minX>r.x+r.w||maxY<r.y||minY>r.y+r.h)continue;float lo=0,hi=1;bool valid=true;float origin[]={ax,ay},dir[]={bx-ax,by-ay},minv[]={r.x,r.y},maxv[]={r.x+r.w,r.y+r.h};for(int k=0;k<2;k++){if(std::abs(dir[k])<.0001f){if(origin[k]<minv[k]||origin[k]>maxv[k])valid=false;continue;}float a=(minv[k]-origin[k])/dir[k],b=(maxv[k]-origin[k])/dir[k];if(a>b)std::swap(a,b);lo=std::max(lo,a);hi=std::min(hi,b);if(lo>hi)valid=false;}if(valid&&hi>.01f&&lo<.99f)return false;}return true;
  }
  bool sees(float ax,float ay,float facing,float range,float fov)const{float d=dist(ax,ay,x,y);return d<=range&&(d<18||std::abs(std::remainder(std::atan2(y-ay,x-ax)-facing,2*pi))<=fov)&&clearLine(ax,ay,x,y);}
  bool canHear(float ax,float ay,float bx,float by,float radius)const{float d=dist(ax,ay,bx,by);return d<=radius&&(d<=radius*.52f||clearLine(ax,ay,bx,by));}

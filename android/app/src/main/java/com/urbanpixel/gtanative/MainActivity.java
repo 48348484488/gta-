@@ -82,7 +82,7 @@ public class MainActivity extends Activity {
   LinearLayout buttons=new LinearLayout(this);gameControls=buttons;buttons.setOrientation(LinearLayout.VERTICAL);
   for(int k=0;k<3;k++){LinearLayout row=new LinearLayout(this);row.addView(k==0?hold("Correr",0):k==1?action("Carro",1):action("Usar",7),new LinearLayout.LayoutParams(dp(60),dp(42)));row.addView(k==0?hold("Atirar",2):k==1?action("Arma",3):action("Recarga",2),new LinearLayout.LayoutParams(dp(60),dp(42)));buttons.addView(row);}
   FrameLayout.LayoutParams bp=new FrameLayout.LayoutParams(dp(124),-2,Gravity.RIGHT|Gravity.BOTTOM);bp.setMargins(0,0,dp(10),dp(10));root.addView(buttons,bp);
-  LinearLayout top=new LinearLayout(this);top.addView(action("Pausa",0));top.addView(action("Dia/noite",4));top.addView(action("Zoom",6));top.addView(action("Reiniciar",5));top.addView(action("Som",10));top.addView(action("Mapa",11));
+  LinearLayout top=new LinearLayout(this);top.addView(action("Pausa",0));top.addView(action("Dia/noite",4));top.addView(action("Zoom",6));top.addView(action("Reiniciar",5));top.addView(action("Som",10));Button map=action("Mapa",11);map.setOnLongClickListener(v->{gl.queueEvent(()->nativeToggle(12));Toast.makeText(this,"Esqueleto experimental: alternado",Toast.LENGTH_SHORT).show();return true;});top.addView(map);
   FrameLayout.LayoutParams tp=new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER_HORIZONTAL|Gravity.TOP);tp.topMargin=dp(12);root.addView(top,tp);
   gl.setOnTouchListener((v,e)->{if(e.getActionMasked()==MotionEvent.ACTION_DOWN||e.getActionMasked()==MotionEvent.ACTION_MOVE){float ax=e.getX()-v.getWidth()/2f,ay=e.getY()-v.getHeight()/2f;gl.queueEvent(()->nativeAim(ax,ay));return true;}if(e.getActionMasked()==MotionEvent.ACTION_UP||e.getActionMasked()==MotionEvent.ACTION_CANCEL)gl.queueEvent(()->nativeReleaseAim());return true;});
   LinearLayout story=new LinearLayout(this);story.addView(action("Continuar",8));story.addView(action("Pular história",9));storyControls=story;root.addView(story,new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL));
@@ -100,6 +100,7 @@ public class MainActivity extends Activity {
    case KeyEvent.KEYCODE_E:if(down)gl.queueEvent(()->nativeToggle(7));return true;
    case KeyEvent.KEYCODE_R:if(down)gl.queueEvent(()->nativeToggle(2));return true;
    case KeyEvent.KEYCODE_1:case KeyEvent.KEYCODE_2:case KeyEvent.KEYCODE_3:if(down)gl.queueEvent(()->nativeToggle(20+code-KeyEvent.KEYCODE_1));return true;
+   case KeyEvent.KEYCODE_B:if(down)gl.queueEvent(()->nativeToggle(12));return true;
    case KeyEvent.KEYCODE_ENTER:if(down)gl.queueEvent(()->nativeToggle(8));return true;
    case KeyEvent.KEYCODE_ESCAPE:if(down)gl.queueEvent(()->{if(nativeStory())nativeToggle(9);else nativeToggle(0);});return true;
    default:return false;
