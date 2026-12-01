@@ -1,0 +1,38 @@
+name: GTA Android native
+on:
+  push:
+    branches: [android-native]
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Install Android toolchain
+        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.2.12479018' 'cmake;3.22.1'
+      - name: Export original city and textures
+        run: |
+          npx --yes tsx@4.19.3 android/tools/export-city.ts
+          python3 -m pip install Pillow
+          python3 android/tools/prepare-assets.py
+      - name: Native simulation tests
+        run: |
+          g++ -std=c++17 -Wall -Wextra android/tests/core_test.cpp -o /tmp/gta-core-test
+          /tmp/gta-core-test
+      - name: Build ARM64 APK
+        run: gradle -p android :app:assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GTA-native-arm64-debug
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
