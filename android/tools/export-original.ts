@@ -62,17 +62,40 @@ try {
  const f=(v:any)=>{if(!Number.isFinite(Number(v)))throw Error('Nonfinite scene value '+v);return Number(v).toFixed(5)+'f';};
  const rect=(b:any)=>[b.x,b.y,b.w,b.h].map(f).join(',');
  const arr=(type:string,name:string,rows:string[])=>'inline const '+type+' '+name+'[]={\n'+rows.join(',\n')+'\n};\n';
- // Load the previously approved body-part atlas, preserving all source pivots and PNG artwork.
- const atlas=JSON.parse(readFileSync('android/approved-assets/atlas.json','utf8'));
- if(Object.keys(atlas).length!==46)throw Error('Approved atlas incomplete');
- const cards=await page.evaluate(async(atlas)=>{
+ // Keep the approved prototype as default; custom Adrian artwork is opt-in.
+ const approved=JSON.parse(readFileSync('android/approved-assets/atlas.json','utf8'));
+ const override=process.env.ADRIAN_ATLAS;
+ const raw=override?JSON.parse(readFileSync(override,'utf8')):approved;
+ const pixelScale=Number(process.env.ADRIAN_PIXEL_SCALE||'1');
+ if(!Number.isInteger(pixelScale)||pixelScale<1||pixelScale>16||(!override&&pixelScale!==1))throw Error('Invalid Adrian pixel scale');
+ const expected=["Fhead","Ftorso","Fpelvis","Fupper0","Flower0","Fhand0","Fupper1","Flower1","Fhand1","Fthigh0","Fcalf0","Ffoot0","Fthigh1","Fcalf1","Ffoot1","Bhead","Btorso","Bpelvis","Bupper0","Blower0","Bhand0","Bupper1","Blower1","Bhand1","Bthigh0","Bcalf0","Bfoot0","Bthigh1","Bcalf1","Bfoot1","Shead","Storso","Spelvis","Supper","Slower","Shand","Sthigh","Scalf","Sfoot","refF","refS","refB","zF","zS","zB","gun"];
+ if(Object.keys(raw).length!==expected.length||expected.some(name=>!Object.prototype.hasOwnProperty.call(raw,name)))throw Error('Rig atlas names mismatch');
+ const atlas:Record<string,any>={};
+ const pair=(p:any):p is [number,number]=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite);
+ for(const name of expected){
+  const t=raw[name];
+  if(!t||!Number.isInteger(t.w)||!Number.isInteger(t.h)||t.w<1||t.h<1||t.w*pixelScale>1024||t.h*pixelScale>1024)throw Error('Rig dimensions '+name);
+  if(!pair(t.p)||t.p[0]<0||t.p[0]>t.w||t.p[1]<0||t.p[1]>t.h)throw Error('Rig pivot '+name);
+  const segment=/^(F|B|S)(torso|pelvis|upper|lower|thigh|calf)/.test(name);
+  if(segment!==Boolean(t.end)||segment&&(!pair(t.end)||Math.hypot(...t.end)<.001||t.p[0]+t.end[0]<0||t.p[0]+t.end[0]>t.w||t.p[1]+t.end[1]<0||t.p[1]+t.end[1]>t.h))throw Error('Rig endpoint '+name);
+  if(typeof t.src!=='string'||!t.src.startsWith('data:image/png;base64,'))throw Error('Rig PNG '+name);
+  atlas[name]={...t,sourceW:t.w,sourceH:t.h,w:t.w*pixelScale,h:t.h*pixelScale,p:t.p.map((v:number)=>v*pixelScale),...(segment?{end:t.end.map((v:number)=>v*pixelScale)}:{})};
+ }
+ const cards=await page.evaluate(async({atlas,strict})=>{
   const result:Record<string,{png:string,w:number,h:number,tw:number,th:number}>={};
   for(const [name,t] of Object.entries(atlas) as [string,any][]){
-   const im=new Image();im.src=t.src;await im.decode();if(im.width!==t.w||im.height!==t.h)throw Error('Atlas size '+name);
+   const im=new Image();im.src=t.src;await im.decode();if(im.width!==t.sourceW||im.height!==t.sourceH)throw Error('Atlas size '+name);
    const c=document.createElement('canvas');c.width=2**Math.ceil(Math.log2(t.w));c.height=2**Math.ceil(Math.log2(t.h));
-   c.getContext('2d')!.drawImage(im,0,0);result['rig_'+name]={png:c.toDataURL('image/png').split(',')[1],w:t.w,h:t.h,tw:c.width,th:c.height};
+   const ctx=c.getContext('2d')!;ctx.imageSmoothingEnabled=false;ctx.drawImage(im,0,0,t.w,t.h);
+   if(strict){
+    const rgba=ctx.getImageData(0,0,t.w,t.h).data;let opaque=0,transparent=0;
+    for(let i=3;i<rgba.length;i+=4){if(rgba[i]===255)opaque++;else if(rgba[i]===0)transparent++;else throw Error('Non-binary alpha '+name);}
+    if(!opaque||!transparent)throw Error('Missing artwork or transparency '+name);
+   }
+   result['rig_'+name]={png:c.toDataURL('image/png').split(',')[1],w:t.w,h:t.h,tw:c.width,th:c.height};
   }return result;
- },atlas);
+ },{atlas,strict:Boolean(override)});
+ console.log('RIG ATLAS',override?'Adrian candidate':'approved prototype',expected.length,'parts, pixel scale',pixelScale);
  Object.assign(data.images,cards);
  const texKeys=Object.keys(data.images);const idx=(s:string)=>texKeys.indexOf(s);
  if(!data.anims.player?.down_idle?.length||data.vehicles.length<50||data.pedestrians.length<100)throw Error('Incomplete original export');
