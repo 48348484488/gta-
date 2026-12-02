@@ -51,7 +51,7 @@ bool drawArticulated(const skeleton::Pose& p,float x,float y,float heading,bool 
  for(auto&c:cards){auto m=original::textures[c.tex];float u=float(m.w)/m.tw,k=float(m.h)/m.th;GLfloat uv[]={0,0,u,0,u,k,0,k},v[8];for(int i=0;i<4;i++){v[i*2]=x+c.corners[i].x;v[i*2+1]=y+16+c.corners[i].y;}
   glBindTexture(GL_TEXTURE_2D,tex[c.tex]);glTexCoordPointer(2,GL_FLOAT,0,uv);glVertexPointer(2,GL_FLOAT,0,v);glDrawArrays(GL_TRIANGLE_FAN,0,4);}
  glDisableClientState(GL_TEXTURE_COORD_ARRAY);glDisable(GL_TEXTURE_2D);color(.13f,.82f,.93f);glLineWidth(2);ring(x,y+16,15,7);
- if(!rigLogged){rigLogged=true;__android_log_print(ANDROID_LOG_INFO,"GTA","ARTICULATED_RENDER cards=%zu joints=16 proxy_triangles=480",cards.size());}return true;
+ if(!rigLogged){rigLogged=true;__android_log_print(ANDROID_LOG_INFO,"GTA","ARTICULATED_RENDER cards=%zu joints=16 proxy_triangles=480 rig=%s",cards.size(),original::rigIdentity);}return true;
 }
 void rigOverlay(const skeleton::Pose& p,float x,float y,float heading){
  auto project=[&](skeleton::V v){return std::array<float,2>{x+(-std::sin(heading)*v.x+std::cos(heading)*v.y)*22,y+16+(std::cos(heading)*v.x+std::sin(heading)*v.y)*12-v.z*28};};
