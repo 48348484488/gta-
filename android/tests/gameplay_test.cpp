@@ -83,6 +83,33 @@ int main(){int n=0;
  g.reset();g.peds.clear();g.cars.clear();g.items.clear();g.x=v.x;g.y=v.y;g.cars.push_back({v});g.stats.wanted=2;g.suspectCar=-1;g.carToggle();assert(g.disguised&&!g.seen&&g.stats.wanted==2);n++;
  g.reset();g.peds.clear();g.cars.clear();g.items.clear();g.stats.wanted=1;g.stats.heat=.01f;g.police(.05f);assert(g.stats.wanted==0&&!g.seen&&!g.disguised&&!g.floatingTexts.empty());n++;
  assert(sizeof(original::rigParts)/sizeof(original::rigParts[0])==46);n++;
+ // Image-space handedness and foreshortening regression.
+ assert(articulated::limbName('F',"upper",0)=="Fupper1");
+ assert(articulated::limbName('F',"upper",1)=="Fupper0");
+ assert(articulated::limbName('B',"upper",0)=="Bupper0");
+ assert(articulated::limbName('B',"upper",1)=="Bupper1");
+ assert(articulated::limbName('S',"upper",0)=="Supper");n+=5;
+ for(auto&part:original::rigParts)if(part.segment)for(float flip:{-1.f,1.f})for(float ratio:{.05f,.2f,1.f,2.f}){
+  float len=std::hypot(part.ex,part.ey)*articulated::artScale*ratio;
+  articulated::P anchor{4,-3},target{4+len*.6f,-3+len*.8f};
+  auto card=articulated::build(part,anchor,target,flip,0,true);
+  auto projectPixel=[&](float x,float y){
+   return card.corners[0]+(card.corners[1]-card.corners[0])*(x/part.w)+(card.corners[3]-card.corners[0])*(y/part.h);
+  };
+  auto root=projectPixel(part.px,part.py),end=projectPixel(part.px+part.ex,part.py+part.ey);
+  assert(std::hypot(root.x-anchor.x,root.y-anchor.y)<.001f);
+  assert(std::hypot(end.x-target.x,end.y-target.y)<.001f);n+=2;
+ }
+ for(float heading:{0.f,port::pi/2,port::pi,3*port::pi/2}){
+  auto p=articulated::pose(0,0,false,0,1,0);auto cs=articulated::cards(p,heading,false);
+  auto view=articulated::View(heading);char dir=articulated::direction(view);
+  auto pelvis=articulated::part(std::string(1,dir)+"pelvis");
+  for(auto c:cs)for(int k=0;k<2;k++){
+   auto thigh=articulated::part(articulated::limbName(dir,"thigh",k));
+   if(c.tex==thigh->tex)assert(c.layer<0);
+   if(c.tex==pelvis->tex)assert(c.layer==0);
+  }n++;
+ }
  for(int a=0;a<32;a++)for(float speed:{0.f,175.f,245.f})for(bool aim:{false,true}){
   float heading=a*2*port::pi/32;auto p=articulated::pose(a*9,speed,aim,0,1.2f,.4f);auto cards=articulated::cards(p,heading,aim);assert(cards.size()==(aim?16u:15u));for(auto c:cards){assert(c.tex>=0&&c.tex<int(sizeof(original::textures)/sizeof(original::textures[0])));for(auto q:c.corners)assert(std::isfinite(q.x)&&std::isfinite(q.y)&&std::abs(q.x)<100&&std::abs(q.y)<100);assert(std::abs(articulated::cross2(c.corners[1]-c.corners[0],c.corners[3]-c.corners[0]))>0.001f);}auto hull=articulated::shadow(p,heading);assert(hull.size()>=3&&hull.size()<100);for(auto q:hull)assert(std::isfinite(q.x)&&std::isfinite(q.y));n++;
  }
