@@ -56,11 +56,18 @@ bool drawArticulated(const skeleton::Pose& p,float x,float y,float heading,bool 
  if(!rigLogged){rigLogged=true;__android_log_print(ANDROID_LOG_INFO,"GTA","ARTICULATED_RENDER cards=%zu joints=16 shadow_triangles=%d rig=%s",cards.size(),skinproxy::triangles,original::rigIdentity);}return true;
 }
 void rigOverlay(const skeleton::Pose& p,float x,float y,float heading){
- auto project=[&](skeleton::V v){return std::array<float,2>{x+(-std::sin(heading)*v.x+std::cos(heading)*v.y)*22,y+16+(std::cos(heading)*v.x+std::sin(heading)*v.y)*12-v.z*28};};
- color(.05f,.12f,.14f,.20f);
- skeleton::proxy(p,[&](skeleton::V a,skeleton::V b,skeleton::V c){auto u=project(a),v=project(b),w=project(c);GLfloat tri[]={u[0],u[1],v[0],v[1],w[0],w[1]};glVertexPointer(2,GL_FLOAT,0,tri);glDrawArrays(GL_TRIANGLES,0,3);});
+ articulated::View view(heading);
+ auto project=[&](skeleton::V v){auto q=view.project(v);return std::array<float,2>{x+q.x,y+16+q.y};};
+ std::vector<GLfloat> vertices;vertices.reserve(skinproxy::triangles*6);
+ skinproxy::mesh(p,[&](skeleton::V a,skeleton::V b,skeleton::V c){for(auto v:{a,b,c}){auto q=project(v);vertices.push_back(q[0]);vertices.push_back(q[1]);}});
+ color(.05f,.12f,.14f,.20f);glVertexPointer(2,GL_FLOAT,0,vertices.data());glDrawArrays(GL_TRIANGLES,0,GLsizei(vertices.size()/2));
  glLineWidth(2);color(.20f,.85f,.92f,1);
  for(auto b:skeleton::bones){auto a=project(p.j[b.a]),z=project(p.j[b.b]);line(a[0],a[1],z[0],z[1]);}
+ for(auto f:skinproxy::frames(p)){
+  auto o=project(f.origin);
+  auto axis=[&](skeleton::V v,float r,float g,float b){auto q=project(f.origin+v*.10f);color(r,g,b);line(o[0],o[1],q[0],q[1]);};
+  axis(f.x,1,.2f,.2f);axis(f.y,.2f,1,.2f);axis(f.z,.2f,.4f,1);
+ }
  color(1,.83f,.2f);for(auto q:p.j){auto v=project(q);quad(v[0]-1.5f,v[1]-1.5f,3,3);}
 }
 struct Draw {float y;int kind,i;};
@@ -141,7 +148,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nat
  case 4:{auto&p=game.items[d.i].p;quad(p.x-11,p.y+7,22,10,original::shadow);quad(p.x-16,p.y-16+std::sin(game.clock*4.2f+p.bob)*4,32,32,p.tex);break;}
  case 5:{bool shooting=game.cooldown>.04f&&game.stats.weapon!=0;bool armed=game.weaponDrawn&&game.stats.weapon!=0;float heading=armed?game.aim:game.angle;auto p=ragdoll.active()?ragdoll.pose():articulated::pose(game.walk,animClock.speed,armed,0,game.clock,shooting?game.cooldown/port::weapons[game.stats.weapon].cooldown:0,armed&&game.stats.reload>0?port::reloadProgress(game.stats.reload,port::weapons[game.stats.weapon].reload):-1.f,animClock.phase,animClock.aim);
  if(articulatedMode&&!ragdoll.active())posture::apply(p,game.stance,armed);
- if(!articulatedMode||!drawArticulated(p,game.x,game.y,heading,armed&&!ragdoll.active(),game.hitFlash)){int state=shooting?3:game.moving?(game.running?2:1):0;actor("player",game.x,game.y,shooting?game.aim:game.angle,state,game.moving?game.walk/(game.running?20:18):game.clock*2.4f,game.stats.health<=0,1,game.hitFlash);}break;}
+ if(!articulatedMode||!drawArticulated(p,game.x,game.y,heading,armed&&!ragdoll.active(),game.hitFlash)){int state=shooting?3:game.moving?(game.running?2:1):0;actor("player",game.x,game.y,shooting?game.aim:game.angle,state,game.moving?game.walk/(game.running?20:18):game.clock*2.4f,game.stats.health<=0,1,game.hitFlash);}if(showRig&&phase==port::Phase::Playing)rigOverlay(p,game.x,game.y,heading);break;}
  case 6:{auto p=trafficArt.poles[d.i];int state=port::signal(p.node,game.clock,p.ns);const int glow[]={original::fx_signal_glow_0,original::fx_signal_glow_1,original::fx_signal_glow_2};quad(p.x-6,p.y-2,12,6,original::shadow);if(original::fx_signal>=0)quad(p.x-5,p.y-34,34,36,original::fx_signal);else{color(.06f,.09f,.13f);quad(p.x-5,p.y-16,10,18);}if(glow[state]>=0){color(1,1,1);auto m=original::textures[glow[state]];quad(p.x+11,p.y-22,m.w,m.h,glow[state]);}else{color(state==2?.13f:1,state==0?.17f:state==1?.8f:.77f,.18f);quad(p.x+16,p.y-17,6,6);}break;}
  }}
  if(phase==port::Phase::Playing&&!game.upper){int telegraphs=0;for(auto&p:game.peds){if(p.hp<=0||!visible(p.x,p.y,cx,cy,vw,vh))continue;int room=game.inside(p.x,p.y);if(room>=0&&room!=inside)continue;if(p.windup>0&&telegraphs<3&&(!port::eq(p.p.kind,"cop")||game.stats.wanted)){color(.52f,.15f,.15f,.55f);glLineWidth(1.75f);line(p.x,p.y,game.x,game.y);telegraphs++;}if(p.reload>0){color(.06f,.09f,.16f);quad(p.x-14,p.y-30,28,5);color(.98f,.75f,.14f);quad(p.x-13,p.y-29,26*port::reloadProgress(p.reload,p.p.reload),3);}}}
@@ -163,7 +170,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nat
  for(auto f:game.flashes){float a=std::clamp(f.life/.065f,0.f,1.f);glPushMatrix();glTranslatef(f.x,f.y,0);glRotatef(f.angle*180/port::pi,0,0,1);color(a,a,a,a);quad(-8,-11,22,22,original::fx_bullet_3);glPopMatrix();}
  for(auto p:game.particles)if(p.life>0&&visible(p.x,p.y,cx,cy,vw,vh)){float raw=std::clamp(p.life/p.maxLife,0.f,1.f),a=raw>.75f?1:raw>.5f?.75f:raw>.25f?.5f:.25f;auto c=original::particleColors[std::clamp(p.kind,0,5)];color(c.r*a,c.g*a,c.b*a,a);quad(p.x-p.size/2,p.y-p.size/2,p.size,p.size);}
  
- if(showRig&&phase==port::Phase::Playing&&game.inCar<0){auto p=ragdoll.active()?ragdoll.pose():skeleton::make(game.walk,game.moving?(game.running?245:175):0,game.cooldown>.04f&&game.stats.weapon!=0,game.aim-game.angle);rigOverlay(p,game.x,game.y,game.angle);}
+ 
  lighting::draw(game,cx,cy,vw,vh,inside);
  if(phase==port::Phase::Playing&&showMap){glMatrixMode(GL_PROJECTION);glLoadIdentity();glOrthof(0,W,H,0,-1,1);glMatrixMode(GL_MODELVIEW);glLoadIdentity();float sz=std::min(W*.15f,H*.30f),mw=sz*city::width/city::height,mh=sz,mx=(W-mw)*.5f,my=H-mh-12;float sx=mw/city::width,sy=mh/city::height;color(.02f,.04f,.07f,1);quad(mx-3,my-3,mw+6,mh+6);color(.18f,.25f,.23f);quad(mx,my,mw,mh);color(.38f,.42f,.46f);for(auto r:city::roads)quad(mx+r.x*sx,my+r.y*sy,r.w*sx,r.h*sy);color(.65f,.65f,.62f);for(auto r:city::buildings)quad(mx+r.x*sx,my+r.y*sy,r.w*sx,r.h*sy);color(.2f,.9f,1);quad(mx+game.x*sx-2,my+game.y*sy-2,4,4);glLineWidth(1);line(mx+game.x*sx,my+game.y*sy,mx+game.x*sx+std::cos(game.angle)*7,my+game.y*sy+std::sin(game.angle)*7);}
 }
