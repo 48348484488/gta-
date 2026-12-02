@@ -50,7 +50,7 @@ public class MainActivity extends Activity {
   int[] ids=new int[list.size()];for(int i=0;i<ids.length;i++)ids[i]=list.get(i);
   return ids;
  }
- void styleButton(Button b,String label){b.setText(label);b.setTextSize(11);b.setTextColor(0xffe2e8f0);b.setAllCaps(false);b.setMinHeight(dp(32));b.setMinimumHeight(dp(32));b.setMinWidth(dp(46));b.setMinimumWidth(dp(46));b.setPadding(dp(4),0,dp(4),0);android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setColor(0xcc0b101a);bg.setCornerRadius(dp(8));bg.setStroke(dp(1),0xff64748b);b.setBackground(bg);}
+ void styleButton(Button b,String label){b.setText(label);b.setContentDescription(label);b.setSingleLine(true);b.setTextSize(11);b.setTextColor(0xffe2e8f0);b.setAllCaps(false);b.setMinHeight(dp(32));b.setMinimumHeight(dp(32));b.setMinWidth(dp(46));b.setMinimumWidth(dp(46));b.setPadding(dp(4),0,dp(4),0);android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setColor(0xcc0b101a);bg.setCornerRadius(dp(8));bg.setStroke(dp(1),0xff64748b);b.setBackground(bg);}
  int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
  Button action(String label,int code){
   Button b=new Button(this);styleButton(b,label);b.setOnClickListener(v->{android.util.Log.i("GTA","UI_ACTION "+code);gl.queueEvent(()->nativeToggle(code));});return b;
@@ -91,9 +91,10 @@ public class MainActivity extends Activity {
    y=Math.max(-1,Math.min(1,(e.getY()-v.getHeight()/2f)/(v.getHeight()/2f)));
   }send();return true;});
   LinearLayout buttons=new LinearLayout(this);gameControls=buttons;buttons.setOrientation(LinearLayout.VERTICAL);
-  for(int k=0;k<3;k++){LinearLayout row=new LinearLayout(this);row.addView(k==0?hold("Correr",0):k==1?action("Carro",1):action("Usar",7),new LinearLayout.LayoutParams(dp(60),dp(42)));row.addView(k==0?hold("Atirar",2):k==1?action("Arma",3):action("Recarga",2),new LinearLayout.LayoutParams(dp(60),dp(42)));buttons.addView(row);}
-  LinearLayout postureRow=new LinearLayout(this);postureRow.addView(action("Pular",17),new LinearLayout.LayoutParams(dp(60),dp(42)));postureRow.addView(action("Agachar",18),new LinearLayout.LayoutParams(dp(60),dp(42)));buttons.addView(postureRow);
-  FrameLayout.LayoutParams bp=new FrameLayout.LayoutParams(dp(124),-2,Gravity.RIGHT|Gravity.BOTTOM);bp.setMargins(0,0,dp(10),dp(10));root.addView(buttons,bp);
+  for(int k=0;k<3;k++){LinearLayout row=new LinearLayout(this);row.addView(k==0?hold("Correr",0):k==1?action("Carro",1):action("Usar",7),new LinearLayout.LayoutParams(dp(76),dp(36)));row.addView(k==0?hold("Atirar",2):k==1?action("Arma",3):action("Recarga",2),new LinearLayout.LayoutParams(dp(76),dp(36)));buttons.addView(row);}
+  LinearLayout postureRow=new LinearLayout(this);postureRow.addView(action("Pular",17),new LinearLayout.LayoutParams(dp(76),dp(36)));postureRow.addView(action("Agachar",18),new LinearLayout.LayoutParams(dp(76),dp(36)));buttons.addView(postureRow);
+  LinearLayout cameraRow=new LinearLayout(this);cameraRow.addView(action("Câmera",19),new LinearLayout.LayoutParams(dp(76),dp(36)));cameraRow.addView(action("Girar",23),new LinearLayout.LayoutParams(dp(76),dp(36)));buttons.addView(cameraRow);
+  FrameLayout.LayoutParams bp=new FrameLayout.LayoutParams(dp(156),-2,Gravity.RIGHT|Gravity.BOTTOM);bp.setMargins(0,0,dp(10),dp(10));root.addView(buttons,bp);
   LinearLayout top=new LinearLayout(this);topControls=top;top.addView(action("Pausa",0));top.addView(action("Dia/noite",4));top.addView(action("Zoom",6));top.addView(action("Reiniciar",5));top.addView(action("Som",10));top.addView(action("Mapa",11));
   FrameLayout.LayoutParams tp=new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER_HORIZONTAL|Gravity.TOP);tp.topMargin=dp(12);root.addView(top,tp);
   gl.setOnTouchListener((v,e)->{if(e.getActionMasked()==MotionEvent.ACTION_DOWN||e.getActionMasked()==MotionEvent.ACTION_MOVE){float ax=e.getX()-v.getWidth()/2f,ay=e.getY()-v.getHeight()/2f;gl.queueEvent(()->nativeAim(ax,ay));return true;}if(e.getActionMasked()==MotionEvent.ACTION_UP||e.getActionMasked()==MotionEvent.ACTION_CANCEL)gl.queueEvent(()->nativeReleaseAim());return true;});
@@ -110,6 +111,8 @@ public class MainActivity extends Activity {
    case KeyEvent.KEYCODE_A: case KeyEvent.KEYCODE_DPAD_LEFT:x=down?-1:(x<0?0:x);break;
    case KeyEvent.KEYCODE_D: case KeyEvent.KEYCODE_DPAD_RIGHT:x=down?1:(x>0?0:x);break;
    case KeyEvent.KEYCODE_SHIFT_LEFT:run=down;break;
+   case KeyEvent.KEYCODE_V:if(down)gl.queueEvent(()->nativeToggle(19));return true;
+   case KeyEvent.KEYCODE_Q:if(down)gl.queueEvent(()->nativeToggle(23));return true;
    case KeyEvent.KEYCODE_J:if(down)gl.queueEvent(()->nativeToggle(17));return true;
    case KeyEvent.KEYCODE_C:if(down)gl.queueEvent(()->nativeToggle(18));return true;
    case KeyEvent.KEYCODE_SPACE:case KeyEvent.KEYCODE_BUTTON_R2:fire=down;break;
