@@ -32,11 +32,15 @@ jobs:
           /tmp/lab-rig-test | tee character-lab/evidence/rig-test.txt
           g++ -std=c++17 -O2 -Wall -Wextra -Iandroid/app/src/main/cpp character-lab/tests/motion_test.cpp -o /tmp/lab-motion-test
           /tmp/lab-motion-test | tee character-lab/evidence/motion-test.txt
+          g++ -std=c++17 -O2 -Wall -Wextra -Icharacter-lab/app/src/main/cpp -Iandroid/app/src/main/cpp character-lab/tests/modular_test.cpp -o /tmp/lab-modular-test
+          /tmp/lab-modular-test | tee character-lab/evidence/modular-test.txt
       - name: Offline visual comparison from actual C++ surfaces
         run: |
           g++ -std=c++17 -O2 -Wall -Wextra -Iandroid/app/src/main/cpp -Icharacter-lab/app/src/main/cpp character-lab/tools/pose_dump.cpp -o /tmp/lab-pose-dump
           /tmp/lab-pose-dump > /tmp/lab-poses.json
           /tmp/lab-venv/bin/python character-lab/tools/render_poses.py /tmp/lab-poses.json
+          /tmp/lab-pose-dump art > /tmp/lab-art.json
+          /tmp/lab-venv/bin/python character-lab/tools/render_poses.py /tmp/lab-art.json art
       - uses: actions/upload-artifact@v4
         with:
           name: Character-Lab-CPU-visual-comparison
