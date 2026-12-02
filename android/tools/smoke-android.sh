@@ -53,7 +53,7 @@ wait_log 'PLAY_STATE' 25
 expected_rig="${EXPECTED_RIG:-approved-prototype}"
 wait_log "ARTICULATED_RENDER cards=.*shadow_triangles=720 rig=${expected_rig}" 20
 adb exec-out screencap -p > android-smoke/free-roam.png
-wait_log 'CAMERA_3D pitch=42 fov=50 scale=0.76' 20
+wait_log 'CAMERA_3D pitch=22 fov=50 scale=0.76' 20
 adb exec-out screencap -p > android-smoke/perspective.png
 tap_button 'Girar'
 wait_log 'UI_ACTION 23' 10
