@@ -96,7 +96,14 @@ bool player3(const skeleton::Pose& p,float heading,bool armed){
  if(cs.size()!=(armed?16u:15u))return false;for(auto c:cs)if(c.tex<0||c.tex>=int(tex.size())||!tex[c.tex])return false;
  // Each card remains on a camera-facing plane, with its projected bone attachments retained.
  WorldV base{game.x,game.y,1};float f=camera3d::characterScale;
- glDepthMask(GL_FALSE);
+ // Ground-projected skinned shadow, merged before alpha blending.
+ auto mask=articulated::meshShadow(p,relative);WorldV down{-followCam.right.y,followCam.right.x,0};
+ glDisable(GL_ALPHA_TEST);glDepthMask(GL_FALSE);color(0,0,0,.25f);
+ std::vector<GLfloat> sv;sv.reserve(mask.size()*18);
+ auto sp=[&](float x,float y){auto v=WorldV{game.x,game.y,.15f}+followCam.right*(x*f)+down*(y*f/.45f);sv.insert(sv.end(),{v.x,v.y,v.z});};
+ for(auto q:mask){sp(q.l,q.y0);sp(q.r,q.y0);sp(q.r,q.y1);sp(q.l,q.y0);sp(q.r,q.y1);sp(q.l,q.y1);}
+ if(!sv.empty()){glVertexPointer(3,GL_FLOAT,0,sv.data());glDrawArrays(GL_TRIANGLES,0,GLsizei(sv.size()/3));}
+ glEnable(GL_ALPHA_TEST);
  for(auto c:cs){std::array<WorldV,4> v;for(int k=0;k<4;k++)v[k]=base+followCam.right*(c.corners[k].x*f)+followCam.up*(-c.corners[k].y*f);
  color(c.light,c.light*(game.hitFlash>0?.65f:1),c.light*(game.hitFlash>0?.65f:1));worldQuad(v,c.tex);}
  glDepthMask(GL_TRUE);
@@ -115,6 +122,7 @@ void drawPerspective(){
  for(auto b:original::buildings)if(nearPlayer(b.x,b.y,std::max(b.w,b.h)))box3(b.x,b.y,b.w,b.h,std::clamp(std::min(b.w,b.h)*.32f,20.f,70.f),b.roof);
  for(auto p:game.props)if(!p.broken&&nearPlayer(p.p.x,p.p.y)){bool tree=port::eq(p.p.kind,"palm"),lamp=port::eq(p.p.kind,"lamp");color(1,1,1);upright3(p.p.x,p.p.y,tree?40:28,tree?52:lamp?36:22,p.p.tex);}
  for(auto c:game.cars)if(nearPlayer(c.v.x,c.v.y)){auto v=c.v;float cs=std::cos(v.angle),sn=std::sin(v.angle);auto pt=[&](float x,float y){return WorldV{v.x+cs*y-sn*x,v.y+sn*y+cs*x,6};};color(1,1,1);worldQuad({pt(-26,40),pt(26,40),pt(26,-40),pt(-26,-40)},c.dead&&v.wreck>=0?v.wreck:v.tex);}
+ for(auto& i:game.items)if(!i.taken&&nearPlayer(i.p.x,i.p.y)){color(1,1,1);upright3(i.p.x,i.p.y,20,20,i.p.tex,false,3+std::sin(game.clock*4.2f+i.p.bob)*2);}
  // Sort billboards from far to near; cutout depth prevents drawing through opaque walls.
  struct Actor3{float depth;int index;};std::vector<Actor3> actors;
  for(int i=0;i<int(game.peds.size());i++){auto& p=game.peds[i];if(nearPlayer(p.x,p.y))actors.push_back({camera3d::dot(WorldV{p.x,p.y,0}-followCam.eye,followCam.forward),i});}
@@ -127,7 +135,10 @@ void drawPerspective(){
  if(!ragdoll.active()){articulated::refinePose(p,animClock.aim,reload);posture::apply(p,game.stance,armed);}
  if(!articulatedMode||!player3(p,heading,armed&&!ragdoll.active())){color(1,1,1);upright3(game.x,game.y,38,38,anim("player",heading-cameraYaw,game.moving?1:0,game.walk/18));}
  }}
- glDisable(GL_ALPHA_TEST);glDisable(GL_DEPTH_TEST);glDepthMask(GL_TRUE);
+ // Display projectile tracers at their actual approximate vertical height.
+ glDisable(GL_ALPHA_TEST);glDepthMask(GL_FALSE);
+ for(auto b:game.bullets)if(b.floor==game.upper&&nearPlayer(b.x,b.y)){float z=b.z*32*camera3d::characterScale;GLfloat v[]={b.prevX,b.prevY,z,b.x,b.y,z};color(.95f,.8f,.32f);glVertexPointer(3,GL_FLOAT,0,v);glDrawArrays(GL_LINES,0,2);}
+ glDisable(GL_DEPTH_TEST);glDepthMask(GL_TRUE);
  glClearColor(.09f,.12f,.17f,1);
  if(!cameraLogged){cameraLogged=true;__android_log_print(ANDROID_LOG_INFO,"GTA","CAMERA_3D pitch=42 fov=50 scale=0.76");}
 }
