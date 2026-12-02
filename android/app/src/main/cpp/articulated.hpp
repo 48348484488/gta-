@@ -2,6 +2,7 @@
 #include "skeleton.hpp"
 #include "boneframe.hpp"
 #include "shadowmask.hpp"
+#include "skinproxy.hpp"
 #include "generated/original.hpp"
 #include <vector>
 #include <string>
@@ -33,6 +34,15 @@ inline Card build(const original::RigPart&p,P anchor,P target,float flip,float o
  Card out{p.tex,{},order};float xs[]={0,p.w,p.w,0},ys[]={0,0,p.h,p.h};
  for(int i=0;i<4;i++){P q{(xs[i]-p.px)*artScale*flip,(ys[i]-p.py)*artScale};if(stretch&&p.segment&&orig>.001f){float along=q.x*ux+q.y*uy;q.x+=ux*along*(ratio-1);q.y+=uy*along*(ratio-1);q={q.x*ca-q.y*sa,q.x*sa+q.y*ca};}out.corners[i]=anchor+q;}return out;
 }
+// Project the local bone axis and align an attached terminal card around its pivot.
+inline void orientTerminal(Card& card,P anchor,P axis,P rest,float limit){
+ float length=std::hypot(axis.x,axis.y);
+ if(length<.001f)return;
+ float angle=std::atan2(cross2(rest,axis),rest.x*axis.x+rest.y*axis.y);
+ angle=std::clamp(angle,-limit,limit)*std::clamp(length/2.f,0.f,1.f);
+ float c=std::cos(angle),s=std::sin(angle);
+ for(auto& q:card.corners){P d=q-anchor;q=anchor+P{d.x*c-d.y*s,d.x*s+d.y*c};}
+}
 // Front textures are indexed in image-space, not skeleton-space. Back reverses the view.
 inline char direction(const View&v){return v.s>.707106f?'F':v.s<-.707106f?'B':'S';}
 inline std::string limbName(char dir,const char* name,int k){
@@ -47,7 +57,13 @@ inline std::vector<Card> cards(const Pose& pose,float heading,bool armed){
  View v(heading);auto&j=pose.j;char dir=direction(v);std::string prefix(1,dir);
  float flip=dir=='S'&&v.c<0?-1.f:1.f;
  std::vector<Card> out;out.reserve(16);
- auto put=[&](std::string name,int a,int b,float order){if(auto p=part(name))out.push_back(build(*p,v.project(j[a]),v.project(j[b<0?a:b]),flip,order,b>=0));};
+ auto put=[&](std::string name,int a,int b,float order){if(auto p=part(name)){
+  P root=v.project(j[a]);P target=root;
+  if(b>=0){auto f=boneframe::from(j[a],j[b]);target=v.project(boneframe::world(f,{0,f.length,0}));}
+  Card card=build(*p,root,target,flip,order,b>=0);
+  if(a==2&&b<0){auto f=boneframe::from(j[2],j[3]);orientTerminal(card,root,v.project(f.origin+f.y*f.length)-root,{0,-1},1.05f);}
+  out.push_back(card);
+ }};
  float torsoDepth=(v.depth(j[1])+v.depth(j[2]))*.5f;
  for(int k=0;k<2;k++){
   int a=4+3*k,l=10+3*k;
@@ -65,7 +81,7 @@ inline std::vector<Card> cards(const Pose& pose,float heading,bool armed){
 // Project the actual 3D proxy triangles and union their coverage before drawing.
 inline std::vector<shadowmask::Quad> meshShadow(const Pose&p,float heading){
  View v(heading);shadowmask::Mask mask;
- skeleton::proxy(p,[&](V a,V b,V c){
+ skinproxy::mesh(p,[&](V a,V b,V c){
   auto x=v.shadow(a),y=v.shadow(b),z=v.shadow(c);
   mask.add({x.x,x.y},{y.x,y.y},{z.x,z.y});
  });
