@@ -32,6 +32,16 @@ jobs:
           /tmp/lab-rig-test | tee character-lab/evidence/rig-test.txt
           g++ -std=c++17 -O2 -Wall -Wextra -Iandroid/app/src/main/cpp character-lab/tests/motion_test.cpp -o /tmp/lab-motion-test
           /tmp/lab-motion-test | tee character-lab/evidence/motion-test.txt
+      - name: Offline visual comparison from actual C++ surfaces
+        run: |
+          g++ -std=c++17 -O2 -Wall -Wextra -Iandroid/app/src/main/cpp -Icharacter-lab/app/src/main/cpp character-lab/tools/pose_dump.cpp -o /tmp/lab-pose-dump
+          /tmp/lab-pose-dump > /tmp/lab-poses.json
+          /tmp/lab-venv/bin/python character-lab/tools/render_poses.py /tmp/lab-poses.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Character-Lab-CPU-visual-comparison
+          path: character-lab/evidence/cpu-*.png
+          if-no-files-found: error
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools'
