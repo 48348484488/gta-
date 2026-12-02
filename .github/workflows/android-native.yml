@@ -9,13 +9,13 @@ on:
       rig:
         description: 'Character rig to validate'
         type: choice
-        options: [adrian-v10, adrian, prototype]
-        default: adrian-v10
+        options: [adrian-v11, adrian-v10, adrian, prototype]
+        default: adrian-v11
 jobs:
   build:
     runs-on: ubuntu-24.04
     env:
-      RIG_VARIANT: ${{ inputs.rig || 'adrian-v10' }}
+      RIG_VARIANT: ${{ inputs.rig || 'adrian-v11' }}
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -47,7 +47,12 @@ jobs:
           bun run preview --host 127.0.0.1 --port 4173 > /tmp/gta-preview.log 2>&1 &
           for i in $(seq 1 45); do curl -fsS http://127.0.0.1:4173/ >/dev/null && break; sleep 1; done
           bun android/tools/export-city.ts
-          if [ "$RIG_VARIANT" = adrian-v10 ]; then
+          if [ "$RIG_VARIANT" = adrian-v11 ]; then
+            python3 -m venv /tmp/rig-venv
+            /tmp/rig-venv/bin/pip install Pillow==11.3.0
+            /tmp/rig-venv/bin/python android/adrian-assets/build-v11.py
+            ADRIAN_ATLAS=android/adrian-assets/atlas-v11.json ADRIAN_PIXEL_SCALE=1 bun android/tools/export-original.ts
+          elif [ "$RIG_VARIANT" = adrian-v10 ]; then
             python3 -m venv /tmp/rig-venv
             /tmp/rig-venv/bin/pip install Pillow==11.3.0
             /tmp/rig-venv/bin/python android/adrian-assets/build-v10.py
@@ -66,6 +71,8 @@ jobs:
           /tmp/rig-integration | tee android-validation/render-integration.txt
           g++ -std=c++17 -O2 -Wall -Wextra android/tests/refine_test.cpp -o /tmp/refine-test
           /tmp/refine-test | tee android-validation/refine-test.txt
+          g++ -std=c++17 -O2 -Wall -Wextra android/tests/worldrig_test.cpp -o /tmp/worldrig-test
+          /tmp/worldrig-test | tee android-validation/worldrig-test.txt
       - name: Native reference tests
         run: |
           mkdir -p android-validation
@@ -93,7 +100,7 @@ jobs:
         run: gradle -p android :app:assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
-          name: GTA-native-${{ inputs.rig || 'adrian-v10' }}-arm64
+          name: GTA-native-${{ inputs.rig || 'adrian-v11' }}-arm64
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
       - name: Build emulator test APK
@@ -111,7 +118,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
-      EXPECTED_RIG: ${{ (inputs.rig || 'adrian-v10') == 'adrian-v10' && 'adrian-v10' || inputs.rig == 'adrian' && 'adrian-candidate' || 'approved-prototype' }}
+      EXPECTED_RIG: ${{ (inputs.rig || 'adrian-v11') == 'adrian-v11' && 'adrian-v11' || inputs.rig == 'adrian-v10' && 'adrian-v10' || inputs.rig == 'adrian' && 'adrian-candidate' || 'approved-prototype' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
