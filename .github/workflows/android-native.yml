@@ -9,13 +9,13 @@ on:
       rig:
         description: 'Character rig to validate'
         type: choice
-        options: [adrian, prototype]
-        default: adrian
+        options: [adrian-v10, adrian, prototype]
+        default: adrian-v10
 jobs:
   build:
     runs-on: ubuntu-24.04
     env:
-      RIG_VARIANT: ${{ inputs.rig || 'adrian' }}
+      RIG_VARIANT: ${{ inputs.rig || 'adrian-v10' }}
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -47,7 +47,12 @@ jobs:
           bun run preview --host 127.0.0.1 --port 4173 > /tmp/gta-preview.log 2>&1 &
           for i in $(seq 1 45); do curl -fsS http://127.0.0.1:4173/ >/dev/null && break; sleep 1; done
           bun android/tools/export-city.ts
-          if [ "$RIG_VARIANT" = adrian ]; then
+          if [ "$RIG_VARIANT" = adrian-v10 ]; then
+            python3 -m venv /tmp/rig-venv
+            /tmp/rig-venv/bin/pip install Pillow==11.3.0
+            /tmp/rig-venv/bin/python android/adrian-assets/build-v10.py
+            ADRIAN_ATLAS=android/adrian-assets/atlas-v10.json ADRIAN_PIXEL_SCALE=1 bun android/tools/export-original.ts
+          elif [ "$RIG_VARIANT" = adrian ]; then
             ADRIAN_ATLAS=android/adrian-assets/atlas-repaired.json ADRIAN_PIXEL_SCALE=1 bun android/tools/export-original.ts
           else
             bun android/tools/export-original.ts
@@ -88,7 +93,7 @@ jobs:
         run: gradle -p android :app:assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
-          name: GTA-native-${{ inputs.rig || 'adrian' }}-arm64
+          name: GTA-native-${{ inputs.rig || 'adrian-v10' }}-arm64
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
       - name: Build emulator test APK
@@ -106,7 +111,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
-      EXPECTED_RIG: ${{ (inputs.rig || 'adrian') == 'adrian' && 'adrian-candidate' || 'approved-prototype' }}
+      EXPECTED_RIG: ${{ (inputs.rig || 'adrian-v10') == 'adrian-v10' && 'adrian-v10' || inputs.rig == 'adrian' && 'adrian-candidate' || 'approved-prototype' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
