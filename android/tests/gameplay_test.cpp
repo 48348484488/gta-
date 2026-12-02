@@ -115,5 +115,20 @@ int main(){int n=0;
  for(int a=0;a<32;a++)for(float speed:{0.f,175.f,245.f})for(bool aim:{false,true}){
   float heading=a*2*port::pi/32;auto p=articulated::pose(a*9,speed,aim,0,1.2f,.4f);auto cards=articulated::cards(p,heading,aim);assert(cards.size()==(aim?16u:15u));for(auto c:cards){assert(c.tex>=0&&c.tex<int(sizeof(original::textures)/sizeof(original::textures[0])));for(auto q:c.corners)assert(std::isfinite(q.x)&&std::isfinite(q.y)&&std::abs(q.x)<100&&std::abs(q.y)<100);assert(std::abs(articulated::cross2(c.corners[1]-c.corners[0],c.corners[3]-c.corners[0]))>0.001f);}auto hull=articulated::shadow(p,heading);assert(hull.size()>=3&&hull.size()<100);for(auto q:hull)assert(std::isfinite(q.x)&&std::isfinite(q.y));n++;
  }
+ // Reload stays synchronized with the existing timer and does not alter locomotion.
+ for(float speed:{0.f,175.f,245.f})for(int phase=0;phase<32;phase++){
+  auto base=skeleton::make(phase*5,speed,true),prev=base;
+  for(int f=0;f<=100;f++){
+   auto p=base;skeleton::reloadPose(p,f*.01f);
+   for(int a:{4,7}){
+    for(int k=0;k<2;k++){assert(std::abs(skeleton::len(p.j[a+k+1]-p.j[a+k])-(k?.25f:.26f))<.0001f);n++;}
+    assert(skeleton::len(p.j[a+2]-prev.j[a+2])<.04f);n++;
+   }
+   for(int j:{0,1,2,3,4,7,10,11,12,13,14,15}){assert(skeleton::len(p.j[j]-base.j[j])==0);n++;}
+   if(f==0||f==100)for(int j:{5,6,8,9}){assert(skeleton::len(p.j[j]-base.j[j])<.0001f);n++;}
+   if(f==50){assert(p.j[9].z<base.j[9].z-.1f);assert(p.j[6].z<base.j[6].z-.2f);n+=2;}
+   prev=p;
+  }
+ }
  std::cout<<"Native gameplay checks: "<<n<<" passed (reference fixtures + free-roam smoke)\n";
 }
