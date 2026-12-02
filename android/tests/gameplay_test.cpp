@@ -183,5 +183,24 @@ int main(){int n=0;
   }
   c.reset(distance);assert(c.speed==0&&c.aim==0&&c.phase==0&&c.lastDistance==distance);n++;
  }
+ // Vertical clearance: standing and vehicle behavior must remain identical to planar collision.
+ g.reset();g.props.clear();g.cars.clear();g.peds.clear();g.items.clear();
+ auto testRoad=original::nodes[5];g.x=testRoad.x;g.y=testRoad.y;
+ g.props.push_back({{"bench",g.x,g.y,-1,11}});
+ auto grounded=g.collideProps(g.x,g.y,15);
+ auto above=g.collideProps(g.x,g.y,15,false,0,.48f);
+ auto car=g.collideProps(g.x,g.y,15,true,0,.48f);
+ assert(grounded.pos.hit&&!above.pos.hit&&car.pos.hit);n+=3;
+ g.props[0].p.kind="crate";
+ assert(g.collideProps(g.x,g.y,15,false,0,.25f).pos.hit);
+ assert(!g.collideProps(g.x,g.y,15,false,0,.48f).pos.hit);n+=2;
+ for(const char* kind:{"lamp","palm","hydrant"}){g.props[0].p.kind=kind;assert(g.collideProps(g.x,g.y,15,false,0,.48f).pos.hit);n++;}
+ g.props.clear();
+ assert(g.stance.jump());for(int tick=0;tick<27;tick++)g.stance.step(1.f/60);
+ g.emitBullet(g.x,g.y,0,820,300,6,10,true,0,g.inside(g.x,g.y));
+ assert(g.bullets.size()==1&&g.bullets.back().z>vertical::muzzleHeight);n+=2;
+ g.bullets.clear();g.stance.reset();
+ g.emitBullet(g.x,g.y,0,820,300,6,10,false,0,g.inside(g.x,g.y));
+ assert(g.bullets.size()==1&&g.bullets.back().z==vertical::muzzleHeight);n++;
  std::cout<<"Native gameplay checks: "<<n<<" passed (reference fixtures + free-roam smoke)\n";
 }
