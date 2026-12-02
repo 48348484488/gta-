@@ -1,5 +1,6 @@
 #pragma once
 #include "posture.hpp"
+#include "vertical.hpp"
 #include <algorithm>
 #include <cmath>
 #include <string>
@@ -54,7 +55,7 @@ struct Explosion {float x,y,life;};
 struct Flash {float x,y,angle,life;};
 struct Particle {float x,y,vx,vy,life,maxLife,size;int kind;};
 struct StreetProp {original::Prop p;bool broken=false;float hp=40;};
-struct Bullet {float x,y,vx,vy,life,r;int damage;bool player;int floor,room;int kind=0;bool allied=false;float prevX=0,prevY=0;};
+struct Bullet {float x,y,vx,vy,life,r;int damage;bool player;int floor,room;int kind=0;bool allied=false;float prevX=0,prevY=0,z=vertical::muzzleHeight;};
 inline float segmentT(float x,float y,float ax,float ay,float bx,float by){float dx=bx-ax,dy=by-ay,dd=dx*dx+dy*dy;return dd>0?std::clamp(((x-ax)*dx+(y-ay)*dy)/dd,0.f,1.f):0;}
 struct Ped {original::Ped p;float x,y,hp,phase=0,angle=0,attack=0;bool moving=false;int state=0,corner=0,mag=0;float reload=0,windup=0,ko=0,respawn=0,navTimer=0,navX=0,navY=0;int cross=-1,crossPhase=0;float investigate=0,investigateX=0,investigateY=0,stuck=0,progressTime=0,progressX=0,progressY=0;bool progressValid=false;float hitFlash=0,speechTimer=0;const char* speechText="";};
 struct HostileTarget {int id;float x,y;bool active;};
@@ -84,9 +85,9 @@ struct Game {
  int inside(float px,float py,float inset=6)const{return containingBuilding(px,py,inset);}
  bool open(int id)const{return id<0||id==inside(x,y)||buildingOpen(id,dayHour(clock));}
  struct PropResult {Position pos;int broken;};
- PropResult collideProps(float px,float py,float r,bool vehicle=false,float speed=0){
+ PropResult collideProps(float px,float py,float r,bool vehicle=false,float speed=0,float feet=0){
   bool hit=false;int broken=0;
-  for(auto&prop:props){if(prop.broken)continue;auto p=prop.p;float pr=eq(p.kind,"palm")?9:eq(p.kind,"lamp")?6:eq(p.kind,"bench")||eq(p.kind,"crate")?11:7;
+  for(auto&prop:props){if(prop.broken)continue;auto p=prop.p;if(!vehicle&&vertical::clearsProp(p.kind,feet))continue;float pr=eq(p.kind,"palm")?9:eq(p.kind,"lamp")?6:eq(p.kind,"bench")||eq(p.kind,"crate")?11:7;
    float dx=px-p.x,dy=py-p.y,d=std::hypot(dx,dy),m=r+pr;if(d>=m)continue;
    if(vehicle&&std::abs(speed)>45&&(eq(p.kind,"crate")||eq(p.kind,"hydrant"))){prop.broken=true;prop.hp=0;broken++;burst(p.x,p.y,eq(p.kind,"hydrant")?12:8,eq(p.kind,"hydrant")?0:1,135,4);continue;}
    hit=true;if(d>.001f){px+=dx/d*(m-d);py+=dy/d*(m-d);}else py+=m;
@@ -94,9 +95,9 @@ struct Game {
   float dx=px-820,dy=py-1060,d=std::hypot(dx,dy),m=r+34;if(d<m){hit=true;float den=d>0?d:1;px+=dx/den*(m-den);py+=dy/den*(m-den);}
   return {{px,py,hit},broken};
  }
- Position collision(float px,float py,float r,bool vehicle=false,float speed=0){
+ Position collision(float px,float py,float r,bool vehicle=false,float speed=0,float feet=0){
   int room=inside(x,y);auto pos=resolve(px,py,r,upper&&room>=0&&!vehicle?room:-1,clock,room,true);
-  if(!upper){auto pr=collideProps(pos.x,pos.y,r,vehicle,speed);pos.x=pr.pos.x;pos.y=pr.pos.y;pos.hit=pos.hit||pr.pos.hit;}return pos;
+  if(!upper){auto pr=collideProps(pos.x,pos.y,r,vehicle,speed,feet);pos.x=pr.pos.x;pos.y=pr.pos.y;pos.hit=pos.hit||pr.pos.hit;}return pos;
  }
  static Position safeExit(const original::Vehicle&v){
   float p=v.angle-pi/2,fx=std::cos(v.angle),fy=std::sin(v.angle),px=std::cos(p),py=std::sin(p);
@@ -289,7 +290,7 @@ struct Game {
  }
  void damageProp(StreetProp&p,int dmg){if(p.broken)return;p.hp-=dmg;burst(p.p.x,p.p.y,6,3,120,3);if(p.hp<=0)p.broken=true;}
  void emitBullet(float ax,float ay,float dir,float speed,float range,float radius,int dmg,bool player,int floor,int room,bool allied=false){
- if(bullets.size()>=256)return;bullets.push_back({ax,ay,std::cos(dir)*speed,std::sin(dir)*speed,range/speed,radius,dmg,player,floor,room,allied?0:player?(stats.weapon==2?1:0):2,allied,ax,ay});if(flashes.size()<16)flashes.push_back({ax,ay,dir,.065f});burst(ax,ay,3,3,130,3);
+ if(bullets.size()>=256)return;bullets.push_back({ax,ay,std::cos(dir)*speed,std::sin(dir)*speed,range/speed,radius,dmg,player,floor,room,allied?0:player?(stats.weapon==2?1:0):2,allied,ax,ay,player&&inCar<0?vertical::muzzle(stance.height(),stance.bend()):vertical::muzzleHeight});if(flashes.size()<16)flashes.push_back({ax,ay,dir,.065f});burst(ax,ay,3,3,130,3);
  }
  void fire(){
  if(cooldown>0||stats.reload>0)return;auto s=weapons[stats.weapon];int room=inside(x,y);
@@ -305,11 +306,11 @@ struct Game {
  for(auto&b:bullets){float ax=b.x,ay=b.y;b.prevX=ax;b.prevY=ay;b.life-=dt;b.x+=b.vx*dt;b.y+=b.vy*dt;if(b.life<=0||b.x<18||b.x>city::width-18||b.y<18||b.y>city::height-18){b.life=0;continue;}
  if(!clearLine(ax,ay,b.x,b.y)){burst(b.x,b.y,3,3,90,2.5f);b.life=0;continue;}
  float best=2;int type=0,index=-1;auto hit=[&](float x,float y,float r,int k,int i){float t=segmentT(x,y,ax,ay,b.x,b.y);if(t<best&&dist(x,y,ax+(b.x-ax)*t,ay+(b.y-ay)*t)<r){best=t;type=k;index=i;}};
- if(b.player&&!b.floor){for(int i=0;i<int(peds.size());i++){auto&p=peds[i];if(p.hp>0&&!eq(p.p.kind,"vinnie")&&inside(p.x,p.y)==b.room)hit(p.x,p.y,b.r+p.p.radius,1,i);}
+ if(b.player&&!b.floor){for(int i=0;i<int(peds.size());i++){auto&p=peds[i];if(p.hp>0&&!eq(p.p.kind,"vinnie")&&inside(p.x,p.y)==b.room&&vertical::intersects(vertical::body(0,0),b.z))hit(p.x,p.y,b.r+p.p.radius,1,i);}
  for(int i=0;i<int(props.size());i++){auto&p=props[i];if(!p.broken&&(eq(p.p.kind,"crate")||eq(p.p.kind,"hydrant")))hit(p.p.x,p.p.y,b.r+11,2,i);}
  for(int i=0;i<int(cars.size());i++)if(!cars[i].dead&&i!=inCar)hit(cars[i].v.x,cars[i].v.y,26,3,i);
- }else if(b.allied){for(int i=0;i<int(peds.size());i++){auto&p=peds[i];if(p.hp>0&&(eq(p.p.kind,"gangster")||eq(p.p.kind,"boss")))hit(p.x,p.y,b.r+p.p.radius,5,i);}}
- else if(!b.player&&upper==b.floor&&inside(x,y)==b.room)hit(x,y,b.r+15,4,0);
+ }else if(b.allied){for(int i=0;i<int(peds.size());i++){auto&p=peds[i];if(p.hp>0&&(eq(p.p.kind,"gangster")||eq(p.p.kind,"boss"))&&vertical::intersects(vertical::body(0,0),b.z))hit(p.x,p.y,b.r+p.p.radius,5,i);}}
+ else if(!b.player&&upper==b.floor&&inside(x,y)==b.room&&(inCar>=0||vertical::intersects(vertical::body(stance.height(),stance.bend()),b.z)))hit(x,y,b.r+15,4,0);
  if(type==1)damagePed(peds[index],b.damage,b.vx*.25f,b.vy*.25f);
  if(type==2)damageProp(props[index],b.damage);
  if(type==3){auto&c=cars[index];c.v.hp=std::max(0.f,c.v.hp-b.damage);if(c.v.hp<=0)c.dead=true;}
@@ -416,7 +417,7 @@ struct Game {
  void step(Input i,float dt){
  if(stats.health<=0)return;dt=std::clamp(dt,0.f,.05f);clock+=dt;stats.elapsed+=dt;noticeTime=std::max(0.f,noticeTime-dt);danger=std::max(0.f,danger-dt);hitFlash=std::max(0.f,hitFlash-dt);melee=std::max(0.f,melee-dt);stairCooldown=std::max(0.f,stairCooldown-dt);int room=inside(x,y);if(room!=lastInterior){upper=0;wasStairs=false;lastInterior=room;}cooldown=std::max(0.f,cooldown-dt);if(stats.reload>0){stats.reload-=dt;if(stats.reload<=0&&stats.finishReload()){sound(11);floating(x,y-26,"CARREGADA!",0xff38bdf8);}}
  if(inCar>=0){stance.reset();moving=running=false;aimLocked=false;drive(cars[inCar],-i.y,i.x,i.fire,dt);angle=aim=cars[inCar].v.angle;x=cars[inCar].v.x;y=cars[inCar].v.y;if(cars[inCar].dead)updateExplosions(0);}
- else{stance.step(dt);float n=std::hypot(i.x,i.y);moving=n>.12f;running=i.run&&moving&&!stance.crouchTarget&&stance.crouch<.001f;if(moving){i.x/=n;i.y/=n;angle=std::atan2(i.y,i.x);if(!aimLocked)aim=angle;float speed=stance.speed(running?245.f:175.f);stairs(false);auto p=collision(x+i.x*speed*dt,y+i.y*speed*dt,15);walk+=dist(x,y,p.x,p.y);x=p.x;y=p.y;}if(i.fire)fire();}
+ else{bool wasJumping=stance.jumping();stance.step(dt);float n=std::hypot(i.x,i.y);moving=n>.12f;running=i.run&&moving&&!stance.crouchTarget&&stance.crouch<.001f;if(moving){i.x/=n;i.y/=n;angle=std::atan2(i.y,i.x);if(!aimLocked)aim=angle;float speed=stance.speed(running?245.f:175.f);if(!stance.jumping())stairs(false);auto p=collision(x+i.x*speed*dt,y+i.y*speed*dt,15,false,0,stance.height());walk+=dist(x,y,p.x,p.y);x=p.x;y=p.y;}else if(wasJumping){auto p=collision(x,y,15,false,0,stance.height());x=p.x;y=p.y;}if(i.fire)fire();}
  updateTraffic(dt);collideCars();vehicleImpacts();updateExplosions(dt);if(inCar>=0){x=cars[inCar].v.x;y=cars[inCar].v.y;}police(dt);
  updatePeds(dt);respawnPolice(dt);
  updateBullets(dt);updateExplosions(0);updateFx(dt);updateFloating(dt);
