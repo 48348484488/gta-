@@ -13,7 +13,7 @@ capture(){
  adb shell am start -W -n "$pkg/.MainActivity" --ei anim "$animation" --ei view "$view" --ei debug "$debug" --ef yaw "$yaw" --ef time "$time" --ei scene "$scene"
  for i in $(seq 1 40); do
   adb logcat -d -s LAB:I > "character-lab/evidence/$name.log"
-  if grep -q 'LAB_TEXTURES 166 missing=0' "character-lab/evidence/$name.log" && grep -q "LAB_RENDER anim=$animation view=$view debug=$debug yaw=$yaw" "character-lab/evidence/$name.log"; then
+  if grep -q 'LAB_TEXTURES 176 missing=0' "character-lab/evidence/$name.log" && grep -q "LAB_RENDER anim=$animation view=$view debug=$debug yaw=$yaw" "character-lab/evidence/$name.log"; then
    sleep 1
    adb exec-out screencap -p > "character-lab/evidence/$name.png"
    python3 - "$name" <<'PY'
@@ -49,4 +49,7 @@ for angle in 0 45 90 135 180 225 270 315; do
  capture art_compare_$angle 0 5 0 "$angle" 0.0 0
 done
 adb shell dumpsys meminfo "$pkg" > character-lab/evidence/memory.txt
-echo "23 fixed-pose screenshots collected. Visual approval remains manual."
+capture joint_walk 1 6 0 90 0.275 0
+capture joint_crouch 4 6 0 90 0.35 0
+capture joint_aim 5 6 0 90 0.4 0
+echo "26 fixed-pose screenshots collected. Visual approval remains manual."
