@@ -12,10 +12,11 @@
 #include "traffic_visual.hpp"
 #include "skeleton.hpp"
 #include "articulated.hpp"
+#include "animation_clock.hpp"
 #include "lighting.hpp"
 #include <android/log.h>
 namespace {
-port::Game game;const port::TrafficGeometry trafficArt;port::Input input;port::FixedClock sim;int W=1,H=1;bool started=false;port::Menu menu;float tour=0;float zoom=1.48f,viewX=0,viewY=0,viewW=1,viewH=1,fps=0,perfTime=0;int perfFrames=0,totalFrames=0;bool showMap=true,showRig=false,articulatedMode=true,rigLogged=false,firePending=false;float telemetryTime=0;int reportedAmmo=-1;skeleton::Ragdoll ragdoll;std::vector<GLuint> tex;auto last=std::chrono::steady_clock::now();
+port::Game game;const port::TrafficGeometry trafficArt;port::Input input;port::FixedClock sim;int W=1,H=1;bool started=false;port::Menu menu;float tour=0;float zoom=1.48f,viewX=0,viewY=0,viewW=1,viewH=1,fps=0,perfTime=0;int perfFrames=0,totalFrames=0;bool showMap=true,showRig=false,articulatedMode=true,rigLogged=false,firePending=false;float telemetryTime=0;int reportedAmmo=-1;skeleton::Ragdoll ragdoll;animation::Clock animClock;std::vector<GLuint> tex;auto last=std::chrono::steady_clock::now();
 void color(float r,float g,float b,float a=1){glColor4f(r,g,b,a);}
 void quad(float x,float y,float w,float h,int t=-1,bool flip=false){
  GLfloat v[]={x,y,x+w,y,x+w,y+h,x,y+h};glVertexPointer(2,GL_FLOAT,0,v);
@@ -51,7 +52,7 @@ bool drawArticulated(const skeleton::Pose& p,float x,float y,float heading,bool 
  for(auto&c:cards){auto m=original::textures[c.tex];float u=float(m.w)/m.tw,k=float(m.h)/m.th;GLfloat uv[]={0,0,u,0,u,k,0,k},v[8];for(int i=0;i<4;i++){v[i*2]=x+c.corners[i].x;v[i*2+1]=y+16+c.corners[i].y;}
   glBindTexture(GL_TEXTURE_2D,tex[c.tex]);glTexCoordPointer(2,GL_FLOAT,0,uv);glVertexPointer(2,GL_FLOAT,0,v);glDrawArrays(GL_TRIANGLE_FAN,0,4);}
  glDisableClientState(GL_TEXTURE_COORD_ARRAY);glDisable(GL_TEXTURE_2D);color(.13f,.82f,.93f);glLineWidth(2);ring(x,y+16,15,7);
- if(!rigLogged){rigLogged=true;__android_log_print(ANDROID_LOG_INFO,"GTA","ARTICULATED_RENDER cards=%zu joints=16 proxy_triangles=480 rig=%s",cards.size(),original::rigIdentity);}return true;
+ if(!rigLogged){rigLogged=true;__android_log_print(ANDROID_LOG_INFO,"GTA","ARTICULATED_RENDER cards=%zu joints=16 shadow_triangles=%d rig=%s",cards.size(),skinproxy::triangles,original::rigIdentity);}return true;
 }
 void rigOverlay(const skeleton::Pose& p,float x,float y,float heading){
  auto project=[&](skeleton::V v){return std::array<float,2>{x+(-std::sin(heading)*v.x+std::cos(heading)*v.y)*22,y+16+(std::cos(heading)*v.x+std::sin(heading)*v.y)*12-v.z*28};};
@@ -73,7 +74,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nat
 extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nativeToggle(JNIEnv*,jclass,jint a){
  auto p=menu.phase(game.stats.health);
  auto clear=[](){input={};firePending=false;game.releaseAim();sim.reset();};
- auto logStart=[](){telemetryTime=0;reportedAmmo=game.stats.pistol;__android_log_print(ANDROID_LOG_INFO,"GTA","GAMEPLAY_START x=%.2f y=%.2f ammo=%d",game.x,game.y,game.stats.pistol);};
+ auto logStart=[](){animClock.reset(game.walk);telemetryTime=0;reportedAmmo=game.stats.pistol;__android_log_print(ANDROID_LOG_INFO,"GTA","GAMEPLAY_START x=%.2f y=%.2f ammo=%d",game.x,game.y,game.stats.pistol);};
  if(a==13){clear();ragdoll.reset();rigLogged=false;game.startFreeRoam();menu.start();logStart();return;}
  if(a==14){clear();game.reset();menu.returnTitle();return;}
  if(a==15||a==5){clear();ragdoll.reset();rigLogged=false;game.startFreeRoam();menu.start();logStart();return;}
@@ -115,6 +116,7 @@ extern "C" JNIEXPORT jobjectArray JNICALL Java_com_urbanpixel_gtanative_MainActi
 extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nativeFrame(JNIEnv*,jclass){
  auto now=std::chrono::steady_clock::now();float dt=std::chrono::duration<float>(now-last).count();last=now;perfTime+=dt;perfFrames++;if(perfTime>=1){fps=perfFrames/perfTime;perfFrames=0;perfTime=0;}if(++totalFrames==120)__android_log_print(ANDROID_LOG_INFO,"GTA","RUNTIME_READY fps=%.1f",fps);auto phase=menu.phase(game.stats.health);if(phase==port::Phase::Playing)sim.advance(dt,[&](float tick){
  auto controls=input;controls.fire=controls.fire||firePending;firePending=false;game.step(controls,tick);
+ if(game.inCar>=0)animClock.reset(game.walk);else animClock.step(tick,game.moving?game.stance.speed(game.running?245.f:175.f):0.f,game.walk,game.weaponDrawn&&game.stats.weapon!=0);
  if(game.stats.health<=0&&articulatedMode&&!ragdoll.active())ragdoll.begin(articulated::pose(game.walk,0,false,0,game.clock,0),{.25f,-.5f,.1f});
  });else if(phase==port::Phase::Title){firePending=false;sim.advance(dt,[&](float tick){game.ambient(tick);});tour+=std::min(dt,.25f);}else if(phase==port::Phase::Defeat&&articulatedMode){firePending=false;if(!ragdoll.active())ragdoll.begin(articulated::pose(game.walk,0,false,0,game.clock,0),{.25f,-.5f,.1f});sim.advance(dt,[&](float tick){ragdoll.step(tick);});}else{sim.reset();firePending=false;}
  if(phase==port::Phase::Playing){telemetryTime+=dt;if(reportedAmmo<0)reportedAmmo=game.stats.pistol;if(game.stats.pistol<reportedAmmo)__android_log_print(ANDROID_LOG_INFO,"GTA","FIRE_OBSERVED ammo=%d",game.stats.pistol);reportedAmmo=game.stats.pistol;}
@@ -136,7 +138,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nat
  case 2:{auto c=game.cars[d.i];auto v=c.v;glPushMatrix();glTranslatef(v.x,v.y,0);glRotatef((v.angle+port::pi/2)*180/port::pi,0,0,1);quad(-16,-29,36,64,original::shadow);quad(-26,-40,52,80,c.dead&&v.wreck>=0?v.wreck:v.tex);if(!c.dead&&v.driver){bool moto=port::eq(v.kind,"moto");if(port::night(game.clock)>=.25f){color(1,.95f,.8f);if(moto)quad(-3,-34,6,4);else{quad(-13,-34,5,4);quad(8,-34,5,4);}}float a=v.speed<8?.85f:.55f;color(.94f*a,.27f*a,.27f*a,a);if(moto)quad(-3,28,6,3);else{quad(-13,30,5,3);quad(8,30,5,3);}}bool nearby=game.danger>0&&port::dist(v.x,v.y,game.x,game.y)<520;bool emergency=!c.dead&&((port::eq(v.kind,"police")||port::eq(v.kind,"swat"))?(game.stats.wanted>0||nearby):port::eq(v.kind,"ambulance")&&nearby);if(emergency){bool red=std::sin(game.clock*14+v.id)>0;color(red?.39f:.10f,red?.11f:.21f,red?.11f:.42f,.42f);disk(red?-7:7,-4,17,17);}glPopMatrix();break;}
  case 3:{auto&p=game.peds[d.i];actor(p.p.anim,p.x,p.y,p.angle,p.windup>0?3:p.moving?(p.state==2?2:1):0,p.moving?p.phase/(p.state==2?20:18):game.clock*2.4f,p.hp<=0,p.hp<=0?std::clamp(p.ko/3,.25f,1.f):1.f,p.hitFlash,p.p.kind);break;}
  case 4:{auto&p=game.items[d.i].p;quad(p.x-11,p.y+7,22,10,original::shadow);quad(p.x-16,p.y-16+std::sin(game.clock*4.2f+p.bob)*4,32,32,p.tex);break;}
- case 5:{bool shooting=game.cooldown>.04f&&game.stats.weapon!=0;bool armed=game.weaponDrawn&&game.stats.weapon!=0;float heading=armed?game.aim:game.angle;auto p=ragdoll.active()?ragdoll.pose():articulated::pose(game.walk,game.moving?game.stance.speed(game.running?245.f:175.f):0,armed,0,game.clock,shooting?game.cooldown/port::weapons[game.stats.weapon].cooldown:0,armed&&game.stats.reload>0?port::reloadProgress(game.stats.reload,port::weapons[game.stats.weapon].reload):-1.f);
+ case 5:{bool shooting=game.cooldown>.04f&&game.stats.weapon!=0;bool armed=game.weaponDrawn&&game.stats.weapon!=0;float heading=armed?game.aim:game.angle;auto p=ragdoll.active()?ragdoll.pose():articulated::pose(game.walk,animClock.speed,armed,0,game.clock,shooting?game.cooldown/port::weapons[game.stats.weapon].cooldown:0,armed&&game.stats.reload>0?port::reloadProgress(game.stats.reload,port::weapons[game.stats.weapon].reload):-1.f,animClock.phase,animClock.aim);
  if(articulatedMode&&!ragdoll.active())posture::apply(p,game.stance,armed);
  if(!articulatedMode||!drawArticulated(p,game.x,game.y,heading,armed&&!ragdoll.active(),game.hitFlash)){int state=shooting?3:game.moving?(game.running?2:1):0;actor("player",game.x,game.y,shooting?game.aim:game.angle,state,game.moving?game.walk/(game.running?20:18):game.clock*2.4f,game.stats.health<=0,1,game.hitFlash);}break;}
  case 6:{auto p=trafficArt.poles[d.i];int state=port::signal(p.node,game.clock,p.ns);const int glow[]={original::fx_signal_glow_0,original::fx_signal_glow_1,original::fx_signal_glow_2};quad(p.x-6,p.y-2,12,6,original::shadow);if(original::fx_signal>=0)quad(p.x-5,p.y-34,34,36,original::fx_signal);else{color(.06f,.09f,.13f);quad(p.x-5,p.y-16,10,18);}if(glow[state]>=0){color(1,1,1);auto m=original::textures[glow[state]];quad(p.x+11,p.y-22,m.w,m.h,glow[state]);}else{color(state==2?.13f:1,state==0?.17f:state==1?.8f:.77f,.18f);quad(p.x+16,p.y-17,6,6);}break;}
