@@ -26,21 +26,35 @@ inline Card build(const original::RigPart&p,P anchor,P target,float flip,float o
  P src{p.ex*flip*artScale,p.ey*artScale},dst=target-anchor;
  float orig=std::hypot(src.x,src.y),len=std::hypot(dst.x,dst.y),angle=std::atan2(dst.y,dst.x)-std::atan2(src.y,src.x);
  float ca=std::cos(angle),sa=std::sin(angle),ux=orig>.001f?src.x/orig:1,uy=orig>.001f?src.y/orig:0;
- float ratio=std::clamp(len/std::max(.001f,orig),.35f,1.7f);
+ // Match the projected endpoint; retain a tiny width only for an edge-on segment.
+ float ratio=std::max(.015f,len/std::max(.001f,orig));
  Card out{p.tex,{},order};float xs[]={0,p.w,p.w,0},ys[]={0,0,p.h,p.h};
  for(int i=0;i<4;i++){P q{(xs[i]-p.px)*artScale*flip,(ys[i]-p.py)*artScale};if(stretch&&p.segment&&orig>.001f){float along=q.x*ux+q.y*uy;q.x+=ux*along*(ratio-1);q.y+=uy*along*(ratio-1);q={q.x*ca-q.y*sa,q.x*sa+q.y*ca};}out.corners[i]=anchor+q;}return out;
 }
-// Directional textures are attached to projected 3D joints, not whole-body animation frames.
+// Front textures are indexed in image-space, not skeleton-space. Back reverses the view.
+inline char direction(const View&v){return v.s>.707106f?'F':v.s<-.707106f?'B':'S';}
+inline std::string limbName(char dir,const char* name,int k){
+ return std::string(1,dir)+name+(dir=='S'?"":std::to_string(dir=='F'?1-k:k));
+}
+inline float chainDepth(const View&v,const Pose&p,int a){
+ return (v.depth(p.j[a])+v.depth(p.j[a+1])+v.depth(p.j[a+2]))/3.f;
+}
+// Separate the leg ordering from the arms. Keep the waistband over both thigh roots.
+// A forward-reaching arm can cover the shirt even when the opposite arm also reaches forward.
 inline std::vector<Card> cards(const Pose& pose,float heading,bool armed){
- View v(heading);auto&j=pose.j;char dir=v.s>.707106f?'F':v.s<-.707106f?'B':'S';std::string prefix(1,dir);
+ View v(heading);auto&j=pose.j;char dir=direction(v);std::string prefix(1,dir);
  float flip=dir=='S'&&v.c<0?-1.f:1.f;
  std::vector<Card> out;out.reserve(16);
  auto put=[&](std::string name,int a,int b,float order){if(auto p=part(name))out.push_back(build(*p,v.project(j[a]),v.project(j[b<0?a:b]),flip,order,b>=0));};
- auto limb=[&](const char* name,int k){return prefix+name+(dir=='S'?"":std::to_string(dir=='B'?1-k:k));};
+ float torsoDepth=(v.depth(j[1])+v.depth(j[2]))*.5f;
  for(int k=0;k<2;k++){
-  int a=4+3*k,l=10+3*k;float z=v.depth(j[a])>v.depth(j[4+3*(1-k)])?3.f:-3.f;
-  put(limb("thigh",k),l,l+1,z-.2f);put(limb("calf",k),l+1,l+2,z-.1f);put(limb("foot",k),l+2,-1,z);
-  put(limb("upper",k),a,a+1,z+.1f);put(limb("lower",k),a+1,a+2,z+.2f);put(limb("hand",k),a+2,-1,z+.3f);
+  int a=4+3*k,l=10+3*k;
+  float ld=chainDepth(v,pose,l),otherLeg=chainDepth(v,pose,10+3*(1-k));
+  float ad=chainDepth(v,pose,a),otherArm=chainDepth(v,pose,4+3*(1-k));
+  float leg=(ld>otherLeg||(ld==otherLeg&&k==1))?-1.f:-2.f;
+  float arm=(ad>=torsoDepth-.0001f?2.f:-4.f)+(ad>otherArm||(ad==otherArm&&k==1)?.5f:0.f);
+  put(limbName(dir,"thigh",k),l,l+1,leg-.2f);put(limbName(dir,"calf",k),l+1,l+2,leg-.1f);put(limbName(dir,"foot",k),l+2,-1,leg);
+  put(limbName(dir,"upper",k),a,a+1,arm);put(limbName(dir,"lower",k),a+1,a+2,arm+.1f);put(limbName(dir,"hand",k),a+2,-1,arm+.2f);
  }
  put(prefix+"pelvis",0,1,0);put(prefix+"torso",1,2,.1f);put(prefix+"head",2,-1,.2f);
  if(armed)put("gun",9,-1,5);
