@@ -8,10 +8,10 @@ inline V operator+(V a,V b){return {a.x+b.x,a.y+b.y,a.z+b.z};}
 inline V operator-(V a,V b){return {a.x-b.x,a.y-b.y,a.z-b.z};}
 inline V operator*(V a,float b){return {a.x*b,a.y*b,a.z*b};}
 inline float dot(V a,V b){return a.x*b.x+a.y*b.y+a.z*b.z;}
-inline constexpr float pi=3.141592653589793f,characterScale=.76f;
+inline constexpr float pi=3.141592653589793f,characterScale=.76f,pitchDegrees=22.f,followDistance=125.f,closeDistance=95.f;
 // Exponential follow and shortest-arc orbit, independent of frame rate.
 struct Follow {
- float x=0,y=0,yaw=0,distance=330;bool ready=false;
+ float x=0,y=0,yaw=0,distance=followDistance;bool ready=false;
  void reset(){ready=false;}
  void step(float tx,float ty,float angle,float range,float dt){
   if(!ready){x=tx;y=ty;yaw=angle;distance=range;ready=true;return;}
@@ -23,8 +23,8 @@ struct Follow {
 struct Camera {
  V eye{},right{},up{},forward{},target{};float aspect=1,tanHalf=.46630766f,nearZ=4,farZ=1800;
  void configure(float x,float y,float yaw,float distance,float ratio){
-  aspect=std::max(.1f,ratio);float pitch=42*pi/180,c=std::cos(yaw),s=std::sin(yaw),cp=std::cos(pitch),sp=std::sin(pitch);
-  right={c,s,0};forward={s*cp,-c*cp,-sp};up={s*sp,-c*sp,cp};target={x,y,12};eye=target-forward*distance;
+  aspect=std::max(.1f,ratio);float pitch=pitchDegrees*pi/180,c=std::cos(yaw),s=std::sin(yaw),cp=std::cos(pitch),sp=std::sin(pitch);
+  right={c,s,0};forward={s*cp,-c*cp,-sp};up={s*sp,-c*sp,cp};target={x,y,24};eye=target-forward*distance;
  }
  std::array<float,16> matrix()const{return {right.x,up.x,-forward.x,0,right.y,up.y,-forward.y,0,right.z,up.z,-forward.z,0,-dot(right,eye),-dot(up,eye),dot(forward,eye),1};}
  bool project(V p,float& nx,float& ny)const{V q=p-eye;float d=dot(q,forward);if(d<nearZ||d>farZ)return false;nx=dot(q,right)/(d*tanHalf*aspect);ny=dot(q,up)/(d*tanHalf);return std::isfinite(nx)&&std::isfinite(ny);}
