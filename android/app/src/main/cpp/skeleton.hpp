@@ -20,15 +20,15 @@ inline void solve(V root,V target,V pole,float a,float b,V& joint,V& end){
  V normal=pole-dir*dot(pole,dir);if(len(normal)<1e-5f)normal=cross(dir,V{1,0,0});if(len(normal)<1e-5f)normal=cross(dir,V{0,1,0});
  joint=root+dir*along+unit(normal)*h;end=root+dir*d;
 }
-inline Pose make(float distance,float speed,bool firing,float relative=0){
- Pose p;auto&j=p.j;float moving=std::clamp(speed/175.f,0.f,1.f),run=std::clamp((speed-175)/70,0.f,1.f),phase=distance/(run>.5f?16.f:20.f);
+inline Pose make(float distance,float speed,bool firing,float relative=0,float phaseOverride=-1.f,float aimWeight=-1.f){
+ Pose p;auto&j=p.j;float moving=std::clamp(speed/175.f,0.f,1.f),run=std::clamp((speed-175)/70,0.f,1.f),phase=phaseOverride>=0?phaseOverride:distance/(run>.5f?16.f:20.f);
  float hip=.885f-.055f*moving+moving*(.012f+.015f*run)*std::cos(phase*2),lean=moving*(.025f+.09f*run);
  j[0]={0,0,hip};j[1]={0,lean*.4f,hip+.22f};j[2]={0,lean,hip+.55f};j[3]={0,lean,hip+.77f};
  for(int k=0;k<2;k++){float sign=k?1.f:-1.f,ph=phase+k*3.14159265f,s=std::sin(ph),c=std::cos(ph);int a=4+3*k,l=10+3*k;
  j[l]={sign*.12f,0,hip};V foot{sign*.12f,(.18f+.14f*run)*moving*s,.09f+moving*std::max(0.f,c)*(.09f+.1f*run)};
  solve(j[l],foot,{0,1,0},.40f,.40f,j[l+1],j[l+2]);
  j[a]={sign*.21f,lean,hip+.47f};V hand{sign*(.23f+.01f*moving),lean-.18f*moving*s,hip-.035f+.065f*moving+.12f*run};
- if(firing)hand={-std::sin(relative)*.45f+sign*.05f,std::cos(relative)*.45f,hip+.36f};
+ float weight=aimWeight<0?(firing?1.f:0.f):std::clamp(aimWeight,0.f,1.f);V aimTarget{-std::sin(relative)*.45f+sign*.05f,std::cos(relative)*.45f,hip+.36f};hand=hand*(1-weight)+aimTarget*weight;
  solve(j[a],hand,{sign*.3f,0,-1},.26f,.25f,j[a+1],j[a+2]);
  }
  return p;
