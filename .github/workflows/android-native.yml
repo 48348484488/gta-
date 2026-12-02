@@ -59,6 +59,8 @@ jobs:
           mkdir -p android-validation
           g++ -std=c++17 -O2 -Wall -Wextra android/tests/render_integration_test.cpp -o /tmp/rig-integration
           /tmp/rig-integration | tee android-validation/render-integration.txt
+          g++ -std=c++17 -O2 -Wall -Wextra android/tests/refine_test.cpp -o /tmp/refine-test
+          /tmp/refine-test | tee android-validation/refine-test.txt
       - name: Native reference tests
         run: |
           mkdir -p android-validation
