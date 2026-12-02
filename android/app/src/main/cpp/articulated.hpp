@@ -48,7 +48,7 @@ inline Card buildPlane(const original::RigPart&p,const View&v,V root,V end,float
  Card out{p.tex,{},order};float xs[]={0,p.w,p.w,0},ys[]={0,0,p.h,p.h};
  for(int i=0;i<4;i++){
   float x=(xs[i]-p.px)*flip,y=ys[i]-p.py;
-  float longitudinal=(x*ux+y*uy)/src,transverse=(-x*uy+y*ux)*artScale/scale;
+  float longitudinal=(x*ux+y*uy)/src,transverse=(-x*uy+y*ux)*artScale/scale*.92f;
   out.corners[i]=v.project(billboard::point(plane,longitudinal,transverse));
  }
  return out;
@@ -97,6 +97,8 @@ inline std::vector<Card> cards(const Pose& pose,float heading,bool armed,int sec
    for(auto& q:card.corners)q.x=root.x+(q.x-root.x)*horizontal;
    orientTerminal(card,root,f,{gunFlip,0},.8f);
   }
+  // Reduce terminal artwork around its own pivot rather than shifting attachment points.
+  if(b<0){float factor=name=="gun"?.90f:a==2?.88f:a==12||a==15?.92f:.94f;for(auto& q:card.corners)q=root+(q-root)*factor;}
   card.light=rigvisual::shade(axis,heading,daylight,sunAngle);
   out.push_back(card);
  }};
@@ -130,6 +132,18 @@ inline std::vector<P> shadow(const Pose&p,float heading){
  std::vector<P> hull;hull.reserve(64);
  for(auto q:pts){while(hull.size()>=2&&cross2(hull.back()-hull[hull.size()-2],q-hull.back())<=0)hull.pop_back();hull.push_back(q);}
  size_t lower=hull.size();for(int i=int(pts.size())-2;i>=0;i--){auto q=pts[i];while(hull.size()>lower&&cross2(hull.back()-hull[hull.size()-2],q-hull.back())<=0)hull.pop_back();hull.push_back(q);}if(hull.size()>1)hull.pop_back();return hull;
+}
+// Visual-only alignment: preserve arm and leg segment lengths and use a common two-hand aim target.
+inline void refinePose(Pose& p,float aimWeight,float reload){
+ auto& j=p.j;float w=std::clamp(aimWeight,0.f,1.f);
+ for(int k=0;k<2;k++){
+  int a=4+3*k,l=10+3*k;float sign=k?1.f:-1.f;
+  auto target=j[a+2];j[a].x=sign*.195f;j[a].z-=.015f;
+  if(reload<0){V grip{.045f+(k?.025f:-.025f),.405f+(k?0.f:.025f),j[0].z+.36f};target=target*(1-w)+grip*w;}
+  skeleton::solve(j[a],target,{sign*.22f,0,-1},.26f,.25f,j[a+1],j[a+2]);
+  V foot=j[l+2];j[l].x=sign*.13f;foot.x=sign*std::max(.13f,std::abs(foot.x));
+  skeleton::solve(j[l],foot,{0,1,0},.40f,.40f,j[l+1],j[l+2]);
+ }
 }
 inline Pose pose(float distance,float speed,bool aim,float relative,float clock,float recoil,float reload=-1.f,float phaseOverride=-1.f,float aimWeight=-1.f){
  Pose p=skeleton::make(distance,speed,aim,relative,phaseOverride,aimWeight);
