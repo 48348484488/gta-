@@ -30,6 +30,8 @@ jobs:
           set -o pipefail
           g++ -std=c++17 -O2 -Wall -Wextra -Icharacter-lab/app/src/main/cpp android/tests/worldrig_test.cpp -o /tmp/lab-rig-test
           /tmp/lab-rig-test | tee character-lab/evidence/rig-test.txt
+          g++ -std=c++17 -O2 -Wall -Wextra -Iandroid/app/src/main/cpp character-lab/tests/motion_test.cpp -o /tmp/lab-motion-test
+          /tmp/lab-motion-test | tee character-lab/evidence/motion-test.txt
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools'
