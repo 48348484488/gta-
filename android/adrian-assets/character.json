@@ -1,0 +1,3758 @@
+{
+  "name": "Adrian Reyes",
+  "visual": "short dark hair, tan skin, white tank top, dark blue jeans, white sneakers",
+  "atlas": "adrian_atlas_4k.png",
+  "size": [
+    4096,
+    4096
+  ],
+  "frame_size": [
+    256,
+    256
+  ],
+  "frames": [
+    {
+      "name": "reference_front",
+      "group": "reference",
+      "rect": [
+        0,
+        0,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        348,
+        16,
+        54,
+        164
+      ],
+      "integer_scale": 1,
+      "mirrored": false
+    },
+    {
+      "name": "reference_back",
+      "group": "reference",
+      "rect": [
+        256,
+        0,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        425,
+        16,
+        53,
+        162
+      ],
+      "integer_scale": 1,
+      "mirrored": false
+    },
+    {
+      "name": "reference_right",
+      "group": "reference",
+      "rect": [
+        512,
+        0,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        500,
+        16,
+        33,
+        162
+      ],
+      "integer_scale": 1,
+      "mirrored": false
+    },
+    {
+      "name": "reference_right_alt",
+      "group": "reference",
+      "rect": [
+        768,
+        0,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        546,
+        16,
+        38,
+        162
+      ],
+      "integer_scale": 1,
+      "mirrored": false
+    },
+    {
+      "name": "reference_back_diagonal",
+      "group": "reference",
+      "rect": [
+        1024,
+        0,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        600,
+        16,
+        52,
+        161
+      ],
+      "integer_scale": 1,
+      "mirrored": false
+    },
+    {
+      "name": "idle_00",
+      "group": "idle",
+      "rect": [
+        1280,
+        0,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        27,
+        228,
+        33,
+        99
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "idle_01",
+      "group": "idle",
+      "rect": [
+        1536,
+        0,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        96,
+        228,
+        34,
+        99
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "idle_02",
+      "group": "idle",
+      "rect": [
+        1792,
+        0,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        163,
+        228,
+        33,
+        99
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "idle_03",
+      "group": "idle",
+      "rect": [
+        2048,
+        0,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        231,
+        228,
+        33,
+        99
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "idle_04",
+      "group": "idle",
+      "rect": [
+        2304,
+        0,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        289,
+        228,
+        36,
+        99
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "idle_05",
+      "group": "idle",
+      "rect": [
+        2560,
+        0,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        345,
+        228,
+        37,
+        99
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "idle_06",
+      "group": "idle",
+      "rect": [
+        2816,
+        0,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        409,
+        228,
+        35,
+        99
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "breathing_00",
+      "group": "breathing",
+      "rect": [
+        3072,
+        0,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        506,
+        229,
+        33,
+        98
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "breathing_01",
+      "group": "breathing",
+      "rect": [
+        3328,
+        0,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        569,
+        229,
+        33,
+        98
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "breathing_02",
+      "group": "breathing",
+      "rect": [
+        3584,
+        0,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        636,
+        229,
+        33,
+        98
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "breathing_03",
+      "group": "breathing",
+      "rect": [
+        3840,
+        0,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        700,
+        229,
+        34,
+        98
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "breathing_04",
+      "group": "breathing",
+      "rect": [
+        0,
+        256,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        764,
+        229,
+        34,
+        98
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "breathing_05",
+      "group": "breathing",
+      "rect": [
+        256,
+        256,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        821,
+        229,
+        34,
+        98
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "breathing_06",
+      "group": "breathing",
+      "rect": [
+        512,
+        256,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        876,
+        229,
+        32,
+        98
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "walk_right_00",
+      "group": "walk_right",
+      "rect": [
+        768,
+        256,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        17,
+        362,
+        31,
+        76
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "walk_left_00",
+      "group": "walk_left",
+      "rect": [
+        1024,
+        256,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        17,
+        362,
+        31,
+        76
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "walk_right_01",
+      "group": "walk_right",
+      "rect": [
+        1280,
+        256,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        75,
+        362,
+        34,
+        76
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "walk_left_01",
+      "group": "walk_left",
+      "rect": [
+        1536,
+        256,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        75,
+        362,
+        34,
+        76
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "walk_right_02",
+      "group": "walk_right",
+      "rect": [
+        1792,
+        256,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        127,
+        363,
+        54,
+        75
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "walk_left_02",
+      "group": "walk_left",
+      "rect": [
+        2048,
+        256,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        127,
+        363,
+        54,
+        75
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "walk_right_03",
+      "group": "walk_right",
+      "rect": [
+        2304,
+        256,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        207,
+        362,
+        26,
+        77
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "walk_left_03",
+      "group": "walk_left",
+      "rect": [
+        2560,
+        256,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        207,
+        362,
+        26,
+        77
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "walk_right_04",
+      "group": "walk_right",
+      "rect": [
+        2816,
+        256,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        257,
+        363,
+        58,
+        75
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "walk_left_04",
+      "group": "walk_left",
+      "rect": [
+        3072,
+        256,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        257,
+        363,
+        58,
+        75
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "walk_right_05",
+      "group": "walk_right",
+      "rect": [
+        3328,
+        256,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        341,
+        362,
+        33,
+        76
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "walk_left_05",
+      "group": "walk_left",
+      "rect": [
+        3584,
+        256,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        341,
+        362,
+        33,
+        76
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "walk_right_06",
+      "group": "walk_right",
+      "rect": [
+        3840,
+        256,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        409,
+        362,
+        33,
+        76
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "walk_left_06",
+      "group": "walk_left",
+      "rect": [
+        0,
+        512,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        409,
+        362,
+        33,
+        76
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "walk_right_07",
+      "group": "walk_right",
+      "rect": [
+        256,
+        512,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        472,
+        362,
+        33,
+        77
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "walk_left_07",
+      "group": "walk_left",
+      "rect": [
+        512,
+        512,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        472,
+        362,
+        33,
+        77
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "walk_right_08",
+      "group": "walk_right",
+      "rect": [
+        768,
+        512,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        536,
+        362,
+        32,
+        76
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "walk_left_08",
+      "group": "walk_left",
+      "rect": [
+        1024,
+        512,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        536,
+        362,
+        32,
+        76
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "walk_right_09",
+      "group": "walk_right",
+      "rect": [
+        1280,
+        512,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        594,
+        362,
+        36,
+        76
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "walk_left_09",
+      "group": "walk_left",
+      "rect": [
+        1536,
+        512,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        594,
+        362,
+        36,
+        76
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "walk_right_10",
+      "group": "walk_right",
+      "rect": [
+        1792,
+        512,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        655,
+        362,
+        41,
+        76
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "walk_left_10",
+      "group": "walk_left",
+      "rect": [
+        2048,
+        512,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        655,
+        362,
+        41,
+        76
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "walk_right_11",
+      "group": "walk_right",
+      "rect": [
+        2304,
+        512,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        722,
+        362,
+        33,
+        76
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "walk_left_11",
+      "group": "walk_left",
+      "rect": [
+        2560,
+        512,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        722,
+        362,
+        33,
+        76
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "walk_right_12",
+      "group": "walk_right",
+      "rect": [
+        2816,
+        512,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        783,
+        362,
+        40,
+        77
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "walk_left_12",
+      "group": "walk_left",
+      "rect": [
+        3072,
+        512,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        783,
+        362,
+        40,
+        77
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "walk_right_13",
+      "group": "walk_right",
+      "rect": [
+        3328,
+        512,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        848,
+        362,
+        50,
+        76
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "walk_left_13",
+      "group": "walk_left",
+      "rect": [
+        3584,
+        512,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        848,
+        362,
+        50,
+        76
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "run_right_00",
+      "group": "run_right",
+      "rect": [
+        3840,
+        512,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        20,
+        476,
+        41,
+        72
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "run_left_00",
+      "group": "run_left",
+      "rect": [
+        0,
+        768,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        20,
+        476,
+        41,
+        72
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "run_right_01",
+      "group": "run_right",
+      "rect": [
+        256,
+        768,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        76,
+        476,
+        44,
+        73
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "run_left_01",
+      "group": "run_left",
+      "rect": [
+        512,
+        768,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        76,
+        476,
+        44,
+        73
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "run_right_02",
+      "group": "run_right",
+      "rect": [
+        768,
+        768,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        128,
+        477,
+        54,
+        72
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "run_left_02",
+      "group": "run_left",
+      "rect": [
+        1024,
+        768,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        128,
+        477,
+        54,
+        72
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "run_right_03",
+      "group": "run_right",
+      "rect": [
+        1280,
+        768,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        194,
+        476,
+        56,
+        73
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "run_left_03",
+      "group": "run_left",
+      "rect": [
+        1536,
+        768,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        194,
+        476,
+        56,
+        73
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "run_right_04",
+      "group": "run_right",
+      "rect": [
+        1792,
+        768,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        265,
+        476,
+        47,
+        72
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "run_left_04",
+      "group": "run_left",
+      "rect": [
+        2048,
+        768,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        265,
+        476,
+        47,
+        72
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "run_right_05",
+      "group": "run_right",
+      "rect": [
+        2304,
+        768,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        324,
+        476,
+        53,
+        73
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "run_left_05",
+      "group": "run_left",
+      "rect": [
+        2560,
+        768,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        324,
+        476,
+        53,
+        73
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "run_right_06",
+      "group": "run_right",
+      "rect": [
+        2816,
+        768,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        397,
+        476,
+        42,
+        73
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "run_left_06",
+      "group": "run_left",
+      "rect": [
+        3072,
+        768,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        397,
+        476,
+        42,
+        73
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "run_right_07",
+      "group": "run_right",
+      "rect": [
+        3328,
+        768,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        484,
+        476,
+        56,
+        73
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "run_left_07",
+      "group": "run_left",
+      "rect": [
+        3584,
+        768,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        484,
+        476,
+        56,
+        73
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "run_right_08",
+      "group": "run_right",
+      "rect": [
+        3840,
+        768,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        551,
+        476,
+        48,
+        73
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "run_left_08",
+      "group": "run_left",
+      "rect": [
+        0,
+        1024,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        551,
+        476,
+        48,
+        73
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "run_right_09",
+      "group": "run_right",
+      "rect": [
+        256,
+        1024,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        607,
+        476,
+        55,
+        73
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "run_left_09",
+      "group": "run_left",
+      "rect": [
+        512,
+        1024,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        607,
+        476,
+        55,
+        73
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "run_right_10",
+      "group": "run_right",
+      "rect": [
+        768,
+        1024,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        672,
+        475,
+        45,
+        74
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "run_left_10",
+      "group": "run_left",
+      "rect": [
+        1024,
+        1024,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        672,
+        475,
+        45,
+        74
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "run_right_11",
+      "group": "run_right",
+      "rect": [
+        1280,
+        1024,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        730,
+        476,
+        46,
+        72
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "run_left_11",
+      "group": "run_left",
+      "rect": [
+        1536,
+        1024,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        730,
+        476,
+        46,
+        72
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "run_right_12",
+      "group": "run_right",
+      "rect": [
+        1792,
+        1024,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        794,
+        476,
+        46,
+        73
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "run_left_12",
+      "group": "run_left",
+      "rect": [
+        2048,
+        1024,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        794,
+        476,
+        46,
+        73
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "run_right_13",
+      "group": "run_right",
+      "rect": [
+        2304,
+        1024,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        848,
+        475,
+        51,
+        74
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "run_left_13",
+      "group": "run_left",
+      "rect": [
+        2560,
+        1024,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        848,
+        475,
+        51,
+        74
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "jump_right_01",
+      "group": "jump_right",
+      "rect": [
+        2816,
+        1024,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        23,
+        607,
+        32,
+        65
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "jump_left_01",
+      "group": "jump_left",
+      "rect": [
+        3072,
+        1024,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        23,
+        607,
+        32,
+        65
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "jump_right_02",
+      "group": "jump_right",
+      "rect": [
+        3328,
+        1024,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        91,
+        597,
+        36,
+        71
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "jump_left_02",
+      "group": "jump_left",
+      "rect": [
+        3584,
+        1024,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        91,
+        597,
+        36,
+        71
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "jump_right_03",
+      "group": "jump_right",
+      "rect": [
+        3840,
+        1024,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        162,
+        580,
+        45,
+        78
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "jump_left_03",
+      "group": "jump_left",
+      "rect": [
+        0,
+        1280,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        162,
+        580,
+        45,
+        78
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "jump_right_04",
+      "group": "jump_right",
+      "rect": [
+        256,
+        1280,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        239,
+        579,
+        49,
+        55
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "jump_left_04",
+      "group": "jump_left",
+      "rect": [
+        512,
+        1280,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        239,
+        579,
+        49,
+        55
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "jump_right_05",
+      "group": "jump_right",
+      "rect": [
+        768,
+        1280,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        306,
+        593,
+        42,
+        49
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "jump_left_05",
+      "group": "jump_left",
+      "rect": [
+        1024,
+        1280,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        306,
+        593,
+        42,
+        49
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "jump_right_06",
+      "group": "jump_right",
+      "rect": [
+        1280,
+        1280,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        377,
+        606,
+        40,
+        65
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "jump_left_06",
+      "group": "jump_left",
+      "rect": [
+        1536,
+        1280,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        377,
+        606,
+        40,
+        65
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "jump_right_07",
+      "group": "jump_right",
+      "rect": [
+        1792,
+        1280,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        441,
+        618,
+        37,
+        54
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "jump_left_07",
+      "group": "jump_left",
+      "rect": [
+        2048,
+        1280,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        441,
+        618,
+        37,
+        54
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "crouch_right_00",
+      "group": "crouch_right",
+      "rect": [
+        2304,
+        1280,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        529,
+        620,
+        37,
+        52
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "crouch_left_00",
+      "group": "crouch_left",
+      "rect": [
+        2560,
+        1280,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        529,
+        620,
+        37,
+        52
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "crouch_right_01",
+      "group": "crouch_right",
+      "rect": [
+        2816,
+        1280,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        593,
+        620,
+        37,
+        52
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "crouch_left_01",
+      "group": "crouch_left",
+      "rect": [
+        3072,
+        1280,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        593,
+        620,
+        37,
+        52
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "crouch_right_02",
+      "group": "crouch_right",
+      "rect": [
+        3328,
+        1280,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        657,
+        616,
+        36,
+        56
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "crouch_left_02",
+      "group": "crouch_left",
+      "rect": [
+        3584,
+        1280,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        657,
+        616,
+        36,
+        56
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "crouch_right_03",
+      "group": "crouch_right",
+      "rect": [
+        3840,
+        1280,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        727,
+        604,
+        34,
+        68
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "crouch_left_03",
+      "group": "crouch_left",
+      "rect": [
+        0,
+        1536,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        727,
+        604,
+        34,
+        68
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "crouch_right_04",
+      "group": "crouch_right",
+      "rect": [
+        256,
+        1536,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        793,
+        596,
+        33,
+        76
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "crouch_left_04",
+      "group": "crouch_left",
+      "rect": [
+        512,
+        1536,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        793,
+        596,
+        33,
+        76
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "crouch_right_05",
+      "group": "crouch_right",
+      "rect": [
+        768,
+        1536,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        857,
+        596,
+        36,
+        76
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "crouch_left_05",
+      "group": "crouch_left",
+      "rect": [
+        1024,
+        1536,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        857,
+        596,
+        36,
+        76
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "aim_right_00",
+      "group": "aim_right",
+      "rect": [
+        1280,
+        1536,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        31,
+        704,
+        21,
+        76
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "aim_left_00",
+      "group": "aim_left",
+      "rect": [
+        1536,
+        1536,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        31,
+        704,
+        21,
+        76
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "aim_right_01",
+      "group": "aim_right",
+      "rect": [
+        1792,
+        1536,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        93,
+        705,
+        40,
+        75
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "aim_left_01",
+      "group": "aim_left",
+      "rect": [
+        2048,
+        1536,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        93,
+        705,
+        40,
+        75
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "aim_right_02",
+      "group": "aim_right",
+      "rect": [
+        2304,
+        1536,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        161,
+        704,
+        42,
+        75
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "aim_left_02",
+      "group": "aim_left",
+      "rect": [
+        2560,
+        1536,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        161,
+        704,
+        42,
+        75
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "aim_right_03",
+      "group": "aim_right",
+      "rect": [
+        2816,
+        1536,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        233,
+        704,
+        46,
+        75
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "aim_left_03",
+      "group": "aim_left",
+      "rect": [
+        3072,
+        1536,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        233,
+        704,
+        46,
+        75
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "aim_right_04",
+      "group": "aim_right",
+      "rect": [
+        3328,
+        1536,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        299,
+        704,
+        45,
+        75
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "aim_left_04",
+      "group": "aim_left",
+      "rect": [
+        3584,
+        1536,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        299,
+        704,
+        45,
+        75
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "aim_right_05",
+      "group": "aim_right",
+      "rect": [
+        3840,
+        1536,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        358,
+        704,
+        47,
+        75
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "aim_left_05",
+      "group": "aim_left",
+      "rect": [
+        0,
+        1792,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        358,
+        704,
+        47,
+        75
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "aim_right_06",
+      "group": "aim_right",
+      "rect": [
+        256,
+        1792,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        426,
+        704,
+        39,
+        75
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "aim_left_06",
+      "group": "aim_left",
+      "rect": [
+        512,
+        1792,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        426,
+        704,
+        39,
+        75
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "aim_right_07",
+      "group": "aim_right",
+      "rect": [
+        768,
+        1792,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        496,
+        704,
+        31,
+        75
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "aim_left_07",
+      "group": "aim_left",
+      "rect": [
+        1024,
+        1792,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        496,
+        704,
+        31,
+        75
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "aim_right_08",
+      "group": "aim_right",
+      "rect": [
+        1280,
+        1792,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        557,
+        704,
+        34,
+        75
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "aim_left_08",
+      "group": "aim_left",
+      "rect": [
+        1536,
+        1792,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        557,
+        704,
+        34,
+        75
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "aim_right_09",
+      "group": "aim_right",
+      "rect": [
+        1792,
+        1792,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        627,
+        704,
+        35,
+        75
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "aim_left_09",
+      "group": "aim_left",
+      "rect": [
+        2048,
+        1792,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        627,
+        704,
+        35,
+        75
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "aim_right_10",
+      "group": "aim_right",
+      "rect": [
+        2304,
+        1792,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        690,
+        704,
+        41,
+        75
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "aim_left_10",
+      "group": "aim_left",
+      "rect": [
+        2560,
+        1792,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        690,
+        704,
+        41,
+        75
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "aim_right_11",
+      "group": "aim_right",
+      "rect": [
+        2816,
+        1792,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        759,
+        704,
+        29,
+        75
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "aim_left_11",
+      "group": "aim_left",
+      "rect": [
+        3072,
+        1792,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        759,
+        704,
+        29,
+        75
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "aim_right_12",
+      "group": "aim_right",
+      "rect": [
+        3328,
+        1792,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        820,
+        704,
+        35,
+        75
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "aim_left_12",
+      "group": "aim_left",
+      "rect": [
+        3584,
+        1792,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        820,
+        704,
+        35,
+        75
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "aim_right_13",
+      "group": "aim_right",
+      "rect": [
+        3840,
+        1792,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        885,
+        704,
+        30,
+        75
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "aim_left_13",
+      "group": "aim_left",
+      "rect": [
+        0,
+        2048,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        885,
+        704,
+        30,
+        75
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "shoot_right_00",
+      "group": "shoot_right",
+      "rect": [
+        256,
+        2048,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        22,
+        814,
+        47,
+        89
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "shoot_left_00",
+      "group": "shoot_left",
+      "rect": [
+        512,
+        2048,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        22,
+        814,
+        47,
+        89
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "shoot_right_01",
+      "group": "shoot_right",
+      "rect": [
+        768,
+        2048,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        94,
+        815,
+        39,
+        88
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "shoot_left_01",
+      "group": "shoot_left",
+      "rect": [
+        1024,
+        2048,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        94,
+        815,
+        39,
+        88
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "shoot_right_02",
+      "group": "shoot_right",
+      "rect": [
+        1280,
+        2048,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        164,
+        815,
+        59,
+        88
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "shoot_left_02",
+      "group": "shoot_left",
+      "rect": [
+        1536,
+        2048,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        164,
+        815,
+        59,
+        88
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "shoot_right_03",
+      "group": "shoot_right",
+      "rect": [
+        1792,
+        2048,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        233,
+        815,
+        63,
+        87
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "shoot_left_03",
+      "group": "shoot_left",
+      "rect": [
+        2048,
+        2048,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        233,
+        815,
+        63,
+        87
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "shoot_right_04",
+      "group": "shoot_right",
+      "rect": [
+        2304,
+        2048,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        306,
+        815,
+        64,
+        87
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "shoot_left_04",
+      "group": "shoot_left",
+      "rect": [
+        2560,
+        2048,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        306,
+        815,
+        64,
+        87
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "shoot_right_05",
+      "group": "shoot_right",
+      "rect": [
+        2816,
+        2048,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        382,
+        814,
+        64,
+        88
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "shoot_left_05",
+      "group": "shoot_left",
+      "rect": [
+        3072,
+        2048,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        382,
+        814,
+        64,
+        88
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "reload_front_00",
+      "group": "reload_front",
+      "rect": [
+        3328,
+        2048,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        492,
+        814,
+        38,
+        89
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "reload_front_01",
+      "group": "reload_front",
+      "rect": [
+        3584,
+        2048,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        558,
+        814,
+        36,
+        89
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "reload_front_02",
+      "group": "reload_front",
+      "rect": [
+        3840,
+        2048,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        625,
+        815,
+        40,
+        87
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "reload_front_03",
+      "group": "reload_front",
+      "rect": [
+        0,
+        2304,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        697,
+        814,
+        40,
+        88
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "reload_front_04",
+      "group": "reload_front",
+      "rect": [
+        256,
+        2304,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        762,
+        814,
+        37,
+        88
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "reload_front_05",
+      "group": "reload_front",
+      "rect": [
+        512,
+        2304,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        826,
+        816,
+        33,
+        86
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "reload_front_06",
+      "group": "reload_front",
+      "rect": [
+        768,
+        2304,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        889,
+        818,
+        33,
+        84
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "hit_right_00",
+      "group": "hit_right",
+      "rect": [
+        1024,
+        2304,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        19,
+        945,
+        32,
+        68
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "hit_left_00",
+      "group": "hit_left",
+      "rect": [
+        1280,
+        2304,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        19,
+        945,
+        32,
+        68
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "hit_right_01",
+      "group": "hit_right",
+      "rect": [
+        1536,
+        2304,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        81,
+        950,
+        38,
+        64
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "hit_left_01",
+      "group": "hit_left",
+      "rect": [
+        1792,
+        2304,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        81,
+        950,
+        38,
+        64
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "hit_right_02",
+      "group": "hit_right",
+      "rect": [
+        2048,
+        2304,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        153,
+        956,
+        37,
+        57
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "hit_left_02",
+      "group": "hit_left",
+      "rect": [
+        2304,
+        2304,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        153,
+        956,
+        37,
+        57
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "hit_right_03",
+      "group": "hit_right",
+      "rect": [
+        2560,
+        2304,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        218,
+        951,
+        41,
+        62
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "hit_left_03",
+      "group": "hit_left",
+      "rect": [
+        2816,
+        2304,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        218,
+        951,
+        41,
+        62
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "hit_right_04",
+      "group": "hit_right",
+      "rect": [
+        3072,
+        2304,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        289,
+        958,
+        46,
+        55
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "hit_left_04",
+      "group": "hit_left",
+      "rect": [
+        3328,
+        2304,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        289,
+        958,
+        46,
+        55
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "hit_right_05",
+      "group": "hit_right",
+      "rect": [
+        3584,
+        2304,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        356,
+        956,
+        49,
+        57
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "hit_left_05",
+      "group": "hit_left",
+      "rect": [
+        3840,
+        2304,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        356,
+        956,
+        49,
+        57
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "fall_right_00",
+      "group": "fall_right",
+      "rect": [
+        0,
+        2560,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        468,
+        946,
+        35,
+        67
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "fall_left_00",
+      "group": "fall_left",
+      "rect": [
+        256,
+        2560,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        468,
+        946,
+        35,
+        67
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "fall_right_01",
+      "group": "fall_right",
+      "rect": [
+        512,
+        2560,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        527,
+        956,
+        42,
+        56
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "fall_left_01",
+      "group": "fall_left",
+      "rect": [
+        768,
+        2560,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        527,
+        956,
+        42,
+        56
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "fall_right_02",
+      "group": "fall_right",
+      "rect": [
+        1024,
+        2560,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        594,
+        965,
+        61,
+        48
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "fall_left_02",
+      "group": "fall_left",
+      "rect": [
+        1280,
+        2560,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        594,
+        965,
+        61,
+        48
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "fall_right_03",
+      "group": "fall_right",
+      "rect": [
+        1536,
+        2560,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        671,
+        980,
+        69,
+        32
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "fall_left_03",
+      "group": "fall_left",
+      "rect": [
+        1792,
+        2560,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        671,
+        980,
+        69,
+        32
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    },
+    {
+      "name": "fall_right_04",
+      "group": "fall_right",
+      "rect": [
+        2048,
+        2560,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        752,
+        982,
+        79,
+        29
+      ],
+      "integer_scale": 2,
+      "mirrored": false
+    },
+    {
+      "name": "fall_left_04",
+      "group": "fall_left",
+      "rect": [
+        2304,
+        2560,
+        256,
+        256
+      ],
+      "pivot": [
+        128,
+        232
+      ],
+      "source_rect": [
+        752,
+        982,
+        79,
+        29
+      ],
+      "integer_scale": 2,
+      "mirrored": true
+    }
+  ],
+  "rig": "atlas.json",
+  "status": "candidate; source concept crops; not final animation or rig",
+  "atlas_storage": "local asset package; not included in native build"
+}

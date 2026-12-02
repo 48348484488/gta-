@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.22)
+project(gtanative LANGUAGES CXX)
+add_library(gtanative SHARED native.cpp)
+target_compile_features(gtanative PRIVATE cxx_std_17)
+target_compile_options(gtanative PRIVATE -O2)
+target_link_libraries(gtanative GLESv1_CM log)

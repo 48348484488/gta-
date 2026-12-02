@@ -1,0 +1,16 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'com.urbanpixel.gtanative'
+    compileSdk 35
+    ndkVersion '27.2.12479018'
+    defaultConfig {
+        applicationId 'com.urbanpixel.gtanative'
+        minSdk 23
+        targetSdk 35
+        versionCode 24
+        versionName '0.24-articulated'
+        ndk { abiFilters (project.findProperty('smokeAbi') ?: 'arm64-v8a').toString() }
+        externalNativeBuild { cmake { cppFlags '-std=c++17 -Wall -Wextra' } }
+    }
+    externalNativeBuild { cmake { path 'src/main/cpp/CMakeLists.txt'; version '3.22.1' } }
+}
