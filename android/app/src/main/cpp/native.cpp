@@ -126,6 +126,22 @@ void startOutdoor(){
  __android_log_print(ANDROID_LOG_INFO,"GTA","OUTDOOR_SPAWN x=%.2f y=%.2f room=%d",game.x,game.y,game.inside(game.x,game.y));
 }
 void drawMinimap(){glMatrixMode(GL_PROJECTION);glLoadIdentity();glOrthof(0,W,H,0,-1,1);glMatrixMode(GL_MODELVIEW);glLoadIdentity();float sz=std::min(W*.11f,H*.19f),mw=sz*city::width/city::height,mh=sz,mx=(W-mw)*.5f,my=H-mh-12;float sx=mw/city::width,sy=mh/city::height;color(.02f,.04f,.07f,1);quad(mx-3,my-3,mw+6,mh+6);color(.18f,.25f,.23f);quad(mx,my,mw,mh);color(.38f,.42f,.46f);for(auto r:city::roads)quad(mx+r.x*sx,my+r.y*sy,r.w*sx,r.h*sy);color(.65f,.65f,.62f);for(auto r:city::buildings)quad(mx+r.x*sx,my+r.y*sy,r.w*sx,r.h*sy);color(.2f,.9f,1);quad(mx+game.x*sx-2,my+game.y*sy-2,4,4);glLineWidth(1);line(mx+game.x*sx,my+game.y*sy,mx+game.x*sx+std::cos(game.angle)*7,my+game.y*sy+std::sin(game.angle)*7);}
+// Prevent the close follow camera from entering the approximate exterior building volumes.
+float cameraClearance(const camera3d::Camera& c,float distance){
+ float safe=distance;
+ for(auto b:original::buildings){
+  float top=std::clamp(std::min(b.w,b.h)*.32f,20.f,70.f);
+  float t0=0,t1=1;auto delta=c.eye-c.target;
+  auto slab=[&](float start,float d,float low,float high){
+   if(std::abs(d)<.00001f)return start>=low&&start<=high;
+   float a=(low-start)/d,z=(high-start)/d;if(a>z)std::swap(a,z);
+   t0=std::max(t0,a);t1=std::min(t1,z);return t0<=t1;
+  };
+  if(slab(c.target.x,delta.x,b.x-3,b.x+b.w+3)&&slab(c.target.y,delta.y,b.y-3,b.y+b.h+3)&&slab(c.target.z,delta.z,0,top+3)&&t1>0&&t0>0)
+   safe=std::min(safe,std::max(18.f,t0*distance-5.f));
+ }
+ return safe;
+}
 void drawPerspective(){
  float darkness=port::night(game.clock);glClearColor(.38f*(1-.82f*darkness),.53f*(1-.78f*darkness),.64f*(1-.65f*darkness),1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
  float near=followCam.nearZ,top=near*followCam.tanHalf,right=top*followCam.aspect;
@@ -220,7 +236,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nat
  });else if(phase==port::Phase::Title){firePending=false;sim.advance(dt,[&](float tick){game.ambient(tick);});tour+=std::min(dt,.25f);}else if(phase==port::Phase::Defeat&&articulatedMode){firePending=false;if(!ragdoll.active())ragdoll.begin(articulated::pose(game.walk,0,false,0,game.clock,0),{.25f,-.5f,.1f});sim.advance(dt,[&](float tick){ragdoll.step(tick);});}else{sim.reset();firePending=false;}
  if(phase==port::Phase::Playing){telemetryTime+=dt;if(reportedAmmo<0)reportedAmmo=game.stats.pistol;if(game.stats.pistol<reportedAmmo)__android_log_print(ANDROID_LOG_INFO,"GTA","FIRE_OBSERVED ammo=%d",game.stats.pistol);reportedAmmo=game.stats.pistol;}
  perspectiveActive=perspectiveMode&&phase!=port::Phase::Title&&game.inside(game.x,game.y)<0;
- if(perspectiveActive){followState.step(game.x,game.y,cameraYaw,zoom>1.6f?camera3d::closeDistance:camera3d::followDistance,dt);followCam.configure(followState.x,followState.y,followState.yaw,followState.distance,float(W)/H);viewX=game.x-900;viewY=game.y-900;viewW=viewH=1800;game.setCamera(viewX,viewY,viewW,viewH);drawPerspective();if(phase==port::Phase::Playing&&showMap)drawMinimap();if(phase==port::Phase::Playing&&telemetryTime>=1){telemetryTime=0;__android_log_print(ANDROID_LOG_INFO,"GTA","PLAY_STATE x=%.2f y=%.2f ammo=%d hp=%d fps=%.1f reserve=%d elapsed=%.2f inCar=%d",game.x,game.y,game.stats.pistol,game.stats.health,fps,game.stats.reserve,game.stats.elapsed,game.inCar);}return;}
+ if(perspectiveActive){followState.step(game.x,game.y,cameraYaw,zoom>1.6f?camera3d::closeDistance:camera3d::followDistance,dt);followCam.configure(followState.x,followState.y,followState.yaw,followState.distance,float(W)/H);float safe=cameraClearance(followCam,followState.distance);if(safe<followState.distance)followCam.configure(followState.x,followState.y,followState.yaw,safe,float(W)/H);viewX=game.x-900;viewY=game.y-900;viewW=viewH=1800;game.setCamera(viewX,viewY,viewW,viewH);drawPerspective();if(phase==port::Phase::Playing&&showMap)drawMinimap();if(phase==port::Phase::Playing&&telemetryTime>=1){telemetryTime=0;__android_log_print(ANDROID_LOG_INFO,"GTA","PLAY_STATE x=%.2f y=%.2f ammo=%d hp=%d fps=%.1f reserve=%d elapsed=%.2f inCar=%d",game.x,game.y,game.stats.pistol,game.stats.health,fps,game.stats.reserve,game.stats.elapsed,game.inCar);}return;}
  followState.reset();glClear(GL_COLOR_BUFFER_BIT);float scale=zoom*std::max(1.f,H/540.f),vw=W/scale,vh=H/scale;float focusX=game.x,focusY=game.y;if(phase==port::Phase::Title){focusX=1100+std::cos(tour*.2f)*380;focusY=810+std::sin(tour*.15f)*280;}float cx=std::clamp(focusX-vw/2,0.f,std::max(0.f,city::width-vw)),cy=std::clamp(focusY-vh/2,0.f,std::max(0.f,city::height-vh));
  viewX=cx;viewY=cy;viewW=vw;viewH=vh;game.setCamera(cx,cy,vw,vh);glMatrixMode(GL_PROJECTION);glLoadIdentity();glOrthof(cx,cx+vw,cy+vh,cy,-1,1);glMatrixMode(GL_MODELVIEW);glLoadIdentity();
  color(1,1,1);for(auto t:original::tiles)if(t.x+t.w>=cx&&t.x<=cx+vw&&t.y+t.h>=cy&&t.y<=cy+vh)quad(t.x,t.y,t.w,t.h,t.tex);
