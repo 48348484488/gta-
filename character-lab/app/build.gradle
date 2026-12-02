@@ -7,8 +7,8 @@ android {
         applicationId 'com.urbanpixel.characterlab'
         minSdk 23
         targetSdk 34
-        versionCode 1
-        versionName '1.0-lab'
+        versionCode 2
+        versionName '2.0-lab'
         ndk { abiFilters (project.findProperty('smokeAbi') ?: 'arm64-v8a').toString() }
         externalNativeBuild { cmake { cppFlags '-std=c++17 -Wall -Wextra' } }
     }
