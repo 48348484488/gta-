@@ -2,6 +2,8 @@ name: GTA Android native
 on:
   push:
     branches: [android-native]
+  pull_request:
+    branches: [android-native]
   workflow_dispatch:
     inputs:
       rig:
