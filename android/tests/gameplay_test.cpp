@@ -89,9 +89,9 @@ int main(){int n=0;
  assert(articulated::limbName('B',"upper",0)=="Bupper0");
  assert(articulated::limbName('B',"upper",1)=="Bupper1");
  assert(articulated::limbName('S',"upper",0)=="Supper");n+=5;
- for(auto&part:original::rigParts)if(part.segment)for(float flip:{-1.f,1.f})for(float ratio:{.05f,.2f,1.f,2.f}){
-  float len=std::hypot(part.ex,part.ey)*articulated::artScale*ratio;
-  articulated::P anchor{4,-3},target{4+len*.6f,-3+len*.8f};
+ for(auto&part:original::rigParts)if(part.segment)for(float flip:{-1.f,1.f})for(float ratio:{.05f,.2f,1.f,2.f})for(int heading=0;heading<32;heading++){
+  float len=std::hypot(part.ex,part.ey)*articulated::artScale*ratio,angle=heading*2*port::pi/32;
+  articulated::P anchor{4,-3},target{4+len*std::cos(angle),-3+len*std::sin(angle)};
   auto card=articulated::build(part,anchor,target,flip,0,true);
   auto projectPixel=[&](float x,float y){
    return card.corners[0]+(card.corners[1]-card.corners[0])*(x/part.w)+(card.corners[3]-card.corners[0])*(y/part.h);
