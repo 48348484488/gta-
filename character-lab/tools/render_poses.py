@@ -8,8 +8,10 @@ from PIL import Image,ImageDraw,ImageChops,ImageEnhance
 lab=Path(__file__).resolve().parents[1]
 data=json.loads(Path(sys.argv[1]).read_text())
 atlas=json.loads((lab.parent/'android/adrian-assets/atlas-v11.json').read_text())
-art=len(sys.argv)>2 and sys.argv[2]=='art'
+art=len(sys.argv)>2 and sys.argv[2] in ('art','joint')
+jointed=art and sys.argv[2]=='joint'
 atlas.update(json.loads((lab/'app/src/main/cpp/generated/modular.json').read_text()))
+atlas.update(json.loads((lab/'app/src/main/cpp/generated/jointed.json').read_text()))
 textures=[Image.open(io.BytesIO(base64.b64decode(v['src'].split(',')[1]))).convert('RGBA') for v in atlas.values()]
 w,h=data['width'],data['height']
 out=lab/'evidence';out.mkdir(parents=True,exist_ok=True)
@@ -50,13 +52,13 @@ for gait,name in enumerate(names):
   sheet=Image.new('RGB',(w*2+24,h*4+112),(30,39,48))
   draw=ImageDraw.Draw(sheet)
   draw.text((12,9),f'{name.upper()} / camera {angle} degrees / CPU diagnostic',fill='white')
-  draw.text((12,33),'V11 old art' if art else 'V1 procedural',fill='white')
-  draw.text((w+12,33),'V3 modular art' if art else 'V2 keyframed',fill='white')
+  draw.text((12,33),'V11 separate segments' if jointed else 'V11 old art' if art else 'V1 procedural',fill='white')
+  draw.text((w+12,33),'V4 continuous limbs' if jointed else 'V3 modular art' if art else 'V2 keyframed',fill='white')
   for row,phase in enumerate((0,.25,.5,.75)):
    y=52+row*(h+12)
    for improved in (0,1):
     frame=render(frames[gait,angle,phase,improved])
     sheet.paste(frame,(12+improved*w,y))
    draw.text((16,y+4),f'phase {phase:.2f}',fill=(25,35,42))
-  sheet.save(out/f'cpu-{"art" if art else "motion"}-{name}-{angle:03}.png')
+  sheet.save(out/f'cpu-{"joint" if jointed else "art" if art else "motion"}-{name}-{angle:03}.png')
 print('CPU_VISUAL_EVIDENCE',len(names)*(8 if art else 4),'sheets; not GPU screenshots')
