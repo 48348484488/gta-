@@ -99,14 +99,14 @@ for direction in range(8):
    p([(-3,-3),(3,-3),(4,1),(4,7),(2,10),(-2,10),(-4,6),(-5,2),(-3,0)],skin[1],ink)
    p([(-2,-2),(2,-2),(3,1),(2,8),(-2,8),(-3,5)],skin[2])
    l([(-1,4),(2,4)],skin[3]);l([(0,7),(2,7)],skin[0])
- make(prefix+'hand'+str(k),(0,0),None,hand)
+  make(prefix+'hand'+str(k),(0,0),None,hand)
   def foot(p,l,e):
    toe=round(side*7);left=min(-5,toe-4);right=max(5,toe+4)
    p([(-4,-4),(4,-4),(5,0),(right,3),(right,7),(left,7),(left,3),(-5,0)],shoe[0],ink)
    p([(-3,-3),(3,-3),(4,1),(right-1,3),(right-1,5),(left+1,5),(left+1,3)],shoe[2])
    l([(left+1,5),(right-1,5)],shoe[3],2)
    l([(toe-2,2),(toe+2,2)],shoe[1])
- make(prefix+'foot'+str(k),(0,0),None,foot)
+  make(prefix+'foot'+str(k),(0,0),None,foot)
 assert len(atlas)==120,len(atlas)
 (P/'app/src/main/cpp/generated').mkdir(parents=True,exist_ok=True)
 out=P/'app/src/main/cpp/generated/modular.json'
