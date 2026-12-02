@@ -17,3 +17,6 @@ CI captures 10 fixed poses and saves actual Android screenshots, not generated c
 
 ## MVP limits
 Existing V11 procedural animations retained as baseline (not new professional animations). In-place animation only; obstacles are visual references, not physical collision or ledge tests. Camera orbit/zoom only, no new collision avoidance. No custom modular art editor, hitbox physics, GIF export, new mocap or production animations yet. Subsequent versions should work on this branch and compare against V1 before porting shared changes. 
+
+## Validation V1
+Initial candidate: build and capture ten fixed poses through the standalone workflow. Do not approve integration until the actual screenshots have been reviewed.
