@@ -6,6 +6,8 @@ lab=Path(__file__).resolve().parents[1]
 source=lab.parent/'android'/'adrian-assets'
 subprocess.run([sys.executable,str(source/'build-v11.py')],check=True)
 atlas=json.loads((source/'atlas-v11.json').read_text())
+subprocess.run([sys.executable,str(lab/'tools/build_modular.py')],check=True)
+atlas.update(json.loads((lab/'app/src/main/cpp/generated/modular.json').read_text()))
 assets=lab/'app/src/main/assets';assets.mkdir(parents=True,exist_ok=True)
 generated=lab/'app/src/main/cpp/generated';generated.mkdir(parents=True,exist_ok=True)
 names=[];parts=[];textures=[]
@@ -26,7 +28,7 @@ for name,v in atlas.items():
  parts.append('{'+','.join([json.dumps(name),str(len(names)),*map(f,[w,h,*p,*e]),'true' if 'end'in v else 'false'])+'}')
  textures.append('{'+','.join(map(str,[w,h,tw,th]))+'}')
  names.append(file)
-assert len(names)==46
+assert len(names)==166
 (assets/'names.txt').write_text('\n'.join(names)+'\n')
-(generated/'original.hpp').write_text('#pragma once\nnamespace original {\nstruct Tex{int w,h,tw,th;};\nstruct RigPart{const char* name;int tex;float w,h,px,py,ex,ey;bool segment;};\ninline constexpr const char* rigIdentity="adrian-v11";\ninline constexpr Tex textures[]={'+','.join(textures)+'};\ninline constexpr RigPart rigParts[]={'+','.join(parts)+'};\n}\n')
+(generated/'original.hpp').write_text('#pragma once\nnamespace original {\nstruct Tex{int w,h,tw,th;};\nstruct RigPart{const char* name;int tex;float w,h,px,py,ex,ey;bool segment;};\ninline constexpr const char* rigIdentity="lab-v3-dual-atlas";\ninline constexpr Tex textures[]={'+','.join(textures)+'};\ninline constexpr RigPart rigParts[]={'+','.join(parts)+'};\n}\n')
 print('LAB_ATLAS_READY',len(names))
