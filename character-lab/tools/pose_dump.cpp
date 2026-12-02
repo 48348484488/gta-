@@ -1,10 +1,11 @@
 #include "../app/src/main/cpp/labmotion.hpp"
 #include "worldrig.hpp"
 #include "../app/src/main/cpp/labmodular.hpp"
+#include "../app/src/main/cpp/labjointed.hpp"
 #include "posture.hpp"
 #include <iostream>
-int main(int argc,char**){
- bool art=argc>1;
+int main(int argc,char** argv){
+ bool art=argc>1,jointed=art&&std::string(argv[1])=="joint";
  using namespace labmotion;
  constexpr int width=256,height=320;
  std::cout<<"{\"width\":"<<width<<",\"height\":"<<height<<",\"frames\":[";
@@ -18,7 +19,7 @@ int main(int argc,char**){
   else if(improved||art)p=sample(gait,phase);
   else{p=articulated::pose(0,speed,false,0,phase*c.period,0,-1,phase*2*camera3d::pi,0);articulated::refinePose(p,0,-1);if(gait==Gait::Crouch){posture::State st;st.crouch=1;st.crouchTarget=true;posture::apply(p,st,false);}}
   camera3d::Camera cam;cam.configure(0,0,yaw,90,float(width)/height);rigvisual::Direction d;
-  auto surfaces=art&&improved?labmodular::surfaces(p,0,0,heading,false,cam,1,.6f):worldrig::surfaces(p,0,0,heading,false,d.choose(heading-yaw),cam,1,.6f);
+  int sector=d.choose(heading-yaw);auto surfaces=art&&improved?(jointed?labjointed::surfaces(p,0,0,heading,false,sector,cam,1,.6f):labmodular::surfaces(p,0,0,heading,false,cam,1,.6f)):worldrig::surfaces(p,0,0,heading,false,sector,cam,1,.6f);
   if(!first)std::cout<<",";first=false;
   std::cout<<"{\"gait\":"<<gaitIndex<<",\"angle\":"<<angle<<",\"phase\":"<<phase<<",\"v2\":"<<improved<<",\"surfaces\":[";
   bool sf=true;
