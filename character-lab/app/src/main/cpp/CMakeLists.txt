@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.22)
+project(characterlab LANGUAGES CXX)
+add_library(characterlab SHARED lab.cpp)
+target_compile_features(characterlab PRIVATE cxx_std_17)
+target_compile_options(characterlab PRIVATE -O2)
+target_include_directories(characterlab PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/../../../../../android/app/src/main/cpp")
+target_link_libraries(characterlab GLESv1_CM log)
