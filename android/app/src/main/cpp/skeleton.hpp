@@ -33,6 +33,17 @@ inline Pose make(float distance,float speed,bool firing,float relative=0){
  }
  return p;
 }
+// Reload pose driven by the existing gameplay timer, no change to ammunition logic.
+inline float smooth(float t){t=std::clamp(t,0.f,1.f);return t*t*(3.f-2.f*t);}
+inline void reloadPose(Pose& p,float progress){
+ auto& j=p.j;float t=std::clamp(progress,0.f,1.f);
+ float lower=smooth(t/.25f)*smooth((1.f-t)/.25f);
+ float reach=smooth((t-.18f)/.22f)*smooth((.82f-t)/.22f);
+ V hold=j[9]+V{.07f,-.13f,-.19f}*lower;
+ V support=j[6]+V{-.02f,-.13f,-.19f}*lower+V{-.10f,-.04f,-.12f}*reach;
+ solve(j[7],hold,{.3f,0,-1},.26f,.25f,j[8],j[9]);
+ solve(j[4],support,{-.3f,0,-1},.26f,.25f,j[5],j[6]);
+}
 template<class Emit> void proxy(const Pose&p,Emit emit){
  constexpr int slices=8;
  for(auto b:bones){V a=p.j[b.a],z=p.j[b.b],dir=unit(z-a),u=unit(cross(dir,std::abs(dir.z)>.9f?V{1,0,0}:V{0,0,1}))*b.radius,v=unit(cross(dir,u))*b.radius;
