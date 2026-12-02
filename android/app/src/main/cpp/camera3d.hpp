@@ -9,6 +9,17 @@ inline V operator-(V a,V b){return {a.x-b.x,a.y-b.y,a.z-b.z};}
 inline V operator*(V a,float b){return {a.x*b,a.y*b,a.z*b};}
 inline float dot(V a,V b){return a.x*b.x+a.y*b.y+a.z*b.z;}
 inline constexpr float pi=3.141592653589793f,characterScale=.76f;
+// Exponential follow and shortest-arc orbit, independent of frame rate.
+struct Follow {
+ float x=0,y=0,yaw=0,distance=330;bool ready=false;
+ void reset(){ready=false;}
+ void step(float tx,float ty,float angle,float range,float dt){
+  if(!ready){x=tx;y=ty;yaw=angle;distance=range;ready=true;return;}
+  float t=std::clamp(dt,0.f,.1f),a=1-std::exp(-12.f*t),b=1-std::exp(-9.f*t);
+  x+=(tx-x)*a;y+=(ty-y)*a;distance+=(range-distance)*b;
+  yaw=std::remainder(yaw+std::remainder(angle-yaw,2*pi)*b,2*pi);
+ }
+};
 struct Camera {
  V eye{},right{},up{},forward{},target{};float aspect=1,tanHalf=.46630766f,nearZ=4,farZ=1800;
  void configure(float x,float y,float yaw,float distance,float ratio){
