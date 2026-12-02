@@ -16,7 +16,7 @@
 #include "lighting.hpp"
 #include <android/log.h>
 namespace {
-port::Game game;const port::TrafficGeometry trafficArt;port::Input input;port::FixedClock sim;int W=1,H=1;bool started=false;port::Menu menu;float tour=0;float zoom=1.48f,viewX=0,viewY=0,viewW=1,viewH=1,fps=0,perfTime=0;int perfFrames=0,totalFrames=0;bool showMap=true,showRig=false,articulatedMode=true,rigLogged=false,firePending=false;float telemetryTime=0;int reportedAmmo=-1;skeleton::Ragdoll ragdoll;animation::Clock animClock;std::vector<GLuint> tex;auto last=std::chrono::steady_clock::now();
+port::Game game;const port::TrafficGeometry trafficArt;port::Input input;port::FixedClock sim;int W=1,H=1;bool started=false;port::Menu menu;float tour=0;float zoom=1.48f,viewX=0,viewY=0,viewW=1,viewH=1,fps=0,perfTime=0;int perfFrames=0,totalFrames=0;bool showMap=true,showRig=false,articulatedMode=true,rigLogged=false,firePending=false;float telemetryTime=0;int reportedAmmo=-1;skeleton::Ragdoll ragdoll;animation::Clock animClock;rigvisual::Direction rigDirection;std::vector<GLuint> tex;auto last=std::chrono::steady_clock::now();
 void color(float r,float g,float b,float a=1){glColor4f(r,g,b,a);}
 void quad(float x,float y,float w,float h,int t=-1,bool flip=false){
  GLfloat v[]={x,y,x+w,y,x+w,y+h,x,y+h};glVertexPointer(2,GL_FLOAT,0,v);
@@ -45,11 +45,12 @@ void actor(const char* key,float x,float y,float angle,int state,float phase,boo
  if(!dead&&port::eq(key,"player")){color(.13f,.82f,.93f);glLineWidth(2);ring(x,y+16,15,7);}
 }
 bool drawArticulated(const skeleton::Pose& p,float x,float y,float heading,bool armed,float hit){
- auto cards=articulated::cards(p,heading,armed);if(cards.size()!=(armed?16u:15u))return false;
+ float daylight=1.f-port::night(game.clock),sunAngle=(port::dayHour(game.clock)-6.f)*rigvisual::pi/12.f;
+ auto cards=articulated::cards(p,heading,armed,rigDirection.choose(heading),daylight,sunAngle);if(cards.size()!=(armed?16u:15u))return false;
  for(auto&c:cards)if(c.tex<0||c.tex>=int(tex.size())||!tex[c.tex])return false;
  auto shadow=articulated::meshShadow(p,heading);if(!shadow.empty()){std::vector<GLfloat> v;v.reserve(shadow.size()*12);for(auto q:shadow){float l=x+q.l,r=x+q.r,t=y+12+q.y0,b=y+12+q.y1;v.insert(v.end(),{l,t,r,t,r,b,l,t,r,b,l,b});}color(0,0,0,.23f);glVertexPointer(2,GL_FLOAT,0,v.data());glDrawArrays(GL_TRIANGLES,0,GLsizei(v.size()/2));}
  glEnable(GL_TEXTURE_2D);glEnableClientState(GL_TEXTURE_COORD_ARRAY);color(1,hit>0?.65f:1,hit>0?.65f:1);
- for(auto&c:cards){auto m=original::textures[c.tex];float u=float(m.w)/m.tw,k=float(m.h)/m.th;GLfloat uv[]={0,0,u,0,u,k,0,k},v[8];for(int i=0;i<4;i++){v[i*2]=x+c.corners[i].x;v[i*2+1]=y+16+c.corners[i].y;}
+ for(auto&c:cards){color(c.light,c.light*(hit>0?.65f:1.f),c.light*(hit>0?.65f:1.f));auto m=original::textures[c.tex];float u=float(m.w)/m.tw,k=float(m.h)/m.th;GLfloat uv[]={0,0,u,0,u,k,0,k},v[8];for(int i=0;i<4;i++){v[i*2]=x+c.corners[i].x;v[i*2+1]=y+16+c.corners[i].y;}
   glBindTexture(GL_TEXTURE_2D,tex[c.tex]);glTexCoordPointer(2,GL_FLOAT,0,uv);glVertexPointer(2,GL_FLOAT,0,v);glDrawArrays(GL_TRIANGLE_FAN,0,4);}
  glDisableClientState(GL_TEXTURE_COORD_ARRAY);glDisable(GL_TEXTURE_2D);color(.13f,.82f,.93f);glLineWidth(2);ring(x,y+16,15,7);
  if(!rigLogged){rigLogged=true;__android_log_print(ANDROID_LOG_INFO,"GTA","ARTICULATED_RENDER cards=%zu joints=16 shadow_triangles=%d rig=%s",cards.size(),skinproxy::triangles,original::rigIdentity);}return true;
@@ -74,11 +75,11 @@ extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nat
 extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nativeToggle(JNIEnv*,jclass,jint a){
  auto p=menu.phase(game.stats.health);
  auto clear=[](){input={};firePending=false;game.releaseAim();sim.reset();};
- auto logStart=[](){animClock.reset(game.walk);telemetryTime=0;reportedAmmo=game.stats.pistol;__android_log_print(ANDROID_LOG_INFO,"GTA","GAMEPLAY_START x=%.2f y=%.2f ammo=%d",game.x,game.y,game.stats.pistol);};
+ auto logStart=[](){rigDirection.reset();animClock.reset(game.walk);telemetryTime=0;reportedAmmo=game.stats.pistol;__android_log_print(ANDROID_LOG_INFO,"GTA","GAMEPLAY_START x=%.2f y=%.2f ammo=%d",game.x,game.y,game.stats.pistol);};
  if(a==13){clear();ragdoll.reset();rigLogged=false;game.startFreeRoam();menu.start();logStart();return;}
  if(a==14){clear();game.reset();menu.returnTitle();return;}
  if(a==15||a==5){clear();ragdoll.reset();rigLogged=false;game.startFreeRoam();menu.start();logStart();return;}
- if(a==10){game.muted=!game.muted;return;}if(a==11){showMap=!showMap;return;}if(a==12){articulatedMode=!articulatedMode;game.stance.reset();rigLogged=false;__android_log_print(ANDROID_LOG_INFO,"GTA","ART_MODE %d",int(articulatedMode));return;}if(a==16){showRig=!showRig;return;}
+ if(a==10){game.muted=!game.muted;return;}if(a==11){showMap=!showMap;return;}if(a==12){articulatedMode=!articulatedMode;rigDirection.reset();game.stance.reset();rigLogged=false;__android_log_print(ANDROID_LOG_INFO,"GTA","ART_MODE %d",int(articulatedMode));return;}if(a==16){showRig=!showRig;return;}
  if(a==0){clear();menu.toggle(game.stats.health);__android_log_print(ANDROID_LOG_INFO,"GTA","PHASE_CHANGE %d elapsed=%.2f",int(menu.phase(game.stats.health)),game.stats.elapsed);return;}
  if(p!=port::Phase::Playing)return;
  if(a==17||a==18){if(articulatedMode&&game.inCar<0){bool ok=a==17?game.stance.jump():game.stance.toggleCrouch();if(ok)__android_log_print(ANDROID_LOG_INFO,"GTA","POSTURE action=%d crouch=%d",a,int(game.stance.crouchTarget));}return;}
