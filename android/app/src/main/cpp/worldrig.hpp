@@ -90,7 +90,7 @@ inline std::vector<Surface> surfaces(const Pose& pose,float x,float y,float head
   float f=1.f,mirror=flip;
   if(a==6||a==9){
    V axis=j[a]-j[a-1];float px=camera3d::dot(axis,cam.right),py=-camera3d::dot(axis,cam.up);
-   down=unit(cam.right*px+cam.up*(-py),down);right=unit(cross(down,cam.forward),cam.right);right=align(right,cam.right);
+   down=unit(cam.right*px+cam.up*(-py),down);right=unit(cross(cam.forward,down),cam.right);
   }
   if(name=="gun"){
    V forward{std::cos(heading),std::sin(heading),0};
@@ -125,7 +125,7 @@ inline std::vector<Surface> surfaces(const Pose& pose,float x,float y,float head
 // World-space shadow projection; camera orbit never changes its direction.
 inline std::vector<shadowmask::Quad> shadow(const Pose& p,float heading,float sunAngle){
  shadowmask::Mask mask;float dx=.65f*std::cos(sunAngle),dy=.65f*std::sin(sunAngle);
- auto project=[&](skeleton::V a){auto v=joint(a,0,0,heading);return shadowmask::P{v.x+v.z*dx,v.y+v.z*dy};};
+ auto project=[&](skeleton::V a){auto v=joint(a,0,0,heading);return shadowmask::Point{v.x+v.z*dx,v.y+v.z*dy};};
  skinproxy::mesh(p,[&](auto a,auto b,auto c){mask.add(project(a),project(b),project(c));});
  return mask.finish();
 }
