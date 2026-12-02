@@ -40,5 +40,10 @@ capture jump 3 0 0 90 0.45 1
 capture aim 5 0 0 90 0.4 0
 capture reload 6 0 0 0 0.4 0
 capture reference 0 2 0 0 0.0 0
+capture gait_contact_compare 1 4 0 90 0.0 0
+capture gait_passing_compare 1 4 0 90 0.275 0
+capture gait_opposite_compare 1 4 0 90 0.55 0
+capture run_compare 2 4 1 45 0.18 0
+capture crouch_compare 4 4 0 90 0.35 0
 adb shell dumpsys meminfo "$pkg" > character-lab/evidence/memory.txt
-echo "10 fixed-pose screenshots collected. Visual approval remains manual."
+echo "15 fixed-pose screenshots collected. Visual approval remains manual."
