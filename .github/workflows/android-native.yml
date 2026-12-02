@@ -3,9 +3,17 @@ on:
   push:
     branches: [android-native]
   workflow_dispatch:
+    inputs:
+      rig:
+        description: 'Character rig to validate'
+        type: choice
+        options: [adrian, prototype]
+        default: adrian
 jobs:
   build:
     runs-on: ubuntu-24.04
+    env:
+      RIG_VARIANT: ${{ inputs.rig || 'adrian' }}
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -16,6 +24,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Standalone rig regression tests
+        run: |
+          mkdir -p android-validation
+          set -o pipefail
+          for suite in rigvisual vertical billboard; do
+            g++ -std=c++17 -O2 -Wall -Wextra android/tests/${suite}_test.cpp -o /tmp/${suite}_test
+            /tmp/${suite}_test | tee android-validation/${suite}-test.txt
+          done
       - name: Original dependencies and tests
         run: |
           bun install --frozen-lockfile
@@ -29,7 +45,11 @@ jobs:
           bun run preview --host 127.0.0.1 --port 4173 > /tmp/gta-preview.log 2>&1 &
           for i in $(seq 1 45); do curl -fsS http://127.0.0.1:4173/ >/dev/null && break; sleep 1; done
           bun android/tools/export-city.ts
-          bun android/tools/export-original.ts
+          if [ "$RIG_VARIANT" = adrian ]; then
+            ADRIAN_ATLAS=android/adrian-assets/atlas-repaired.json ADRIAN_PIXEL_SCALE=1 bun android/tools/export-original.ts
+          else
+            bun android/tools/export-original.ts
+          fi
           python3 android/tools/export-audio.py
       - name: Native reference tests
         run: |
@@ -58,7 +78,7 @@ jobs:
         run: gradle -p android :app:assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
-          name: GTA-native-original-arm64
+          name: GTA-native-${{ inputs.rig || 'adrian' }}-arm64
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
       - name: Build emulator test APK
@@ -75,6 +95,8 @@ jobs:
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    env:
+      EXPECTED_RIG: ${{ (inputs.rig || 'adrian') == 'adrian' && 'adrian-candidate' || 'approved-prototype' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
