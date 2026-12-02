@@ -1,0 +1,4 @@
+#include "../app/src/main/cpp/camera3d.hpp"
+#include <cassert>
+#include <iostream>
+int main(){using namespace camera3d;int n=0;float maxError=0;for(float ratio:{.5625f,1.f,1.77778f,2.2222f})for(int angle=0;angle<360;angle++)for(float distance:{250.f,330.f,450.f}){Camera c;c.configure(1000,800,angle*pi/180,distance,ratio);float x,y;assert(c.project(c.target,x,y)&&std::abs(x)<.00001f&&std::abs(y)<.00001f);n++;assert(std::abs(dot(c.right,c.up))<1e-5f&&std::abs(dot(c.right,c.forward))<1e-5f&&std::abs(dot(c.up,c.forward))<1e-5f);n++;for(float nx:{-.8f,0.f,.8f})for(float ny:{-.8f,0.f,.8f}){V p;assert(c.ground(nx,ny,p));assert(std::abs(p.z)<.001f);assert(c.project(p,x,y));float err=std::max(std::abs(nx-x),std::abs(ny-y));maxError=std::max(maxError,err);assert(err<.0001f);n+=4;}}std::cout<<n<<" checks passed; max error "<<maxError<<'\n';}
