@@ -3,6 +3,7 @@
 #include "boneframe.hpp"
 #include "shadowmask.hpp"
 #include "skinproxy.hpp"
+#include "rigvisual.hpp"
 #include "generated/original.hpp"
 #include <vector>
 #include <string>
@@ -23,7 +24,7 @@ struct View {
  float depth(V v)const{return c*v.x+s*v.y;}
  P shadow(V v)const{return {scale*(-s*v.x+c*v.y+.42f*v.z),scale*.45f*(c*v.x+s*v.y+.25f*v.z)};}
 };
-struct Card {int tex;std::array<P,4> corners;float layer;};
+struct Card {int tex;std::array<P,4> corners;float layer;float light=1.f;};
 inline const original::RigPart* part(const std::string& name){for(auto& p:original::rigParts)if(name==p.name)return &p;return nullptr;}
 inline Card build(const original::RigPart&p,P anchor,P target,float flip,float order,bool stretch){
  P src{p.ex*flip*artScale,p.ey*artScale},dst=target-anchor;
@@ -53,15 +54,33 @@ inline float chainDepth(const View&v,const Pose&p,int a){
 }
 // Separate the leg ordering from the arms. Keep the waistband over both thigh roots.
 // A forward-reaching arm can cover the shirt even when the opposite arm also reaches forward.
-inline std::vector<Card> cards(const Pose& pose,float heading,bool armed){
- View v(heading);auto&j=pose.j;char dir=direction(v);std::string prefix(1,dir);
- float flip=dir=='S'&&v.c<0?-1.f:1.f;
+inline std::vector<Card> cards(const Pose& pose,float heading,bool armed,int sector=-1,float daylight=0.f,float sunAngle=0.f){
+ View v(heading);auto&j=pose.j;char dir=sector<0?direction(v):rigvisual::textureDirection(sector);std::string prefix(1,dir);
+ float flip=sector<0?(dir=='S'&&v.c<0?-1.f:1.f):rigvisual::textureFlip(sector);
  std::vector<Card> out;out.reserve(16);
  auto put=[&](std::string name,int a,int b,float order){if(auto p=part(name)){
   P root=v.project(j[a]);P target=root;
   if(b>=0){auto f=boneframe::from(j[a],j[b]);target=v.project(boneframe::world(f,{0,f.length,0}));}
   Card card=build(*p,root,target,flip,order,b>=0);
   if(a==2&&b<0){auto f=boneframe::from(j[2],j[3]);orientTerminal(card,root,v.project(f.origin+f.y*f.length)-root,{0,-1},1.05f);}
+  V axis=b>=0?j[b]-j[a]:V{0,0,1};
+  if(a==2&&b<0)axis=j[3]-j[2];
+  if(b<0&&name!="gun"&&(a==6||a==9||a==12||a==15)){
+   axis=j[a]-j[a-1];
+   bool hand=a==6||a==9;
+   orientTerminal(card,root,v.project(j[a])-v.project(j[a-1]),{0,1},hand?2.35f:.48f);
+  }
+  if(name=="gun"){
+   // The atlas pistol points right; keep the grip anchored at the wrist.
+   axis={0,1,0};
+   P f=v.project(j[a]+axis)-root;
+   float horizontal=std::clamp(std::abs(v.c),.23f,1.f);
+   float gunFlip=v.c<0?-1.f:1.f;
+   card=build(*p,root,root,gunFlip,order,false);
+   for(auto& q:card.corners)q.x=root.x+(q.x-root.x)*horizontal;
+   orientTerminal(card,root,f,{gunFlip,0},.8f);
+  }
+  card.light=rigvisual::shade(axis,heading,daylight,sunAngle);
   out.push_back(card);
  }};
  float torsoDepth=(v.depth(j[1])+v.depth(j[2]))*.5f;
