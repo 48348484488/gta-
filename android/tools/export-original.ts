@@ -145,7 +145,7 @@ try {
  h+=arr('Color','particleColors',PARTICLE_COLORS.map(c=>'{'+[1,3,5].map(i=>f(parseInt(c.slice(i,i+2),16)/255)).join(',')+'}'));
  h+='struct Shutter {int building;float x,y,w,h;bool house;};\n';
  h+=arr('Shutter','shutters',CITY_DOORWAYS.flatMap(d=>{const i=CITY_BUILDINGS.findIndex(b=>b.id===d.buildingId);if(i<0)return [];const b=CITY_BUILDINGS[i];if(d.side==='north'&&!b.openInterior)return [];const horiz=d.side==='north'||d.side==='south',span=Math.min(28,Math.max(14,(horiz?d.w:d.h)-8));const x=horiz?Math.round(d.cx-span*.5):d.side==='west'?d.x:d.x+d.w-6,y=horiz?(d.side==='north'?d.y:d.y+d.h-6):Math.round(d.cy-span*.5);return ['{'+[i,...[x,y,horiz?span:6,horiz?6:span].map(f),b.kind==='house'||b.id==='safehouse'?'true':'false'].join(',')+'}'];}));
- h+='inline constexpr const char* rigIdentity='+quote(override?'adrian-candidate':'approved-prototype')+';\n';
+ h+='inline constexpr const char* rigIdentity='+quote(override?.endsWith('atlas-v10.json')?'adrian-v10':override?'adrian-candidate':'approved-prototype')+';\n';
  h+='struct RigPart {const char* name;int tex;float w,h,px,py,ex,ey;bool segment;};\n';
  h+=arr('RigPart','rigParts',Object.entries(atlas).map(([name,t]:[string,any])=>'{'+[quote(name),idx('rig_'+name),...[t.w,t.h,...t.p,...(t.end||[0,0])].map(f),t.end?'true':'false'].join(',')+'}'));
  h+='}\n';writeFileSync(gen+'/original.hpp',h);
