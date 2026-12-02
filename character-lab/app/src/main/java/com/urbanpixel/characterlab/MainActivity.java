@@ -50,20 +50,21 @@ public class MainActivity extends Activity {
  boolean fixed=getIntent().hasExtra("time");float start=getIntent().getFloatExtra("time",0);yaw=getIntent().getFloatExtra("yaw",180);playing=!fixed;
  LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.HORIZONTAL);root.setBackgroundColor(0xff202b36);
  LinearLayout left=new LinearLayout(this);left.setOrientation(LinearLayout.VERTICAL);root.addView(left,new LinearLayout.LayoutParams(0,-1,1));
- status=label("ADRIAN CHARACTER LAB  /  V1");left.addView(status);
+ status=label("ADRIAN CHARACTER LAB  /  V2");left.addView(status);
  gl=new GLSurfaceView(this);gl.setEGLContextClientVersion(1);gl.setEGLConfigChooser(8,8,8,8,16,0);gl.setPreserveEGLContextOnPause(true);
  final float initialYaw=yaw;
  gl.setRenderer(new GLSurfaceView.Renderer(){
  public void onSurfaceCreated(GL10 g,EGLConfig c){init(load(g));control(0,a);control(6,m);control(5,d);control(8,s);control(3,initialYaw);control(1,fixed?0:1);control(2,start);}
  public void onSurfaceChanged(GL10 g,int w,int h){size(w,h);}
- public void onDrawFrame(GL10 g){draw();long now=android.os.SystemClock.uptimeMillis();if(now-lastUpdate>100&&queued.compareAndSet(false,true)){lastUpdate=now;float t=time(),len=length();runOnUiThread(()->{try{duration=len;if(!dragging)timeline.setProgress(Math.round(t/len*1000));status.setText(String.format(java.util.Locale.US,"ADRIAN LAB V1   |   %.2f / %.2f s   |   Frame %d",t,len,(int)(t*30)));}finally{queued.set(false);}});}}
+ public void onDrawFrame(GL10 g){draw();long now=android.os.SystemClock.uptimeMillis();if(now-lastUpdate>100&&queued.compareAndSet(false,true)){lastUpdate=now;float t=time(),len=length();runOnUiThread(()->{try{duration=len;if(!dragging)timeline.setProgress(Math.round(t/len*1000));status.setText(String.format(java.util.Locale.US,"ADRIAN LAB V2   |   %.2f / %.2f s   |   Frame %d",t,len,(int)(t*30)));}finally{queued.set(false);}});}}
  });
  left.addView(gl,new LinearLayout.LayoutParams(-1,0,1));
  timeline=new SeekBar(this);timeline.setContentDescription("Timeline");timeline.setMax(1000);left.addView(timeline);timeline.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar b){dragging=true;playing=false;send(1,0);}public void onStopTrackingTouch(SeekBar b){dragging=false;}public void onProgressChanged(SeekBar b,int p,boolean user){if(user)send(2,p/1000f*duration);}});
  LinearLayout actions=new LinearLayout(this);left.addView(actions);actions.addView(button("Play / pausa",()->{playing=!playing;send(1,playing?1:0);}));actions.addView(button("-1 frame",()->{playing=false;send(10,-1);}));actions.addView(button("+1 frame",()->{playing=false;send(10,1);}));actions.addView(button("Reiniciar",()->send(2,0)));
  ScrollView scroll=new ScrollView(this);root.addView(scroll,new LinearLayout.LayoutParams(dp(192),-1));panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(6),0,dp(6),dp(4));scroll.addView(panel);
- choice("Animação",new String[]{"Parado","Andar","Correr","Pular","Andar agachado","Mira / disparo","Recarga","Andar armado"},a,i->{if(!fixed)send(0,i);});
- choice("Renderizador",new String[]{"V11 - malha","Projeção antiga","Arte inteira (estática)","Comparar: antiga | V11"},m,i->send(6,i));
+ choice("Animação",new String[]{"Parado","Andar","Correr","Pular","Andar agachado","Mira / disparo","Recarga","Andar armado"},a,i->{if(i!=a||!fixed)send(0,i);});
+ choice("Renderizador",new String[]{"V11 - malha","Projeção antiga","Arte inteira (estática)","Comparar: projeção | V11","Comparar: marcha V1 | V2"},m,i->send(6,i));
+ choice("Movimento",new String[]{"V2 - poses chave","V1 - procedural"},0,i->send(12,i==0?1:0));
  choice("Diagnóstico",new String[]{"Desligado","Ossos + pivôs","Ossos","Pivôs","Malha de textura"},d,i->send(5,i));
  slider("Órbita 360°",360,Math.round(yaw),i->{yaw=i;send(3,i);});slider("Distância",125,25,i->send(4,85+i));slider("Direção do personagem",360,90,i->send(11,i));
  choice("Velocidade",new String[]{"0.25x","0.5x","1x","2x"},2,i->send(7,new float[]{.25f,.5f,1,2}[i]));
