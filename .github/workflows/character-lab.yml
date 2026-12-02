@@ -1,24 +1,17 @@
 name: Character Lab Android
 on:
-  push:
-    branches: [character-lab]
-    paths: ['character-lab/**', '.github/workflows/character-lab.yml']
   pull_request:
     branches: [character-lab]
     paths: ['character-lab/**', '.github/workflows/character-lab.yml']
   workflow_dispatch:
+concurrency:
+  group: character-lab-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 jobs:
-  build:
+  visual:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
       - name: Export character-only atlas
         run: |
           python3 -m venv /tmp/lab-venv
@@ -50,6 +43,30 @@ jobs:
           name: Character-Lab-CPU-visual-comparison
           path: character-lab/evidence/cpu-*.png
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Character-Lab-regressions
+          path: character-lab/evidence/*.txt
+          if-no-files-found: warn
+  build:
+    needs: visual
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Generate identical atlas for Android
+        run: |
+          python3 -m venv /tmp/lab-venv
+          /tmp/lab-venv/bin/pip install Pillow==11.3.0
+          /tmp/lab-venv/bin/python character-lab/tools/export_rig.py
+          mkdir -p character-lab/evidence
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools'
@@ -71,12 +88,6 @@ jobs:
           name: Character-Lab-emulator
           path: character-lab/evidence/lab-emulator.apk
           if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: Character-Lab-regressions
-          path: character-lab/evidence/*.txt
-          if-no-files-found: warn
   runtime:
     needs: build
     runs-on: ubuntu-24.04
