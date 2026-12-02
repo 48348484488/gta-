@@ -4,13 +4,14 @@
 #include <chrono>
 #include "worldrig.hpp"
 #include "posture.hpp"
+#include "labmotion.hpp"
 namespace {
 using V=camera3d::V;
 using skeleton::Pose;
 constexpr float pi=camera3d::pi;
 int W=1,H=1,mode=0,debug=0,scene=0,anim=0;
 float yaw=pi,heading=pi/2,dist=110,speed=1,t=0;
-bool playing=true,shadowOn=true,logged=false;
+bool playing=true,shadowOn=true,logged=false,keyframed=true;
 std::vector<GLuint> tex;
 auto last=std::chrono::steady_clock::now();
 void color(float r,float g,float b,float a=1){glColor4f(r,g,b,a);}
@@ -24,7 +25,8 @@ void block(float x,float y,float w,float h,float z){
  color(.82f,.84f,.83f);quad({x,y,z},{x+w,y,z},{x+w,y+h,z},{x,y+h,z});
 }
 float duration(){return anim==1?1.10f:anim==2?.72f:anim==3?.96f:anim==4?1.4f:anim==5?1.25f:anim==6?.85f:anim==7?1.5f:2.f;}
-Pose pose(){
+Pose pose(bool improved){
+ if(improved&&(anim==1||anim==2||anim==4||anim==7)){auto g=anim==2?labmotion::Gait::Run:anim==4?labmotion::Gait::Crouch:labmotion::Gait::Walk;return labmotion::sample(g,t/duration(),anim==7);}
  float u=t/duration();bool armed=anim>=5;
  float movement=anim==1?175:anim==2?245:anim==4?91:anim==7?175:0;
  float reload=anim==6?u:-1;
@@ -67,7 +69,7 @@ void render(const Pose& p,int variant,int x,int w){
 }
 extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_characterlab_MainActivity_init(JNIEnv* e,jclass,jintArray ids){std::vector<jint> v(e->GetArrayLength(ids));e->GetIntArrayRegion(ids,0,v.size(),v.data());tex.assign(v.begin(),v.end());int missing=0;for(auto id:tex)if(!id)missing++;glEnableClientState(GL_VERTEX_ARRAY);glClearColor(.53f,.61f,.65f,1);logged=false;last=std::chrono::steady_clock::now();__android_log_print(ANDROID_LOG_INFO,"LAB","LAB_TEXTURES %zu missing=%d",tex.size(),missing);}
 extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_characterlab_MainActivity_size(JNIEnv*,jclass,jint w,jint h){W=std::max(1,int(w));H=std::max(1,int(h));}
-extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_characterlab_MainActivity_control(JNIEnv*,jclass,jint key,jfloat val){switch(key){case 0:anim=std::clamp(int(val),0,7);t=0;break;case 1:playing=val!=0;break;case 2:t=std::fmod(std::max(0.f,val),duration());break;case 3:yaw=val*pi/180;break;case 4:dist=std::clamp(float(val),85.f,210.f);break;case 5:debug=std::clamp(int(val),0,4);break;case 6:mode=std::clamp(int(val),0,3);break;case 7:speed=std::clamp(float(val),.25f,2.f);break;case 8:scene=val!=0;break;case 9:shadowOn=val!=0;break;case 10:t=std::clamp(t+val/30,0.f,duration()-.00001f);playing=false;break;case 11:heading=val*pi/180;break;}logged=false;}
-extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_characterlab_MainActivity_draw(JNIEnv*,jclass){auto now=std::chrono::steady_clock::now();float dt=std::chrono::duration<float>(now-last).count();last=now;if(playing)t=std::fmod(t+std::clamp(dt,0.f,.05f)*speed,duration());glDepthMask(GL_TRUE);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);auto p=pose();if(mode==3){render(p,1,0,W/2);render(p,0,W/2,W-W/2);}else render(p,mode,0,W);if(!logged&&tex.size()==46&&std::all_of(tex.begin(),tex.end(),[](auto a){return a!=0;})){__android_log_print(ANDROID_LOG_INFO,"LAB","LAB_RENDER anim=%d view=%d debug=%d yaw=%.0f t=%.3f",anim,mode,debug,yaw*180/pi,t);logged=true;}}
+extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_characterlab_MainActivity_control(JNIEnv*,jclass,jint key,jfloat val){switch(key){case 0:anim=std::clamp(int(val),0,7);t=0;break;case 1:playing=val!=0;break;case 2:t=std::fmod(std::max(0.f,val),duration());break;case 3:yaw=val*pi/180;break;case 4:dist=std::clamp(float(val),85.f,210.f);break;case 5:debug=std::clamp(int(val),0,4);break;case 6:mode=std::clamp(int(val),0,4);break;case 7:speed=std::clamp(float(val),.25f,2.f);break;case 8:scene=val!=0;break;case 9:shadowOn=val!=0;break;case 10:t=std::clamp(t+val/30,0.f,duration()-.00001f);playing=false;break;case 11:heading=val*pi/180;break;case 12:keyframed=val!=0;break;}logged=false;}
+extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_characterlab_MainActivity_draw(JNIEnv*,jclass){auto now=std::chrono::steady_clock::now();float dt=std::chrono::duration<float>(now-last).count();last=now;if(playing)t=std::fmod(t+std::clamp(dt,0.f,.05f)*speed,duration());glDepthMask(GL_TRUE);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);auto p=pose(keyframed);if(mode==3){render(p,1,0,W/2);render(p,0,W/2,W-W/2);}else if(mode==4){render(pose(false),0,0,W/2);render(pose(true),0,W/2,W-W/2);}else render(p,mode,0,W);if(!logged&&tex.size()==46&&std::all_of(tex.begin(),tex.end(),[](auto a){return a!=0;})){__android_log_print(ANDROID_LOG_INFO,"LAB","LAB_RENDER anim=%d view=%d debug=%d yaw=%.0f t=%.3f motion=%s",anim,mode,debug,yaw*180/pi,t,keyframed?"keyframe":"legacy");logged=true;}}
 extern "C" JNIEXPORT jfloat JNICALL Java_com_urbanpixel_characterlab_MainActivity_time(JNIEnv*,jclass){return t;}
 extern "C" JNIEXPORT jfloat JNICALL Java_com_urbanpixel_characterlab_MainActivity_length(JNIEnv*,jclass){return duration();}
