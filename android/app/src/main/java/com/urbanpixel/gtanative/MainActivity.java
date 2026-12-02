@@ -53,7 +53,7 @@ public class MainActivity extends Activity {
  void styleButton(Button b,String label){b.setText(label);b.setContentDescription(label);b.setSingleLine(true);b.setTextSize(11);b.setTextColor(0xffe2e8f0);b.setAllCaps(false);b.setMinHeight(dp(32));b.setMinimumHeight(dp(32));b.setMinWidth(dp(46));b.setMinimumWidth(dp(46));b.setPadding(dp(4),0,dp(4),0);android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setColor(0xcc0b101a);bg.setCornerRadius(dp(8));bg.setStroke(dp(1),0xff64748b);b.setBackground(bg);}
  int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
  Button action(String label,int code){
-  Button b=new Button(this);styleButton(b,label);b.setOnClickListener(v->{android.util.Log.i("GTA","UI_ACTION "+code);gl.queueEvent(()->nativeToggle(code));});return b;
+  Button b=new Button(this);styleButton(b,label);b.setOnClickListener(v->{android.util.Log.i("GTA","UI_ACTION "+code);gl.queueEvent(()->nativeToggle(code));});if(code==23)b.setOnLongClickListener(v->{gl.queueEvent(()->nativeToggle(24));return true;});return b;
  }
  Button hold(String label,int code){
   Button b=new Button(this);styleButton(b,label);b.setOnTouchListener((v,e)->{
