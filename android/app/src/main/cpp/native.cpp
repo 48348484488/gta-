@@ -46,7 +46,7 @@ void actor(const char* key,float x,float y,float angle,int state,float phase,boo
 bool drawArticulated(const skeleton::Pose& p,float x,float y,float heading,bool armed,float hit){
  auto cards=articulated::cards(p,heading,armed);if(cards.size()!=(armed?16u:15u))return false;
  for(auto&c:cards)if(c.tex<0||c.tex>=int(tex.size())||!tex[c.tex])return false;
- auto hull=articulated::shadow(p,heading);if(hull.size()>=3){std::vector<GLfloat> v;v.reserve(hull.size()*2);for(auto q:hull){v.push_back(x+q.x);v.push_back(y+12+q.y);}color(0,0,0,.23f);glVertexPointer(2,GL_FLOAT,0,v.data());glDrawArrays(GL_TRIANGLE_FAN,0,hull.size());}
+ auto shadow=articulated::meshShadow(p,heading);if(!shadow.empty()){std::vector<GLfloat> v;v.reserve(shadow.size()*12);for(auto q:shadow){float l=x+q.l,r=x+q.r,t=y+12+q.y0,b=y+12+q.y1;v.insert(v.end(),{l,t,r,t,r,b,l,t,r,b,l,b});}color(0,0,0,.23f);glVertexPointer(2,GL_FLOAT,0,v.data());glDrawArrays(GL_TRIANGLES,0,GLsizei(v.size()/2));}
  glEnable(GL_TEXTURE_2D);glEnableClientState(GL_TEXTURE_COORD_ARRAY);color(1,hit>0?.65f:1,hit>0?.65f:1);
  for(auto&c:cards){auto m=original::textures[c.tex];float u=float(m.w)/m.tw,k=float(m.h)/m.th;GLfloat uv[]={0,0,u,0,u,k,0,k},v[8];for(int i=0;i<4;i++){v[i*2]=x+c.corners[i].x;v[i*2+1]=y+16+c.corners[i].y;}
   glBindTexture(GL_TEXTURE_2D,tex[c.tex]);glTexCoordPointer(2,GL_FLOAT,0,uv);glVertexPointer(2,GL_FLOAT,0,v);glDrawArrays(GL_TRIANGLE_FAN,0,4);}
