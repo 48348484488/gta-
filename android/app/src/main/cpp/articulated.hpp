@@ -68,10 +68,11 @@ inline std::vector<P> shadow(const Pose&p,float heading){
  for(auto q:pts){while(hull.size()>=2&&cross2(hull.back()-hull[hull.size()-2],q-hull.back())<=0)hull.pop_back();hull.push_back(q);}
  size_t lower=hull.size();for(int i=int(pts.size())-2;i>=0;i--){auto q=pts[i];while(hull.size()>lower&&cross2(hull.back()-hull[hull.size()-2],q-hull.back())<=0)hull.pop_back();hull.push_back(q);}if(hull.size()>1)hull.pop_back();return hull;
 }
-inline Pose pose(float distance,float speed,bool aim,float relative,float clock,float recoil){
+inline Pose pose(float distance,float speed,bool aim,float relative,float clock,float recoil,float reload=-1.f){
  Pose p=skeleton::make(distance,speed,aim,relative);
  if(speed<1&&!aim){float breath=.012f*std::sin(clock*2.8f);for(int k=0;k<10;k++)p.j[k].z+=breath;}
- if(aim&&recoil>0){for(int k=0;k<2;k++){int a=4+k*3;V target=p.j[a+2]-V{-std::sin(relative),std::cos(relative),0}*(.035f*std::clamp(recoil,0.f,1.f));skeleton::solve(p.j[a],target,{k?.3f:-.3f,0,-1},.26f,.25f,p.j[a+1],p.j[a+2]);}}
+ if(aim&&reload<0&&recoil>0){for(int k=0;k<2;k++){int a=4+k*3;V target=p.j[a+2]-V{-std::sin(relative),std::cos(relative),0}*(.035f*std::clamp(recoil,0.f,1.f));skeleton::solve(p.j[a],target,{k?.3f:-.3f,0,-1},.26f,.25f,p.j[a+1],p.j[a+2]);}}
+ if(aim&&reload>=0)skeleton::reloadPose(p,reload);
  return p;
 }
 }
