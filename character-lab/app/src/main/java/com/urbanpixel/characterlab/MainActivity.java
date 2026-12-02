@@ -35,7 +35,7 @@ public class MainActivity extends Activity {
  void choice(String title,String[] values,int initial,java.util.function.IntConsumer callback){
  panel.addView(label(title));Spinner spinner=new Spinner(this);spinner.setContentDescription(title);
  ArrayAdapter<String> a=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,values);a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);spinner.setAdapter(a);spinner.setSelection(initial);
- spinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){public void onNothingSelected(AdapterView<?> p){}public void onItemSelected(AdapterView<?> p,View v,int i,long id){callback.accept(i);}});panel.addView(spinner,new LinearLayout.LayoutParams(-1,dp(34)));
+ spinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){boolean first=true;public void onNothingSelected(AdapterView<?> p){}public void onItemSelected(AdapterView<?> p,View v,int i,long id){if(first){first=false;if(i==initial)return;}callback.accept(i);}});panel.addView(spinner,new LinearLayout.LayoutParams(-1,dp(34)));
  }
  void slider(String title,int max,int initial,java.util.function.IntConsumer callback){panel.addView(label(title));SeekBar b=new SeekBar(this);b.setContentDescription(title);b.setMax(max);b.setProgress(initial);b.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar s){}public void onStopTrackingTouch(SeekBar s){}public void onProgressChanged(SeekBar s,int v,boolean user){if(user)callback.accept(v);}});panel.addView(b);}
  int[] load(GL10 g){
@@ -59,10 +59,10 @@ public class MainActivity extends Activity {
  public void onDrawFrame(GL10 g){draw();long now=android.os.SystemClock.uptimeMillis();if(now-lastUpdate>100&&queued.compareAndSet(false,true)){lastUpdate=now;float t=time(),len=length();runOnUiThread(()->{try{duration=len;if(!dragging)timeline.setProgress(Math.round(t/len*1000));status.setText(String.format(java.util.Locale.US,"ADRIAN LAB V2   |   %.2f / %.2f s   |   Frame %d",t,len,(int)(t*30)));}finally{queued.set(false);}});}}
  });
  left.addView(gl,new LinearLayout.LayoutParams(-1,0,1));
- timeline=new SeekBar(this);timeline.setContentDescription("Timeline");timeline.setMax(1000);left.addView(timeline);timeline.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar b){dragging=true;playing=false;send(1,0);}public void onStopTrackingTouch(SeekBar b){dragging=false;}public void onProgressChanged(SeekBar b,int p,boolean user){if(user)send(2,p/1000f*duration);}});
+ timeline=new SeekBar(this);timeline.setContentDescription("Timeline");timeline.setMax(1000);left.addView(timeline);timeline.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar b){dragging=true;playing=false;send(1,0);}public void onStopTrackingTouch(SeekBar b){dragging=false;}public void onProgressChanged(SeekBar b,int p,boolean user){if(user)send(2,Math.min(p/1000f*duration,duration-.0001f));}});
  LinearLayout actions=new LinearLayout(this);left.addView(actions);actions.addView(button("Play / pausa",()->{playing=!playing;send(1,playing?1:0);}));actions.addView(button("-1 frame",()->{playing=false;send(10,-1);}));actions.addView(button("+1 frame",()->{playing=false;send(10,1);}));actions.addView(button("Reiniciar",()->send(2,0)));
  ScrollView scroll=new ScrollView(this);root.addView(scroll,new LinearLayout.LayoutParams(dp(192),-1));panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(6),0,dp(6),dp(4));scroll.addView(panel);
- choice("Animação",new String[]{"Parado","Andar","Correr","Pular","Andar agachado","Mira / disparo","Recarga","Andar armado"},a,i->{if(i!=a||!fixed)send(0,i);});
+ choice("Animação",new String[]{"Parado","Andar","Correr","Pular","Andar agachado","Mira / disparo","Recarga","Andar armado"},a,i->send(0,i));
  choice("Renderizador",new String[]{"V11 - malha","Projeção antiga","Arte inteira (estática)","Comparar: projeção | V11","Comparar: marcha V1 | V2"},m,i->send(6,i));
  choice("Movimento",new String[]{"V2 - poses chave","V1 - procedural"},0,i->send(12,i==0?1:0));
  choice("Diagnóstico",new String[]{"Desligado","Ossos + pivôs","Ossos","Pivôs","Malha de textura"},d,i->send(5,i));
