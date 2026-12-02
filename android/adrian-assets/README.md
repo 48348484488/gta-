@@ -25,3 +25,12 @@ The parts already have the intended integer 2x enlargement baked in. Do not appl
 
 ## Joint projection regression
 Renderer commit daa87253 corrects image-space front/back handedness, matches projected bone endpoints instead of clamping normal foreshortening at 35%, and independently sorts the arms and legs (both thigh roots below the pelvis). A minimum 1.5% scale remains for edge-on degeneracy. Local isolated C++17 test using the actual 26 segment records from this candidate: 13,317 assertions passed (26 segments × 2 flips × 4 scale ratios × 32 angles × 2 endpoint assertions + 5 handedness assertions), maximum endpoint error 0.000007821 world units. The same endpoint/handedness regressions plus layer checks are in android/tests/gameplay_test.cpp. The local test compiled the projection functions in isolation, not the entire application. CI, image-level seam inspection and Android gameplay are not yet verified. Candidate remains opt-in; concealed torso/hip surfaces still need artwork correction.
+
+## Texture retouch and standing pose
+Reproduce the eight repaired PNGs locally, without overwriting the original candidate:
+```sh
+python -m pip install Pillow
+python android/adrian-assets/repair_rig.py android/adrian-assets/atlas.json android/adrian-assets/atlas-repaired.json
+ADRIAN_ATLAS=android/adrian-assets/atlas-repaired.json ADRIAN_PIXEL_SCALE=1 npx tsx android/tools/export-original.ts
+```
+The script preserves all 46 names, dimensions, pivots and segment endpoints. The repaired atlas passed PNG/transparency validation and eight negative controls locally. Reconstructed areas use the original clothing colors and neighboring fabric, not separately painted hidden surfaces. 32 offline affine pose previews (four directions and four poses, before/after) were inspected. Standing had excessively bent knees and elbows; commit 38136d73 blends a straighter stance into the existing gait. Added native regression assertions; Android compile/runtime still pending. Side-view shirt edges and aiming depth still need refinement, and the prototype remains the default. The repaired binary atlas is not committed; regenerate it via the script above.
