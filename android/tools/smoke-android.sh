@@ -53,6 +53,22 @@ wait_log 'PLAY_STATE' 25
 expected_rig="${EXPECTED_RIG:-approved-prototype}"
 wait_log "ARTICULATED_RENDER cards=.*shadow_triangles=720 rig=${expected_rig}" 20
 adb exec-out screencap -p > android-smoke/free-roam.png
+wait_log 'CAMERA_3D pitch=42 fov=50 scale=0.76' 20
+adb exec-out screencap -p > android-smoke/perspective.png
+tap_button 'Girar'
+wait_log 'UI_ACTION 23' 10
+sleep 2
+adb exec-out screencap -p > android-smoke/orbit.png
+tap_button 'Agachar'
+wait_log 'POSTURE action=18 crouch=1' 20
+sleep 1
+adb exec-out screencap -p > android-smoke/crouch.png
+tap_button 'Agachar'
+wait_log 'POSTURE action=18 crouch=0' 20
+sleep 1
+tap_button 'Pular'
+wait_log 'POSTURE action=17 crouch=0' 20
+sleep 2
 coords=$(button_bounds 'Atirar')
 read -r x y x1 y1 x2 y2 <<< "$coords"
 adb shell input swipe "$x" "$y" "$x" "$y" 900
@@ -86,16 +102,6 @@ s=Path('android-smoke/game.log').read_text()
 v=re.findall(r'PLAY_STATE .*?ammo=(\d+) hp=\d+ fps=[\d.]+ reserve=(\d+)',s)
 assert v and int(v[-1][0])==12 and int(v[-1][1])<60,'Reload did not restore magazine and consume reserve'
 PY
-tap_button 'Agachar'
-wait_log 'POSTURE action=18 crouch=1' 20
-sleep 1
-adb exec-out screencap -p > android-smoke/crouch.png
-tap_button 'Agachar'
-wait_log 'POSTURE action=18 crouch=0' 20
-sleep 1
-tap_button 'Pular'
-wait_log 'POSTURE action=17 crouch=0' 20
-sleep 2
 tap_button 'Pausa'
 wait_log 'PHASE_CHANGE 2' 20
 sleep 3
