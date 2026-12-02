@@ -20,3 +20,5 @@ Existing V11 procedural animations retained as baseline (not new professional an
 
 ## V2 — gait experiment
 Adds authored eight-phase torso/hip keys, explicit stance/swing trajectories, continuous foot path and IK for walk, run, crouch and armed walk. V1 remains selectable. The new comparison mode uses the same V11 mesh and camera on both sides and differs only in animation. The scene remains in-place: stance checks measure virtual forward root motion, not actual walking on terrain. Foot targets represent ankle joints, not guaranteed pixel-perfect sole contact. Existing art, jump, aim and reload remain unchanged. CI checks 24,582 pose samples and captures 15 Android screenshots; it also renders 12 CPU contact sheets (96 poses) using the C++ projected surfaces and UVs, with approximate affine texture interpolation, no lighting/shadows/depth occlusion parity claim. V1's emulator job was cancelled; visual approval remains outstanding. No changes to android-native.
+
+V2 validation candidate: compare all gait evidence before any approval or integration.
