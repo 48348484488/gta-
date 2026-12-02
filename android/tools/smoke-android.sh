@@ -50,7 +50,8 @@ adb exec-out screencap -p > android-smoke/title.png
 tap_button 'Jogar Agora'
 wait_log 'GAMEPLAY_START' 40
 wait_log 'PLAY_STATE' 25
-wait_log 'ARTICULATED_RENDER cards=' 20
+expected_rig="${EXPECTED_RIG:-approved-prototype}"
+wait_log "ARTICULATED_RENDER cards=.*shadow_triangles=720 rig=${expected_rig}" 20
 adb exec-out screencap -p > android-smoke/free-roam.png
 coords=$(button_bounds 'Atirar')
 read -r x y x1 y1 x2 y2 <<< "$coords"
@@ -85,6 +86,16 @@ s=Path('android-smoke/game.log').read_text()
 v=re.findall(r'PLAY_STATE .*?ammo=(\d+) hp=\d+ fps=[\d.]+ reserve=(\d+)',s)
 assert v and int(v[-1][0])==12 and int(v[-1][1])<60,'Reload did not restore magazine and consume reserve'
 PY
+tap_button 'Agachar'
+wait_log 'POSTURE action=18 crouch=1' 20
+sleep 1
+adb exec-out screencap -p > android-smoke/crouch.png
+tap_button 'Agachar'
+wait_log 'POSTURE action=18 crouch=0' 20
+sleep 1
+tap_button 'Pular'
+wait_log 'POSTURE action=17 crouch=0' 20
+sleep 2
 tap_button 'Pausa'
 wait_log 'PHASE_CHANGE 2' 20
 sleep 3
