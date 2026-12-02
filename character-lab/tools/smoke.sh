@@ -14,7 +14,15 @@ capture(){
  for i in $(seq 1 40); do
   adb logcat -d -s LAB:I > "character-lab/evidence/$name.log"
   if grep -q 'LAB_TEXTURES 46 missing=0' "character-lab/evidence/$name.log" && grep -q "LAB_RENDER anim=$animation view=$view debug=$debug yaw=$yaw" "character-lab/evidence/$name.log"; then
+   sleep 1
    adb exec-out screencap -p > "character-lab/evidence/$name.png"
+   python3 - "$name" <<'PY'
+import sys,struct,pathlib
+p=pathlib.Path("character-lab/evidence")/(sys.argv[1]+".png")
+b=p.read_bytes()
+assert b[:8]==b"\x89PNG\r\n\x1a\n" and len(b)>10000, "Empty or invalid screenshot"
+w,h=struct.unpack(">II",b[16:24]);assert w>100 and h>100
+PY
    adb shell pidof "$pkg" >/dev/null
    echo "CAPTURE $name OK";return
   fi
