@@ -1,6 +1,7 @@
 #pragma once
 #include "skeleton.hpp"
 #include "boneframe.hpp"
+#include "billboard.hpp"
 #include "shadowmask.hpp"
 #include "skinproxy.hpp"
 #include "rigvisual.hpp"
@@ -35,6 +36,23 @@ inline Card build(const original::RigPart&p,P anchor,P target,float flip,float o
  Card out{p.tex,{},order};float xs[]={0,p.w,p.w,0},ys[]={0,0,p.h,p.h};
  for(int i=0;i<4;i++){P q{(xs[i]-p.px)*artScale*flip,(ys[i]-p.py)*artScale};if(stretch&&p.segment&&orig>.001f){float along=q.x*ux+q.y*uy;q.x+=ux*along*(ratio-1);q.y+=uy*along*(ratio-1);q={q.x*ca-q.y*sa,q.x*sa+q.y*ca};}out.corners[i]=anchor+q;}return out;
 }
+// Bone-constrained 3D card: map image longitudinal/transverse coordinates into
+// world space before projection. Keep the legacy affine fallback near edge-on.
+inline Card buildPlane(const original::RigPart&p,const View&v,V root,V end,float flip,float order){
+ P a=v.project(root),b=v.project(end);
+ auto plane=billboard::make(root,end,v.heading);
+ float sx=p.ex*flip,sy=p.ey,src=std::hypot(sx,sy);
+ if(!p.segment||src<.001f||!plane.valid||std::hypot(b.x-a.x,b.y-a.y)<src*artScale*.015f)
+  return build(p,a,b,flip,order,p.segment);
+ float ux=sx/src,uy=sy/src;
+ Card out{p.tex,{},order};float xs[]={0,p.w,p.w,0},ys[]={0,0,p.h,p.h};
+ for(int i=0;i<4;i++){
+  float x=(xs[i]-p.px)*flip,y=ys[i]-p.py;
+  float longitudinal=(x*ux+y*uy)/src,transverse=(-x*uy+y*ux)*artScale/scale;
+  out.corners[i]=v.project(billboard::point(plane,longitudinal,transverse));
+ }
+ return out;
+}
 // Project the local bone axis and align an attached terminal card around its pivot.
 inline void orientTerminal(Card& card,P anchor,P axis,P rest,float limit){
  float length=std::hypot(axis.x,axis.y);
@@ -60,8 +78,7 @@ inline std::vector<Card> cards(const Pose& pose,float heading,bool armed,int sec
  std::vector<Card> out;out.reserve(16);
  auto put=[&](std::string name,int a,int b,float order){if(auto p=part(name)){
   P root=v.project(j[a]);P target=root;
-  if(b>=0){auto f=boneframe::from(j[a],j[b]);target=v.project(boneframe::world(f,{0,f.length,0}));}
-  Card card=build(*p,root,target,flip,order,b>=0);
+  Card card=b>=0?buildPlane(*p,v,j[a],j[b],flip,order):build(*p,root,target,flip,order,false);
   if(a==2&&b<0){auto f=boneframe::from(j[2],j[3]);orientTerminal(card,root,v.project(f.origin+f.y*f.length)-root,{0,-1},1.05f);}
   V axis=b>=0?j[b]-j[a]:V{0,0,1};
   if(a==2&&b<0)axis=j[3]-j[2];
