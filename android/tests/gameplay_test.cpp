@@ -1,3 +1,4 @@
+#include "../app/src/main/cpp/animation_clock.hpp"
 #include "../app/src/main/cpp/gameplay.hpp"
 #include "../app/src/main/cpp/menu.hpp"
 #include "../app/src/main/cpp/skeleton.hpp"
@@ -147,6 +148,40 @@ int main(){int n=0;
    if(f==120)for(int j=0;j<16;j++){assert(skeleton::len(p.j[j]-base.j[j])<.0001f);n++;}
    st.step(1.f/120);
   }
+ }
+ // Mesh shadow coverage, local bone transforms and continuous animation state.
+ {shadowmask::Mask mask;auto rect=[&](float a,float b){mask.add({a,0},{b,0},{b,4});mask.add({a,0},{b,4},{a,4});};
+ rect(0,4);rect(2,6);rect(10,12);float area=0;
+ for(auto q:mask.finish()){area+=(q.r-q.l)*(q.y1-q.y0);assert(q.r<=6||q.l>=10);n++;}
+ assert(std::abs(area-32)<.001f);n++;
+ }
+ for(float speed:{0.f,91.f,175.f,245.f})for(int phase=0;phase<32;phase++)for(bool armed:{false,true})for(int mode=0;mode<4;mode++){
+  auto p=skeleton::make(phase*5.f,speed,armed);posture::State st;
+  if(mode==1){st.toggleCrouch();for(int k=0;k<12;k++)st.step(1.f/60);}
+  if(mode==2){st.jump();for(int k=0;k<27;k++)st.step(1.f/60);}
+  if(mode==3&&armed)skeleton::reloadPose(p,.5f);posture::apply(p,st,armed);
+  auto frames=skinproxy::frames(p);
+  for(int i=0;i<skinproxy::count;i++){auto f=frames[i];auto b=skeleton::bones[i];
+   assert(skeleton::len(boneframe::world(f,{0,f.length,0})-p.j[b.b])<.0001f);
+   assert(std::abs(skeleton::dot(f.x,f.y))<.0001f&&std::abs(skeleton::dot(f.x,f.z))<.0001f&&std::abs(skeleton::dot(f.y,f.z))<.0001f);
+   assert(std::abs(skeleton::dot(skeleton::cross(f.x,f.y),f.z)-1)<.0001f);n+=3;}
+  int triangles=0;skinproxy::mesh(p,[&](auto a,auto b,auto c){for(auto v:{a,b,c}){assert(std::isfinite(v.x)&&std::isfinite(v.y)&&std::isfinite(v.z));n++;}triangles++;});
+  assert(triangles==skinproxy::triangles);n++;
+  for(int heading=0;heading<8;heading++){
+   auto q=articulated::meshShadow(p,heading*2*port::pi/8);assert(!q.empty());n++;float lastY=-129,lastR=-129;
+   for(auto v:q){assert(v.r>v.l&&v.y1-v.y0==.5f&&v.l>=-128&&v.r<=128);
+   assert(v.y0>lastY||(v.y0==lastY&&v.l>=lastR));lastY=v.y0;lastR=v.r;n+=2;}
+  }
+ }
+ {animation::Clock c;float distance=0;
+  for(int i=0;i<6000;i++){float target=(i/60)%4==0?0:(i/60)%4==1?175:(i/60)%4==2?245:91;bool armed=(i/45)%2;
+   float prev=c.phase,speed=c.speed,aim=c.aim;distance+=target/60;c.step(1.f/60,target,distance,armed);
+   assert(std::fmod(c.phase-prev+6.2831853f,6.2831853f)<.27f);assert(std::abs(c.speed-speed)<23.334f);assert(std::abs(c.aim-aim)<.134f);
+   assert(c.speed>=0&&c.speed<=245&&c.aim>=0&&c.aim<=1);n+=4;
+   auto p=skeleton::make(distance,c.speed,armed,0,c.phase,c.aim);
+   for(int a:{4,7,10,13})for(int k=0;k<2;k++){assert(std::abs(skeleton::len(p.j[a+k+1]-p.j[a+k])-(a>=10?.4f:k?.25f:.26f))<.0001f);n++;}
+  }
+  c.reset(distance);assert(c.speed==0&&c.aim==0&&c.phase==0&&c.lastDistance==distance);n++;
  }
  std::cout<<"Native gameplay checks: "<<n<<" passed (reference fixtures + free-roam smoke)\n";
 }
