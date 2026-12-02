@@ -4,7 +4,7 @@ on:
     branches: [character-lab]
     paths: ['character-lab/**', '.github/workflows/character-lab.yml']
   pull_request:
-    branches: [android-native]
+    branches: [character-lab]
     paths: ['character-lab/**', '.github/workflows/character-lab.yml']
   workflow_dispatch:
 jobs:
