@@ -130,5 +130,23 @@ int main(){int n=0;
    prev=p;
   }
  }
+ // Jump/crouch fixed-step state and articulated geometry.
+ {posture::State s;assert(s.jump()&&!s.jump()&&!s.toggleCrouch());float peak=0;
+  for(int i=0;i<60;i++){s.step(1.f/60);peak=std::max(peak,s.height());assert(s.height()>=0&&s.height()<=.48001f);n++;}
+  assert(!s.jumping()&&peak>.479f&&s.toggleCrouch()&&!s.jump());for(int i=0;i<15;i++)s.step(1.f/60);
+  assert(s.crouch==1&&std::abs(s.speed(175)-91)<.001f&&s.toggleCrouch());
+  for(int i=0;i<15;i++)s.step(1.f/60);assert(s.crouch==0&&s.jump());s.reset();assert(!s.jumping()&&!s.crouchTarget&&s.crouch==0);n+=5;
+ }
+ for(float speed:{0.f,91.f,175.f,245.f})for(int phase=0;phase<32;phase++)for(bool armed:{false,true})for(bool jump:{false,true}){
+  auto base=skeleton::make(phase*5.f,speed,armed);posture::State st;if(jump)st.jump();else st.toggleCrouch();
+  for(int f=0;f<=120;f++){
+   if(!jump&&f==60)st.toggleCrouch();auto p=base;posture::apply(p,st,armed);
+   for(auto v:p.j){assert(std::isfinite(v.x)&&std::isfinite(v.y)&&std::isfinite(v.z));n++;}
+   for(int a:{4,7,10,13})for(int k=0;k<2;k++){float want=a>=10?.4f:(k?.25f:.26f);assert(std::abs(skeleton::len(p.j[a+k+1]-p.j[a+k])-want)<.0001f);n++;}
+   assert(p.j[12].z>=.07f&&p.j[15].z>=.07f);n++;
+   if(f==120)for(int j=0;j<16;j++){assert(skeleton::len(p.j[j]-base.j[j])<.0001f);n++;}
+   st.step(1.f/120);
+  }
+ }
  std::cout<<"Native gameplay checks: "<<n<<" passed (reference fixtures + free-roam smoke)\n";
 }
