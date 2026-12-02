@@ -1,5 +1,7 @@
 #pragma once
 #include "skeleton.hpp"
+#include "boneframe.hpp"
+#include "shadowmask.hpp"
 #include "generated/original.hpp"
 #include <vector>
 #include <string>
@@ -59,6 +61,15 @@ inline std::vector<Card> cards(const Pose& pose,float heading,bool armed){
  put(prefix+"pelvis",0,1,0);put(prefix+"torso",1,2,.1f);put(prefix+"head",2,-1,.2f);
  if(armed)put("gun",9,-1,5);
  std::stable_sort(out.begin(),out.end(),[](auto a,auto b){return a.layer<b.layer;});return out;
+}
+// Project the actual 3D proxy triangles and union their coverage before drawing.
+inline std::vector<shadowmask::Quad> meshShadow(const Pose&p,float heading){
+ View v(heading);shadowmask::Mask mask;
+ skeleton::proxy(p,[&](V a,V b,V c){
+  auto x=v.shadow(a),y=v.shadow(b),z=v.shadow(c);
+  mask.add({x.x,x.y},{y.x,y.y},{z.x,z.y});
+ });
+ return mask.finish();
 }
 // Invisible 3D proxy casts a single silhouette hull; no visible mesh or double-blended triangles.
 inline std::vector<P> shadow(const Pose&p,float heading){
