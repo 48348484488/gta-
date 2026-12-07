@@ -13,6 +13,9 @@ for dir in platforms/android-35 build-tools/35.0.0 ndk/27.2.12479018 cmake/3.22.
   [[ -d "$sdk/$dir" ]] || { echo "Missing Android SDK component: $dir" >&2; exit 2; }
 done
 mkdir -p android-validation
+echo '=== Metric geometry and locomotion regression ==='
+g++ -std=c++17 -O2 -Wall -Wextra android/tests/metric_test.cpp -o /tmp/gta-metric-test
+/tmp/gta-metric-test | tee android-validation/metric-test.txt
 echo '=== Install locked dependencies and browser ==='
 bun install --frozen-lockfile
 bun add --no-save playwright@1.56.1
