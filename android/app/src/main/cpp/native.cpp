@@ -17,6 +17,7 @@
 #include "camera3d.hpp"
 #include "market3d.hpp"
 #include "vehicle3d.hpp"
+#include "vehicle_audio.hpp"
 #include "adrian_mesh.hpp"
 #include "adrian_ragdoll.hpp"
 #include <android/asset_manager.h>
@@ -498,6 +499,28 @@ extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nat
  if(a==1){if(perspectiveMode)game.requestCarAccess();else if(!game.access.active())game.carToggle();if(game.inCar>=0)game.stance.reset();__android_log_print(ANDROID_LOG_INFO,"GTA","CAR_STATE inCar=%d stolen=%d wanted=%d",game.inCar,game.stats.stolen,game.stats.wanted);}else if(a==2){if(game.inCar<0&&game.stats.startReload()){game.sound(11);game.floating(game.x,game.y-26,"RECARREGANDO...",0xfffbbf24);}}else if(a==3)game.select((game.stats.weapon+1)%(game.stats.hasSmg?3:2));else if(a==4)game.clock+=720;else if(a==6)zoom=zoom>1.6f?1.48f:2.0f;else if(a==7)game.interact();
 }
 extern "C" JNIEXPORT jintArray JNICALL Java_com_urbanpixel_gtanative_MainActivity_nativeSounds(JNIEnv*e,jclass){jintArray a=e->NewIntArray(game.sounds.size());if(!game.sounds.empty())e->SetIntArrayRegion(a,0,game.sounds.size(),game.sounds.data());game.sounds.clear();return a;}
+extern "C" JNIEXPORT jfloatArray JNICALL Java_com_urbanpixel_gtanative_MainActivity_nativeEngineMix(JNIEnv* e,jclass){
+ jfloat packet[12]={-1,0,0,0,0,0,-1,0,0,0,0,0};
+ if(menu.phase(game.stats.health)==port::Phase::Playing&&!game.muted){
+  std::array<int,2> selected{-1,-1};
+  std::array<float,2> distances{1e9f,1e9f};
+  if(game.inCar>=0&&!game.cars[game.inCar].dead){selected[0]=game.inCar;distances[0]=0;}
+  for(int i=0;i<int(game.cars.size());++i){
+   const auto& c=game.cars[i];if(c.dead||i==game.inCar||(!c.v.driver&&std::abs(c.v.speed)<1))continue;
+   float d=port::dist(c.v.x,c.v.y,game.x,game.y);if(d>340)continue;
+   if(d<distances[0]){distances[1]=distances[0];selected[1]=selected[0];distances[0]=d;selected[0]=i;}
+   else if(d<distances[1]){distances[1]=d;selected[1]=i;}
+  }
+  for(int slot=0;slot<2;++slot){
+   int i=selected[slot];if(i<0)continue;const auto&c=game.cars[i];bool own=i==game.inCar;
+   float d=distances[slot],p=(perspectiveActive?camera3d::dot(WorldV{c.v.x-game.x,c.v.y-game.y,0},followCam.right):c.v.x-game.x)/std::max(65.f,d);
+   float load=own?c.motion.throttle:std::clamp(.15f+std::abs(c.v.speed)/std::max(1.f,c.v.maxSpeed)*.55f,0.f,1.f);
+   auto m=vehicleaudio::mix(vehicle3d::classify(c.v.kind),c.v.speed,c.v.maxSpeed,load,d,p,own,driverView);
+   int o=slot*6;packet[o]=float(c.v.id);packet[o+1]=float(m.family);packet[o+2]=m.rpm;packet[o+3]=m.load;packet[o+4]=m.gain;packet[o+5]=m.pan;
+  }
+ }
+ auto result=e->NewFloatArray(12);e->SetFloatArrayRegion(result,0,12,packet);return result;
+}
 extern "C" JNIEXPORT jintArray JNICALL Java_com_urbanpixel_gtanative_MainActivity_nativeStatus(JNIEnv* e,jclass){
  auto&s=game.stats;int hp=0,speed=0;if(game.inCar>=0){auto v=game.cars[game.inCar].v;hp=int(v.hp/std::max(1.f,v.maxHp)*100);speed=int(std::abs(v.speed)*.42f);}
  int v[]={s.health,s.armor,s.money,s.wanted,game.seen?1:game.disguised?2:0,s.weapon,s.weapon?s.mag():0,port::weapons[s.weapon].mag,s.reserve,s.reload>0?int(std::clamp(1-s.reload/port::weapons[s.weapon].reload,0.f,1.f)*100):-1,s.hasSmg?1:0,int(port::dayHour(game.clock)*60),game.inCar>=0?1:0,hp,speed,game.upper,int(menu.phase(s.health)),0,game.muted?1:0,int(fps+.5f),game.bestMoney,s.kills,s.respect,s.stolen,-1,0,int(s.elapsed),articulatedMode?1:0};
