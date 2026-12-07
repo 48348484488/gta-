@@ -10,8 +10,8 @@ int main(){
   while(true){bool done=s.step(1.f/hz);float z=s.elevation();assert(z>=0&&z<=44);assert(floor?z<=previous+.001f:z>=previous-.001f);previous=z;++ticks;if(done)break;assert(ticks<hz*3);}
   assert(std::abs(s.elevation()-(floor?0:44))<.001f);assert(std::abs(float(ticks)/hz-1.8f)<2.f/hz);
   Door d;for(int i=0;i<hz;++i)d.update(1.f/hz,true,true);assert(d.passable()&&d.opening==1);
-  for(int i=0;i<hz*2;++i)d.update(1.f/hz,true,false);assert(d.opening==0);
-  for(int i=0;i<hz;++i)d.update(1.f/hz,false,true);assert(!d.passable());
+  for(int i=0;i<hz*2;++i){d.update(1.f/hz,true,false);}assert(d.opening==0);
+  for(int i=0;i<hz;++i){d.update(1.f/hz,false,true);}assert(!d.passable());
  }
  using namespace building3d;
  float area=0;for(auto r:subtract({0,0,100,100},{20,20,24,25})){area+=r.w*r.h;assert(!contains(r,32,32));}assert(area==9400);
