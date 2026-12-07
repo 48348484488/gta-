@@ -143,7 +143,7 @@ struct Game {
   if(!exit){
    // Approach must be clear of map solids; no teleport through walls.
    for(int i=1;i<=8;++i){auto p=carWorld(v,vehicleaccess::mix(start,outside,float(i)/8));if(resolve(p.x,p.y,15).hit){notify("Aproxime-se da porta");return false;}}
-   if(start.y<0&&std::abs(start.x)<spec.length/2){notify("Aproxime-se da porta do motorista");return false;}
+   if(start.y<spec.width/2+5){notify("Aproxime-se da porta do motorista");return false;}
   }
   v.speed=0;c.accessHold=true;c.manualLeft=c.manualRight=false;stance.reset();weaponDrawn=false;aimLocked=false;
   access.begin(pick,side,start,outside,seat,exit);return true;
@@ -161,7 +161,7 @@ struct Game {
  void stepCarAccess(float dt){
   if(!access.active())return;
   int pick=access.car;if(pick<0||pick>=int(cars.size())){access={};return;}
-  auto&c=cars[pick];if(c.dead){c.accessHold=false;access={};return;}
+  auto&c=cars[pick];if(c.dead){c.accessHold=false;c.doorLeft=c.doorRight=0;access={};return;}
   bool exit=access.exiting();bool done=access.step(dt);
   float door=done?0:access.door();if(access.side>0)c.doorLeft=door;else c.doorRight=door;
   auto p=carWorld(c.v,done?(exit?access.outside:access.seat):access.position());
@@ -320,7 +320,7 @@ struct Game {
  }seen=now;if(now){lastX=x;lastY=y;unseen=0;disguised=false;searchRadius=150;suspectCar=inCar<0?-1:cars[inCar].v.id;stats.heat=std::max(stats.heat,float(10+stats.wanted*2));}
  else{unseen+=dt;searchRadius=150+std::min(280.f,unseen*18);stats.heat-=dt*(disguised?2.3f:1.45f);if(stats.heat<=0){stats.wanted=std::max(0,stats.wanted-1);stats.heat=stats.wanted?14:0;if(!stats.wanted){disguised=false;seen=false;suspectCar=-1;floating(x,y-28,"POLÍCIA DESPISTADA!",0xff34d399);}}}
  }
- void collideCars(){for(size_t i=0;i<cars.size();i++)for(size_t k=i+1;k<cars.size();k++){auto&a=cars[i];auto&b=cars[k];if(a.dead||b.dead||std::abs(a.v.x-b.v.x)>74||std::abs(a.v.y-b.v.y)>74)continue;auto&A=a.v;auto&B=b.v;float deep=0;for(int sa:{-1,1})for(int sb:{-1,1})deep=std::max(deep,32-dist(A.x+std::cos(A.angle)*14*sa,A.y+std::sin(A.angle)*14*sa,B.x+std::cos(B.angle)*14*sb,B.y+std::sin(B.angle)*14*sb));if(deep<=0)continue;float d=dist(A.x,A.y,B.x,B.y),nx=d>.001f?(A.x-B.x)/d:std::cos(A.angle+pi),ny=d>.001f?(A.y-B.y)/d:std::sin(A.angle+pi);float share=B.driver==0?.35f:A.driver==0?.65f:.5f;auto p=resolve(A.x+nx*(deep+.5f)*share,A.y+ny*(deep+.5f)*share,20),q=resolve(B.x-nx*(deep+.5f)*(1-share),B.y-ny*(deep+.5f)*(1-share),20);A.x=p.x;A.y=p.y;B.x=q.x;B.y=q.y;
+ void collideCars(){for(size_t i=0;i<cars.size();i++)for(size_t k=i+1;k<cars.size();k++){auto&a=cars[i];auto&b=cars[k];if(a.dead||b.dead||std::abs(a.v.x-b.v.x)>74||std::abs(a.v.y-b.v.y)>74)continue;auto&A=a.v;auto&B=b.v;float deep=0;for(int sa:{-1,1})for(int sb:{-1,1})deep=std::max(deep,32-dist(A.x+std::cos(A.angle)*14*sa,A.y+std::sin(A.angle)*14*sa,B.x+std::cos(B.angle)*14*sb,B.y+std::sin(B.angle)*14*sb));if(deep<=0)continue;float d=dist(A.x,A.y,B.x,B.y),nx=d>.001f?(A.x-B.x)/d:std::cos(A.angle+pi),ny=d>.001f?(A.y-B.y)/d:std::sin(A.angle+pi);float share=a.accessHold?0.f:b.accessHold?1.f:B.driver==0?.35f:A.driver==0?.65f:.5f;auto p=resolve(A.x+nx*(deep+.5f)*share,A.y+ny*(deep+.5f)*share,20),q=resolve(B.x-nx*(deep+.5f)*(1-share),B.y-ny*(deep+.5f)*(1-share),20);A.x=p.x;A.y=p.y;B.x=q.x;B.y=q.y;
   float impact=(std::cos(B.angle)*B.speed-std::cos(A.angle)*A.speed)*nx+(std::sin(B.angle)*B.speed-std::sin(A.angle)*A.speed)*ny;A.speed*=impact>18?.48f:.85f;B.speed*=impact>18?.48f:.85f;if(impact>110){float dmg=std::round((impact-95)*.08f);A.hp=std::max(0.f,A.hp-dmg);B.hp=std::max(0.f,B.hp-dmg);a.dead=A.hp<=0;b.dead=B.hp<=0;}
  }}
  float visualRandom(){visualRng=visualRng*1664525u+1013904223u;return float(visualRng>>8)/16777216.f;}
