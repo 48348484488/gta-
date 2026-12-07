@@ -5,7 +5,7 @@
 namespace market3d {
 // Metric blockout port from labs/dot/mercadinho/Studio-Mercadinho-Adrian-3D.html.
 // Local x/y in centimeters, origin at the shop center; south entrance at +y.
-// The original city footprint stays authoritative until the collision migration.
+// City footprint and fixture collisions are shared with src/gameLogic.ts.
 inline constexpr float width=910, depth=1050, height=270, entrance=184;
 enum class Kind { Rack, Checkout, Freezer, Fridge, Produce };
 struct Fixture { float x,y,w,d,h; Kind kind; };
@@ -40,11 +40,11 @@ struct Transform {
  float py(float local) const {return y+(local+depth/2)*sy();}
  float pz(float local) const {return local*scale();}
 };
-enum class Material { Wall, Trim, Glass, Door, Roof, Shelf, Stock };
+enum class Material { Wall, Trim, Glass, Door, Roof, Shelf, Stock, Floor, Tile, Metal, Red, Yellow, Green, Blue, Dark };
 struct Box {float x,y,z,w,d,h;Material material;};
 // Exterior facade preview. Glass is represented by opaque colored panels on GLES1.
 // Detailed glass, textures and moving doors belong to the interior/collision phase.
-template<class Emit> void exterior(Emit emit){
+template<class Emit> void exterior(Emit emit,bool roof=true,bool doors=true){
  emit(Box{-455,-525,0,7,1050,270,Material::Wall});
  emit(Box{448,-525,0,7,1050,270,Material::Wall});
  emit(Box{-448,-525,0,896,8,270,Material::Wall});
@@ -54,8 +54,64 @@ template<class Emit> void exterior(Emit emit){
   emit(Box{x,517,223,356,8,47,Material::Trim});
  }
  emit(Box{-92,517,225,184,8,45,Material::Trim});
- emit(Box{-90,519,0,89,4,225,Material::Door});
- emit(Box{1,519,0,89,4,225,Material::Door});
- emit(Box{-455,-525,270,910,1050,4,Material::Roof});
+ if(doors){emit(Box{-90,519,0,89,4,225,Material::Door});emit(Box{1,519,0,89,4,225,Material::Door});}
+ if(roof)emit(Box{-455,-525,270,910,1050,4,Material::Roof});
 }
+template<class Emit> void slidingDoors(float opening,Emit emit){
+ float slide=89*std::clamp(opening,0.f,1.f);
+ emit(Box{-90-slide,522,0,89,3,225,Material::Door});
+ emit(Box{1+slide,522,0,89,3,225,Material::Door});
+}
+template<class Emit> void interior(Emit emit){
+ using M=Material;
+ emit(Box{-455,-525,0,910,1050,1,M::Floor});
+ // Low-poly checker tiles, with no per-tile draw calls after batching.
+ for(int i=0;i<10;++i)for(int j=0;j<12;++j)if((i+j)%2==0)
+  emit(Box{-455+91.f*i,-525+87.5f*j,1,91,87.5f,.2f,M::Tile});
+ int index=0;
+ constexpr M palette[]={M::Red,M::Yellow,M::Green,M::Blue,M::Stock};
+ for(auto f:layout){
+  auto box=[&](float x,float y,float z,float w,float d,float h,M m){emit(Box{f.x+x,f.y+y,z,w,d,h,m});};
+  if(f.kind==Kind::Rack){
+   box(0,0,0,f.w,f.d,10,M::Dark);
+   box(0,0,10,4,f.d,140,M::Metal);
+   box(f.w-4,0,10,4,4,140,M::Metal);
+   box(f.w-4,f.d-4,10,4,4,140,M::Metal);
+   for(int tier=0;tier<3;++tier){
+    const float z=20.f+43*tier;
+    box(0,0,z-3,f.w,f.d,3,M::Shelf);
+    for(int j=0;j<8;++j){
+     const M m=palette[(index+tier+j/2)%5];
+     box(7,5.f+j*14,z,13,10,20+(j%3)*2.f,m);
+     box(24,5.f+j*14,z,13,10,17+(j%2)*4.f,m);
+    }
+   }
+  }else if(f.kind==Kind::Checkout){
+   box(0,0,0,f.w,f.d,90,M::Trim);
+   box(0,0,90,f.w,f.d,4,M::Shelf);
+   box(8,8,94,95,54,2,M::Dark);
+   box(136,22,94,22,22,8,M::Metal);
+   box(143,30,102,7,6,14,M::Dark);
+   box(132,30,116,32,5,18,M::Dark);
+  }else if(f.kind==Kind::Fridge){
+   box(0,0,0,f.w,f.d,205,M::Metal);
+   box(3,f.d-3,15,f.w-6,3,174,M::Glass);
+   for(int tier=0;tier<4;++tier){
+    box(4,f.d-1,18.f+tier*42,f.w-8,1,3,M::Shelf);
+    for(int j=0;j<4;++j)box(7.f+j*(f.w-14)/4,f.d-1,21.f+tier*42,8,2,23,palette[(index+j+tier)%5]);
+   }
+  }else if(f.kind==Kind::Freezer){
+   box(0,0,0,f.w,f.d,85,M::Metal);
+   box(2,2,85,f.w-4,f.d-4,6,M::Glass);
+   box(f.w/2-2,0,91,4,f.d,2,M::Dark);
+  }else{
+   box(6,6,0,f.w-12,f.d-12,67,M::Trim);
+   box(0,0,67,f.w,f.d,9,M::Shelf);
+   for(int a=0;a<8;++a)for(int b=0;b<4;++b)
+    box(7.f+18*a,6.f+19*b,76,12,12,10,palette[(index+a+b)%3]);
+  }
+  ++index;
+ }
+}
+
 }
