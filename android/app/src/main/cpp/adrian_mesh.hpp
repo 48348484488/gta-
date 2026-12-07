@@ -8,11 +8,11 @@ namespace adrianmesh {
 struct Vertex {float x,y,z,u,v,light;};
 static_assert(sizeof(Vertex)==24,"Adrian vertex binary format");
 struct Actions {
- float crouch=0,tuck=0,aim=0,recoil=0,reload=0;
+ float crouch=0,tuck=0,aim=0,recoil=0,reload=0,drive=0,steer=0;
  bool longgun=false;
 };
-inline constexpr unsigned frameCount=24,gaitFrames=16;
-enum Pose:unsigned {Crouch=17,Tuck,Pistol,Longgun,PistolRecoil,LonggunRecoil,Reload};
+inline constexpr unsigned frameCount=27,gaitFrames=16;
+enum Pose:unsigned {Crouch=17,Tuck,Pistol,Longgun,PistolRecoil,LonggunRecoil,Reload,Drive,DriveLeft,DriveRight};
 class Cache {
  std::vector<Vertex> frames_,pose_;
  unsigned count_=0;
@@ -21,7 +21,7 @@ public:
   frames_.clear();pose_.clear();count_=0;
   if(!raw||size<16)return false;
   auto bytes=static_cast<const unsigned char*>(raw);
-  if(std::memcmp(bytes,"ADRNM002",8)!=0)return false;
+  if(std::memcmp(bytes,"ADRNM003",8)!=0)return false;
   auto u32=[&](int offset){return std::uint32_t(bytes[offset])|std::uint32_t(bytes[offset+1])<<8|std::uint32_t(bytes[offset+2])<<16|std::uint32_t(bytes[offset+3])<<24;};
   auto frames=u32(8),count=u32(12);
   if(frames!=frameCount||count<1000||count>50000||count%3||size!=16+std::size_t(frames)*count*sizeof(Vertex))return false;
@@ -36,7 +36,8 @@ public:
   auto clamp=[](float a){return std::isfinite(a)?std::clamp(a,0.f,1.f):0.f;};
   motion=clamp(motion);
   const float crouch=clamp(action.crouch),tuck=clamp(action.tuck),aim=clamp(action.aim),recoil=clamp(action.recoil),reload=clamp(action.reload);
-  if(motion==0&&crouch==0&&tuck==0&&aim==0)return frames_.data();
+  const float drive=clamp(action.drive),steer=std::isfinite(action.steer)?std::clamp(action.steer,-1.f,1.f):0.f;
+  if(motion==0&&crouch==0&&tuck==0&&aim==0&&drive==0)return frames_.data();
   motion*=1-.80f*crouch;
   motion*=1-tuck;
   motion*=1-.65f*aim;
@@ -49,17 +50,21 @@ public:
   const auto* aimed=idle+(action.longgun?Longgun:Pistol)*count_;
   const auto* kicked=idle+(action.longgun?LonggunRecoil:PistolRecoil)*count_;
   const auto* loading=idle+Reload*count_;
+  const auto* driver=idle+Drive*count_;const auto* turning=idle+(steer<0?DriveLeft:DriveRight)*count_;
   for(unsigned i=0;i<count_;++i){
    auto blend=[&](float base,float x,float y){return base+motion*(x+(y-x)*t-base);};
    auto l=idle[i],p=first[i],q=next[i];
    const auto c=crouched[i],j=tucked[i],a=aimed[i],r=kicked[i],d=loading[i];
-   auto coord=[&](float base,float walk,float next,float down,float air,float grip,float kick,float load){
+   const auto driverPose=driver[i],turnPose=turning[i];
+   auto coord=[&](float base,float walk,float next,float down,float air,float grip,float kick,float load,float seated,float turn){
     const float combat=grip+(kick-grip)*recoil;
-    return blend(base,walk,next)+(down-base)*crouch+(air-base)*tuck+aim*(combat+(load-combat)*reload-base);
+    float ordinary=blend(base,walk,next)+(down-base)*crouch+(air-base)*tuck+aim*(combat+(load-combat)*reload-base);
+    float seatedTurn=seated+(turn-seated)*std::abs(steer);
+    return ordinary+(seatedTurn-ordinary)*drive;
    };
-   pose_[i]={coord(l.x,p.x,q.x,c.x,j.x,a.x,r.x,d.x),
-             coord(l.y,p.y,q.y,c.y,j.y,a.y,r.y,d.y),
-             std::max(0.f,coord(l.z,p.z,q.z,c.z,j.z,a.z,r.z,d.z)),
+   pose_[i]={coord(l.x,p.x,q.x,c.x,j.x,a.x,r.x,d.x,driverPose.x,turnPose.x),
+             coord(l.y,p.y,q.y,c.y,j.y,a.y,r.y,d.y,driverPose.y,turnPose.y),
+             std::max(0.f,coord(l.z,p.z,q.z,c.z,j.z,a.z,r.z,d.z,driverPose.z,turnPose.z)),
              l.u,l.v,blend(l.light,p.light,q.light)};
   }
   return pose_.data();
