@@ -1,0 +1,80 @@
+#pragma once
+#include <array>
+#include <algorithm>
+#include <string_view>
+namespace vehicle3d {
+// Local coordinates: +X forward, +Y left, Z up. World units match the old
+// vehicle footprint; the exterior is a first-pass low-poly model, not a scan.
+enum class Kind {Sports,Police,Taxi,Muscle,Pickup,Van,Convertible,Ambulance,Moto,Hatch,Swat,Limo,Suv,Lowrider,Cargo};
+inline constexpr std::array<std::string_view,15> names={"sports","police","taxi","muscle","pickup","van","convertible","ambulance","moto","hatch","swat","limo","suv","lowrider","cargo"};
+inline Kind classify(std::string_view k){for(unsigned i=0;i<names.size();++i)if(names[i]==k)return Kind(i);return Kind::Hatch;}
+struct Spec {float length,width,hood,roof,wheelbase,radius;bool open,truck;};
+inline constexpr std::array<Spec,15> specs={{
+ {77,38,12,23,48,8,false,false},{78,39,14,28,49,8,false,false},
+ {76,38,13,28,48,8,false,false},{79,40,14,25,49,9,false,false},
+ {79,40,18,32,50,10,false,true},{78,41,18,37,49,9,false,false},
+ {74,38,13,23,46,8,true,false},{80,42,18,37,51,9,false,false},
+ {45,14,9,18,29,8,true,false},{66,34,12,27,40,7,false,false},
+ {79,42,19,38,51,10,false,false},{90,39,13,29,62,8,false,false},
+ {78,41,17,35,49,10,false,false},{78,39,11,23,49,7,false,false},
+ {86,44,22,42,54,10,false,true}
+}};
+inline const Spec& spec(Kind k){return specs[unsigned(k)];}
+enum class Mat {Body,Dark,Glass,Seat,Metal,Headlight,Tail,Signal};
+struct Box {float x,y,z,w,d,h;Mat mat;};
+struct Wheel {float x,y,z,radius,width;};
+struct Door {float x,y,z,length,height,thickness;int side;};
+template<class Emit> void body(Kind kind,Emit emit){
+ auto s=spec(kind);float L=s.length,W=s.width,H=s.hood;
+ auto b=[&](float x,float y,float z,float w,float d,float h,Mat m){emit(Box{x,y,z,w,d,h,m});};
+ if(kind==Kind::Moto){
+  b(-15,-3,8,30,6,6,Mat::Dark);b(-2,-5,13,17,10,5,Mat::Body);
+  b(-14,-4,14,14,8,3,Mat::Seat);b(10,-7,22,3,14,2,Mat::Metal);
+  b(16,-3,16,4,6,5,Mat::Headlight);b(-20,-3,12,3,6,3,Mat::Tail);return;
+ }
+ // Floor pan, rocker panels, engine bay and rear cargo/trunk. No solid cabin block.
+ b(-L/2,-W/2,3,L,W,5,Mat::Dark);
+ b(-L/2,-W/2,8,L,2,H-8,Mat::Body);b(-L/2,W/2-2,8,L,2,H-8,Mat::Body);
+ float front=L*.22f,back=-L*.23f;
+ b(front,-W/2,8,L/2-front,W,H-8,Mat::Body);
+ b(-L/2,-W/2,8,back+L/2,W,s.truck?4.f:H-8,Mat::Body);
+ b(L/2-2,-W/2,4,2,W,5,Mat::Metal);b(-L/2,-W/2,4,2,W,5,Mat::Metal);
+ for(float y:{-W/2+2,W/2-9}){
+  b(L/2-1,y,H-4,1,7,3,Mat::Headlight);b(-L/2,y,H-4,1,7,3,Mat::Tail);
+ }
+ // Cabin floor, dashboard and individual seats, visible from the side or above.
+ b(front-4,-W/2+2,8,4,W-4,7,Mat::Dark);
+ for(float y:{-W*.34f,W*.08f}){
+  b(0,y,8,11,W*.26f,4,Mat::Seat);b(-2,y,12,3,W*.26f,10,Mat::Seat);
+  if(!s.truck){b(back+3,y,8,10,W*.26f,4,Mat::Seat);b(back+1,y,12,3,W*.26f,10,Mat::Seat);}
+ }
+ float top=s.roof;
+ for(float y:{-W/2+1,W/2-3}){
+  b(front-2,y,H,2,2,top-H,Mat::Body);
+  if(!s.open)b(back,y,H,2,2,top-H,Mat::Body);
+ }
+ // Windshield is a tinted prototype panel; transparent glazing is a later pass.
+ b(front-2,-W/2+3,H,1,W-6,top-H-1,Mat::Glass);
+ if(!s.open){
+  b(back,-W/2+3,H,1,W-6,top-H-1,Mat::Glass);
+  b(back,-W/2+1,top-2,front-back,W-2,2,Mat::Body);
+ }
+ if(s.truck){
+  b(-L/2,-W/2,12,back+L/2,2,8,Mat::Body);b(-L/2,W/2-2,12,back+L/2,2,8,Mat::Body);
+  b(-L/2,-W/2,12,2,W,8,Mat::Body);
+ }
+ if(kind==Kind::Police||kind==Kind::Swat||kind==Kind::Ambulance)b(-4,-W*.30f,top,8,W*.60f,3,Mat::Signal);
+ if(kind==Kind::Taxi)b(-3,-5,top,6,10,3,Mat::Signal);
+}
+template<class Emit> void wheels(Kind kind,Emit emit){
+ auto s=spec(kind);for(float x:{-s.wheelbase/2,s.wheelbase/2}){
+  if(kind==Kind::Moto)emit(Wheel{x,0,s.radius,s.radius,5});
+  else for(float y:{-s.width/2,s.width/2})emit(Wheel{x,y,s.radius,s.radius,5});
+ }
+}
+template<class Emit> void doors(Kind kind,Emit emit){
+ if(kind==Kind::Moto)return;
+ auto s=spec(kind);float front=s.length*.22f,back=-s.length*.23f;
+ for(int side:{-1,1})emit(Door{front-2,side*(s.width/2-1),8,front-back-4,s.hood-8,2,side});
+}
+}
