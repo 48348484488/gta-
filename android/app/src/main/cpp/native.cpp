@@ -16,6 +16,7 @@
 #include "lighting.hpp"
 #include "camera3d.hpp"
 #include "market3d.hpp"
+#include "vehicle3d.hpp"
 #include "adrian_mesh.hpp"
 #include "adrian_ragdoll.hpp"
 #include <android/asset_manager.h>
@@ -191,6 +192,52 @@ void marketExterior3(const original::Building& b){
  for(int i=0;i<2;++i){glPushMatrix();glTranslatef((i?89.f:-89.f)*marketOpening,0,0);drawMarketMesh(doors[i]);glPopMatrix();}
  glPopMatrix();color(1,1,1);
 }
+struct VehicleMesh3 {MarketMesh body,wheels;std::array<MarketMesh,2> doors;std::array<vehicle3d::Door,2> hinges{};};
+const auto& vehicleMeshes3(){
+ static const auto meshes=[](){
+  std::array<VehicleMesh3,15> result;
+  constexpr float paint[15][3]={{.66f,.13f,.10f},{.18f,.25f,.36f},{.85f,.65f,.11f},{.26f,.43f,.27f},{.42f,.28f,.16f},{.70f,.73f,.74f},{.22f,.46f,.59f},{.87f,.87f,.83f},{.36f,.37f,.40f},{.16f,.48f,.54f},{.17f,.20f,.22f},{.19f,.20f,.22f},{.47f,.48f,.39f},{.49f,.18f,.47f},{.61f,.62f,.56f}};
+  for(unsigned i=0;i<result.size();++i){
+   auto kind=vehicle3d::Kind(i);auto& mesh=result[i];
+   auto box=[&](MarketMesh& dst,vehicle3d::Box b){
+    using V=vehicle3d::Mat;using M=market3d::Material;
+    M m=M::Dark;
+    switch(b.mat){case V::Body:m=M::Wall;break;case V::Glass:m=M::Glass;break;case V::Metal:m=M::Metal;break;case V::Headlight:m=M::Shelf;break;case V::Tail:m=M::Red;break;case V::Signal:m=i==2?M::Yellow:M::Blue;break;default:break;}
+    auto start=dst.size();appendMarketBox(dst,{b.x,b.y,b.z,b.w,b.d,b.h,m});
+    if(b.mat==V::Body)for(auto j=start;j<dst.size();++j){auto& v=dst[j];float shade=v.r/.67f;v.r=paint[i][0]*shade;v.g=paint[i][1]*shade;v.b=paint[i][2]*shade;}
+   };
+   vehicle3d::body(kind,[&](auto b){box(mesh.body,b);});
+   vehicle3d::wheels(kind,[&](auto w){
+    auto point=[&](float t,float side,float radius){return MarketVertex{w.x+radius*std::cos(t),w.y+side*w.width/2,w.z+radius*std::sin(t),.09f,.10f,.11f,1};};
+    for(int j=0;j<12;++j){
+     float a=2*camera3d::pi*j/12,b=2*camera3d::pi*(j+1)/12;
+     auto p=point(a,-1,w.radius),q=point(b,-1,w.radius),r=point(b,1,w.radius),t=point(a,1,w.radius);
+     mesh.wheels.insert(mesh.wheels.end(),{p,q,r,p,r,t});
+     for(float side:{-1.f,1.f}){
+      auto v=point(a,side,w.radius),u=point(b,side,w.radius),center=point(0,side,0);
+      mesh.wheels.insert(mesh.wheels.end(),{v,u,center});
+      auto h=point(a,side*1.01f,w.radius*.48f),k=point(b,side*1.01f,w.radius*.48f),c=point(0,side*1.01f,0);
+      for(auto* x:{&h,&k,&c})x->r=x->g=x->b=.48f;
+      mesh.wheels.insert(mesh.wheels.end(),{h,k,c});
+     }
+    }
+   });
+   unsigned n=0;
+   vehicle3d::doors(kind,[&](auto d){
+    mesh.hinges[n]=d;box(mesh.doors[n],{-d.length,-d.thickness/2,0,d.length,d.thickness,d.height,vehicle3d::Mat::Body});++n;
+   });
+  }
+  return result;
+ }();
+ return meshes;
+}
+void drawVehicle3(const port::Car& c){
+ auto v=c.v;auto kind=vehicle3d::classify(v.kind);auto& mesh=vehicleMeshes3()[unsigned(kind)];
+ glPushMatrix();glTranslatef(v.x,v.y,0);glRotatef(v.angle*180.f/camera3d::pi,0,0,1);
+ drawMarketMesh(mesh.body);drawMarketMesh(mesh.wheels);
+ if(kind!=vehicle3d::Kind::Moto)for(unsigned i=0;i<2;++i){auto d=mesh.hinges[i];glPushMatrix();glTranslatef(d.x,d.y,d.z);drawMarketMesh(mesh.doors[i]);glPopMatrix();}
+ glPopMatrix();color(1,1,1);
+}
 adrianmesh::Cache adrianCache;
 adrianragdoll::Skin adrianSkin;
 bool adrianLogged=false;
@@ -333,7 +380,10 @@ void drawPerspective(){
  color(1,1,1);for(auto t:original::tiles)if(nearPlayer(t.x,t.y,std::max(t.w,t.h)))floor3(t.x,t.y,t.w,t.h,0,t.tex);
  for(auto b:original::buildings)if(nearPlayer(b.x,b.y,std::max(b.w,b.h))){if(port::eq(b.id,"shop-0c"))marketExterior3(b);else box3(b.x,b.y,b.w,b.h,std::clamp(std::min(b.w,b.h)*.32f,20.f,70.f),b.roof);}
  for(auto p:game.props)if(!p.broken&&nearPlayer(p.p.x,p.p.y)){bool tree=port::eq(p.p.kind,"palm"),lamp=port::eq(p.p.kind,"lamp");color(1,1,1);upright3(p.p.x,p.p.y,tree?40:28,tree?52:lamp?36:22,p.p.tex);}
- for(auto c:game.cars)if(nearPlayer(c.v.x,c.v.y)){auto v=c.v;float cs=std::cos(v.angle),sn=std::sin(v.angle);auto pt=[&](float x,float y){return WorldV{v.x+cs*y-sn*x,v.y+sn*y+cs*x,6};};color(1,1,1);worldQuad({pt(-26,40),pt(26,40),pt(26,-40),pt(-26,-40)},c.dead&&v.wreck>=0?v.wreck:v.tex);}
+ for(const auto& c:game.cars)if(nearPlayer(c.v.x,c.v.y)){
+  if(!c.dead)drawVehicle3(c);
+  else {auto v=c.v;float cs=std::cos(v.angle),sn=std::sin(v.angle);auto pt=[&](float x,float y){return WorldV{v.x+cs*y-sn*x,v.y+sn*y+cs*x,6};};color(1,1,1);worldQuad({pt(-26,40),pt(26,40),pt(26,-40),pt(-26,-40)},v.wreck>=0?v.wreck:v.tex);}
+ }
  for(auto& i:game.items)if(!i.taken&&nearPlayer(i.p.x,i.p.y)){color(1,1,1);upright3(i.p.x,i.p.y,20,20,i.p.tex,false,3+std::sin(game.clock*4.2f+i.p.bob)*2);}
  // Sort billboards from far to near; cutout depth prevents drawing through opaque walls.
  struct Actor3{float depth;int index;};std::vector<Actor3> actors;
