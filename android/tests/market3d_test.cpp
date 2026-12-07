@@ -29,5 +29,5 @@ int main(){
  float leftEdge=0,rightEdge=0;int n=0;
  slidingDoors(1,[&](Box b){if(n++==0)leftEdge=b.x+b.w;else rightEdge=b.x;});
  assert(n==2&&rightEdge-leftEdge>=180);
- std::cout<<"Market shell, fixtures, stock and sliding doors validated\\n";
+ std::cout<<"Market shell, fixtures, stock and sliding doors validated\n";
 }
