@@ -37,8 +37,14 @@ template<class Emit> void body(Kind kind,Emit emit){
  b(-L/2,-W/2,3,L,W,5,Mat::Dark);
  b(-L/2,-W/2,8,L,2,2,Mat::Body);b(-L/2,W/2-2,8,L,2,2,Mat::Body);
  float front=L*.22f,back=-L*.23f;
- b(front,-W/2,8,L/2-front,W,H-8,Mat::Body);
- b(-L/2,-W/2,8,back+L/2,W,s.truck?4.f:H-8,Mat::Body);
+ // Openable bays: floor, surrounding panels, simple engine and luggage well.
+ float fl=L/2-front,rl=back+L/2;
+ b(front,-W/2,8,fl,2,H-8,Mat::Body);b(front,W/2-2,8,fl,2,H-8,Mat::Body);
+ b(L/2-2,-W/2,8,2,W,H-8,Mat::Body);
+ b(front+2,-W*.26f,8,fl-5,W*.52f,std::max(1.f,H-10),Mat::Metal);
+ b(-L/2,-W/2,8,rl,2,s.truck?4.f:H-8,Mat::Body);
+ b(-L/2,W/2-2,8,rl,2,s.truck?4.f:H-8,Mat::Body);
+ b(-L/2,-W/2,8,2,W,s.truck?4.f:H-8,Mat::Body);
  b(L/2-2,-W/2,4,2,W,5,Mat::Metal);b(-L/2,-W/2,4,2,W,5,Mat::Metal);
  for(float y:{-W/2+2,W/2-9}){
   b(L/2-1,y,H-4,1,7,3,Mat::Headlight);b(-L/2,y,H-4,1,7,3,Mat::Tail);
@@ -55,7 +61,8 @@ template<class Emit> void body(Kind kind,Emit emit){
   if(!s.open)b(back,y,H,2,2,top-H,Mat::Body);
  }
  // Windshield is a tinted prototype panel; transparent glazing is a later pass.
- b(front-2,-W/2+3,H,1,W-6,top-H-1,Mat::Glass);
+ // Windshield frame; glass drawn separately to keep the driver's view clear.
+ b(front-2,-W/2+3,H,1,W-6,1,Mat::Metal);
  if(!s.open){
   b(back,-W/2+3,H,1,W-6,top-H-1,Mat::Glass);
   b(back,-W/2+1,top-2,front-back,W-2,2,Mat::Body);
@@ -66,6 +73,13 @@ template<class Emit> void body(Kind kind,Emit emit){
  }
  if(kind==Kind::Police||kind==Kind::Swat||kind==Kind::Ambulance)b(-4,-W*.30f,top,8,W*.60f,3,Mat::Signal);
  if(kind==Kind::Taxi)b(-3,-5,top,6,10,3,Mat::Signal);
+}
+struct Lid {float x,y,z,length,width;int direction;};
+template<class Emit> void lids(Kind kind,Emit emit){
+ if(kind==Kind::Moto)return;
+ auto s=spec(kind);float front=s.length*.22f,back=-s.length*.23f;
+ emit(Lid{front,0,s.hood,s.length/2-front,s.width,1});
+ if(!s.truck)emit(Lid{back,0,s.hood,back+s.length/2,s.width,-1});
 }
 template<class Emit> void wheels(Kind kind,Emit emit){
  auto s=spec(kind);for(float x:{-s.wheelbase/2,s.wheelbase/2}){
