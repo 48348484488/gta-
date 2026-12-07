@@ -17,6 +17,7 @@
 #include "camera3d.hpp"
 #include "market3d.hpp"
 #include "building3d.hpp"
+#include "building_light.hpp"
 #include "vehicle3d.hpp"
 #include "vehicle_audio.hpp"
 #include "adrian_mesh.hpp"
@@ -195,7 +196,7 @@ void marketExterior3(const original::Building& b){
  glPopMatrix();color(1,1,1);
 }
 // Cached building geometry from the authoritative exported floor plans.
-struct FloorGeometry3 {MarketMesh shell,cutaway,contents,roof,closedDoors;};
+struct FloorGeometry3 {MarketMesh shell,cutaway,contents,roof,closedDoors,fixtures;std::vector<buildinglight::Lamp> lamps;};
 struct BuildingGeometry3 {std::array<FloorGeometry3,2> floors;};
 const auto& buildingMeshes3(){
  static const auto result=[](){
@@ -228,6 +229,18 @@ const auto& buildingMeshes3(){
     }
     for(auto p:original::blueprintFurniture)if(p.building==int(i)&&p.floor==f)building3d::furniture(p.kind,rect(p),z+.3f,[&](auto b){appendMarketBox(m.contents,b);});
     for(auto p:original::blueprintStairs)if(p.building==int(i)&&p.floor==f)building3d::stairs(rect(p),z,f==1,[&](auto b){appendMarketBox(m.contents,b);});
+    // Bake fixed ceiling lamps on the room grid, never in open courtyards.
+    auto tint=buildinglight::temperature(info.kind);
+    for(auto q:building3d::partition(rooms)){
+     int nx=std::clamp(int(std::ceil(q.w/100)),1,4),ny=std::clamp(int(std::ceil(q.h/100)),1,4);
+     for(int iy=0;iy<ny;++iy)for(int ix=0;ix<nx;++ix){
+      float x=q.x+q.w*(ix+.5f)/nx,y=q.y+q.h*(iy+.5f)/ny;
+      m.lamps.push_back({x,y,z+39,95,tint});
+      box(m.fixtures,{x-4,y-2,8,4},z+39,1.5f,building3d::Mat::Shelf);
+     }
+    }
+    auto shade=[&](MarketMesh& mesh){for(auto& v:mesh){auto c=buildinglight::evaluate(v.x,v.y,v.z,m.lamps.data(),unsigned(m.lamps.size()));v.r=std::min(1.f,v.r*c.r);v.g=std::min(1.f,v.g*c.g);v.b=std::min(1.f,v.b*c.b);}};
+    shade(m.cutaway);shade(m.contents);
    }
   }
   return all;
@@ -574,7 +587,7 @@ void drawPerspective(){
  for(auto b:game.bullets)if(b.floor==game.upper&&nearPlayer(b.x,b.y)){float z=b.z*32*camera3d::characterScale+b.floor*building3d::floorHeight;GLfloat v[]={b.prevX,b.prevY,z,b.x,b.y,z};color(.95f,.8f,.32f);glVertexPointer(3,GL_FLOAT,0,v);glDrawArrays(GL_LINES,0,2);}
  glDisable(GL_DEPTH_TEST);glDepthMask(GL_TRUE);
  // Apply ambient night tint in screen space; local lights are still pending.
- auto tint=lighting::tint(game.clock);if(tint.a>.01f){glMatrixMode(GL_PROJECTION);glLoadIdentity();glOrthof(0,W,H,0,-1,1);glMatrixMode(GL_MODELVIEW);glLoadIdentity();color(tint.r*tint.a,tint.g*tint.a,tint.b*tint.a,tint.a);quad(0,0,W,H);}
+ auto tint=lighting::tint(game.clock);if(activeBuilding3()>=0)tint.a*=.28f;if(tint.a>.01f){glMatrixMode(GL_PROJECTION);glLoadIdentity();glOrthof(0,W,H,0,-1,1);glMatrixMode(GL_MODELVIEW);glLoadIdentity();color(tint.r*tint.a,tint.g*tint.a,tint.b*tint.a,tint.a);quad(0,0,W,H);}
  glClearColor(.09f,.12f,.17f,1);
  if(!cameraLogged){cameraLogged=true;__android_log_print(ANDROID_LOG_INFO,"GTA","CAMERA_3D pitch=22 fov=50 scale=0.76");}
 }
