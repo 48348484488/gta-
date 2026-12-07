@@ -240,7 +240,7 @@ void drawBuilding3(int i,int active){
  auto& g=buildingMeshes3()[i];auto info=original::blueprintInfo[i];
  if(i==active){
   int f=std::clamp(game.upper,0,info.floors-1);
-  for(int lower=0;lower<f;++lower)drawMarketMesh(g.floors[lower].shell);
+  for(int lower=0;lower<f;++lower){drawMarketMesh(g.floors[lower].shell);drawMarketMesh(g.floors[lower].roof);}
   drawMarketMesh(g.floors[f].cutaway);drawMarketMesh(g.floors[f].contents);
  }else for(int f=0;f<info.floors;++f){
   auto& m=g.floors[f];drawMarketMesh(m.shell);
@@ -481,28 +481,23 @@ void startOutdoor(){
 void drawMinimap(){glMatrixMode(GL_PROJECTION);glLoadIdentity();glOrthof(0,W,H,0,-1,1);glMatrixMode(GL_MODELVIEW);glLoadIdentity();float sz=std::min(W*.11f,H*.19f),mw=sz*city::width/city::height,mh=sz,mx=(W-mw)*.5f,my=H-mh-12;float sx=mw/city::width,sy=mh/city::height;color(.02f,.04f,.07f,1);quad(mx-3,my-3,mw+6,mh+6);color(.18f,.25f,.23f);quad(mx,my,mw,mh);color(.38f,.42f,.46f);for(auto r:city::roads)quad(mx+r.x*sx,my+r.y*sy,r.w*sx,r.h*sy);color(.65f,.65f,.62f);for(auto r:city::buildings)quad(mx+r.x*sx,my+r.y*sy,r.w*sx,r.h*sy);color(.2f,.9f,1);quad(mx+game.x*sx-2,my+game.y*sy-2,4,4);glLineWidth(1);line(mx+game.x*sx,my+game.y*sy,mx+game.x*sx+std::cos(game.angle)*7,my+game.y*sy+std::sin(game.angle)*7);}
 // Prevent the close follow camera from entering the approximate exterior building volumes.
 float cameraClearance(const camera3d::Camera& c,float distance){
- float safe=distance;
- for(auto b:original::buildings){
-  // Inside the market, constrain the follow camera against its actual shell
-  // rather than treating the whole building as solid.
-  if(port::eq(b.id,"shop-0c")&&marketInteriorActive()){
-   auto d=c.eye-c.target;
-   auto limit=[&](float p,float v,float lo,float hi){
-    if(v>0&&p+v>hi)safe=std::min(safe,std::max(6.f,(hi-p)/v*distance-2.f));
-    if(v<0&&p+v<lo)safe=std::min(safe,std::max(6.f,(lo-p)/v*distance-2.f));
-   };
-   limit(c.target.x,d.x,b.x+3,b.x+b.w-3);
-   limit(c.target.y,d.y,b.y+3,b.y+b.h-3);
-   continue;
-  }
-  float top=std::clamp(std::min(b.w,b.h)*.32f,20.f,70.f);
-  float t0=0,t1=1;auto delta=c.eye-c.target;
+ float safe=distance;int active=activeBuilding3();auto delta=c.eye-c.target;
+ if(active>=0){
+  // The active level is rendered as a cutaway; allow a high camera above its walls.
+  // Restrict horizontal excursions outside the actual room union, including courtyards.
+  auto inRoom=[&](float x,float y){for(auto r:original::blueprintRooms)if(r.building==active&&r.floor==game.upper&&x>=r.x&&x<=r.x+r.w&&y>=r.y&&y<=r.y+r.h)return true;return false;};
+  if(inRoom(c.target.x,c.target.y))for(int n=1;n<=24;++n){float t=n/24.f;if(!inRoom(c.target.x+delta.x*t,c.target.y+delta.y*t)){safe=std::min(safe,std::max(18.f,distance*(n-1)/24.f));break;}}
+ }
+ for(auto r:original::blueprintRooms){
+  if(r.building==active)continue;
+  float base=r.floor*building3d::floorHeight;
+  float t0=0,t1=1;
   auto slab=[&](float start,float d,float low,float high){
    if(std::abs(d)<.00001f)return start>=low&&start<=high;
    float a=(low-start)/d,z=(high-start)/d;if(a>z)std::swap(a,z);
    t0=std::max(t0,a);t1=std::min(t1,z);return t0<=t1;
   };
-  if(slab(c.target.x,delta.x,b.x-3,b.x+b.w+3)&&slab(c.target.y,delta.y,b.y-3,b.y+b.h+3)&&slab(c.target.z,delta.z,0,top+3)&&t1>0&&t0>0)
+  if(slab(c.target.x,delta.x,r.x-3,r.x+r.w+3)&&slab(c.target.y,delta.y,r.y-3,r.y+r.h+3)&&slab(c.target.z,delta.z,base,base+building3d::floorHeight+3)&&t1>0&&t0>0)
    safe=std::min(safe,std::max(18.f,t0*distance-5.f));
  }
  return safe;
@@ -579,7 +574,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nat
 }
 extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nativeSize(JNIEnv*,jclass,jint w,jint h){W=std::max(1,int(w));H=std::max(1,int(h));glViewport(0,0,W,H);}
 extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nativeInput(JNIEnv*,jclass,jfloat x,jfloat y,jboolean r,jboolean,jboolean f){if(f&&!input.fire)firePending=true;input={x,y,bool(r),bool(f)};}
-extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nativeAim(JNIEnv*,jclass,jfloat x,jfloat y){float wx=viewX+(x/W+.5f)*viewW,wy=viewY+(y/H+.5f)*viewH;if(perspectiveActive){camera3d::V p;if(!followCam.ground(2*x/W,-2*y/H,p))return;wx=p.x;wy=p.y;}game.setAim(std::atan2(wy-game.y,wx-game.x));}
+extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nativeAim(JNIEnv*,jclass,jfloat x,jfloat y){float wx=viewX+(x/W+.5f)*viewW,wy=viewY+(y/H+.5f)*viewH;if(perspectiveActive){camera3d::V p;if(!followCam.ground(2*x/W,-2*y/H,p,playerFloor3()))return;wx=p.x;wy=p.y;}game.setAim(std::atan2(wy-game.y,wx-game.x));}
 extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nativeReleaseAim(JNIEnv*,jclass){game.releaseAim();}
 extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nativeToggle(JNIEnv*,jclass,jint a){
  auto p=menu.phase(game.stats.health);
@@ -656,7 +651,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nat
  if(phase==port::Phase::Playing){telemetryTime+=dt;if(reportedAmmo<0)reportedAmmo=game.stats.pistol;if(game.stats.pistol<reportedAmmo)__android_log_print(ANDROID_LOG_INFO,"GTA","FIRE_OBSERVED ammo=%d",game.stats.pistol);reportedAmmo=game.stats.pistol;}
  updateMarketDoor(dt);
  perspectiveActive=perspectiveMode&&phase!=port::Phase::Title;
- if(perspectiveActive){if(game.inCar<0)driverView=false;followState.step(game.x,game.y,game.inCar>=0?game.angle+camera3d::pi/2:cameraYaw,activeBuilding3()>=0?48.f:(zoom>1.6f?camera3d::closeDistance:camera3d::followDistance),dt);followCam.configure(followState.x,followState.y,followState.yaw,followState.distance,float(W)/H);float safe=cameraClearance(followCam,followState.distance);if(safe<followState.distance)followCam.configure(followState.x,followState.y,followState.yaw,safe,float(W)/H);if(driverView&&game.inCar>=0&&!game.access.active()){
+ if(perspectiveActive){if(game.inCar<0)driverView=false;followState.step(game.x,game.y,game.inCar>=0?game.angle+camera3d::pi/2:cameraYaw,activeBuilding3()>=0?48.f:(zoom>1.6f?camera3d::closeDistance:camera3d::followDistance),dt);followCam.configure(followState.x,followState.y,followState.yaw,followState.distance,float(W)/H,playerFloor3(),activeBuilding3()>=0?52.f:camera3d::pitchDegrees);float safe=cameraClearance(followCam,followState.distance);if(safe<followState.distance)followCam.configure(followState.x,followState.y,followState.yaw,safe,float(W)/H,playerFloor3(),activeBuilding3()>=0?52.f:camera3d::pitchDegrees);if(driverView&&game.inCar>=0&&!game.access.active()){
  auto v=game.cars[game.inCar].v;auto k=vehicle3d::classify(v.kind);auto spec=vehicle3d::spec(k);auto cabin=vehicle3d::cabin(k);auto pos=game.carWorld(v,{cabin.eyeX,cabin.eyeY});
  followCam.driver(pos.x,pos.y,cabin.eyeZ,v.angle,float(W)/H);
  }viewX=game.x-900;viewY=game.y-900;viewW=viewH=1800;game.setCamera(viewX,viewY,viewW,viewH);drawPerspective();if(phase==port::Phase::Playing&&showMap)drawMinimap();if(phase==port::Phase::Playing&&telemetryTime>=1){telemetryTime=0;__android_log_print(ANDROID_LOG_INFO,"GTA","PLAY_STATE x=%.2f y=%.2f ammo=%d hp=%d fps=%.1f reserve=%d elapsed=%.2f inCar=%d",game.x,game.y,game.stats.pistol,game.stats.health,fps,game.stats.reserve,game.stats.elapsed,game.inCar);}return;}
