@@ -125,7 +125,7 @@ try {
  // Seamless 128px surface maps, generated at build time (no external assets).
  const architectureTextures=await page.evaluate(()=>{
   const images:Record<string,{png:string,w:number,h:number,tw:number,th:number}>={};
-  for(const name of ['brick','plaster','stone','metal','wood','tile','roof']){
+  for(const name of ['brick','plaster','stone','metal','wood','tile','roof','asphalt','concrete']){
    const n=128,c=document.createElement('canvas');c.width=c.height=n;
    const ctx=c.getContext('2d')!,im=ctx.createImageData(n,n);
    for(let y=0;y<n;y++)for(let x=0;x<n;x++){
@@ -137,6 +137,8 @@ try {
     else if(name==='tile')shade=(x%32<2||y%32<2?143:238)+grain*.35;
     else if(name==='stone')shade=225+18*Math.sin(2*a+3*b+Math.sin(4*a))+grain*.5;
     else if(name==='metal')shade=223+11*Math.sin(16*b)+grain*.3;
+    else if(name==='asphalt')shade=195+grain*1.6+12*Math.sin(17*a+19*b)*Math.cos(31*a-23*b);
+    else if(name==='concrete')shade=(x%64<2||y%64<2?172:235)+grain*.7;
     else if(name==='roof')shade=(y%16<2||x%16<1?155:211+22*Math.sin(2*Math.PI*(x%16)/16))+grain*.45;
     const k=(y*n+x)*4;im.data[k]=im.data[k+1]=im.data[k+2]=Math.max(0,Math.min(255,Math.round(shade)));im.data[k+3]=255;
    }
@@ -154,7 +156,7 @@ try {
  let h='#pragma once\nnamespace original {\nstruct Tex {int w,h,tw,th;};\nstruct Tile {int tex;float x,y,w,h;};\nstruct Building {const char* id;float x,y,w,h,sort;int roof,closed,inside,upper;};\nstruct Anim {const char* key;int d,s,frame,tex;};\nstruct Vehicle {int id;const char* kind;float x,y,angle,speed,maxSpeed,hp,maxHp;int driver,prev,next,tex,wreck;};\nstruct Ped {int id;const char* kind;float x,y,hp;const char* anim;int block,corner;float speed=55;int mag=12;float reload=1.5f;float homeX=0,homeY=0,homeR=0;int patrol=1;float radius=15;int strafe=1;};\nstruct Prop {const char* kind;float x,y;int tex;float radius=9;};\nstruct Pickup {const char* kind;float x,y;int amount,tex;float bob=0;};\nstruct Node {float x,y;int neighbors[4];};\nstruct Lane {int from,to;float x,y;};\nstruct Facility {int open,close;float sx,sy;bool stairs;};\nstruct Obstacle {int building;float x,y,w,h;};\nstruct SightRect {float x,y,w,h;};\n';
  h+=arr('Tex','textures',texKeys.map(k=>{let t=data.images[k];return '{'+[t.w,t.h,t.tw,t.th].join(',')+'}';}));
  h+='inline constexpr int marketBrandTexture='+idx('market_brand')+',adrianMeshTexture='+idx('adrian_mesh_material')+';\n';
- h+=arr('int','architectureTextures',['brick','plaster','stone','metal','wood','tile','roof'].map(k=>String(idx('arch_'+k))));
+ h+=arr('int','architectureTextures',['brick','plaster','stone','metal','wood','tile','roof','asphalt','concrete'].map(k=>String(idx('arch_'+k))));
  h+=arr('Tile','tiles',data.tiles.map((t:any)=>'{'+idx(t.name)+','+rect(t)+'}'));
  h+=arr('Building','buildings',CITY_BUILDINGS.map(b=>{const w=getBuildingWallRect(b);return '{'+[quote(b.id),rect(w),f(getBuildingDepthSortY(b)),idx('roof_'+b.id),idx('closed_'+b.id),idx('inside_'+b.id+'_1'),idx('inside_'+b.id+'_2')].join(',')+'}';}));
  const frames:string[]=[];for(const [key,a] of Object.entries(data.anims))for(const [d,dir] of ['down','up','side'].entries())for(const [s,state] of ['idle','walk','run','shoot'].entries())(a[dir+'_'+state]||[]).forEach((n:string,i:number)=>frames.push('{'+[quote(key),d,s,i,idx(n)].join(',')+'}'));
