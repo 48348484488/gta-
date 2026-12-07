@@ -62,6 +62,24 @@ template<class Emit> void slidingDoors(float opening,Emit emit){
  emit(Box{-90-slide,522,0,89,3,225,Material::Door});
  emit(Box{1+slide,522,0,89,3,225,Material::Door});
 }
+// Faces are selected from the same sixteen product labels used by Dot's studio.
+// +1 means the aisle faces east; -1 means it faces west.
+constexpr int rackFacing(int i){return i<16?(i%2?1:-1):i<20?1:-1;}
+struct Label {float x,y,z,w,h;int facing,product;};
+template<class Emit> void productLabels(Emit emit){
+ constexpr int groups[6][3][2]={
+  {{0,8},{1,7},{4,13}},{{0,10},{1,3},{2,10}},{{2,11},{3,2},{9,11}},
+  {{9,9},{2,7},{9,4}},{{6,6},{5,12},{12,5}},{{8,0},{7,13},{4,13}}
+ };
+ constexpr int shelfGroups[23]={0,0,1,4,5,2,0,4,1,0,2,3,2,1,5,2,4,4,0,3,3,2,1};
+ for(int i=0;i<23;++i){
+  auto f=layout[i];int face=rackFacing(i);
+  for(int tier=0;tier<3;++tier)for(int j=0;j<8;++j){
+   float h=face>0?17+(j%2)*4.f:20+(j%3)*2.f;
+   emit(Label{f.x+(face>0?37.06f:6.94f),f.y+5.f+j*14,20.f+43*tier,10,h,face,groups[shelfGroups[i]][tier][j<4?0:1]});
+  }
+ }
+}
 template<class Emit> void interior(Emit emit){
  using M=Material;
  emit(Box{-455,-525,0,910,1050,1,M::Floor});
@@ -74,9 +92,11 @@ template<class Emit> void interior(Emit emit){
   auto box=[&](float x,float y,float z,float w,float d,float h,M m){emit(Box{f.x+x,f.y+y,z,w,d,h,m});};
   if(f.kind==Kind::Rack){
    box(0,0,0,f.w,f.d,10,M::Dark);
-   box(0,0,10,4,f.d,140,M::Metal);
-   box(f.w-4,0,10,4,4,140,M::Metal);
-   box(f.w-4,f.d-4,10,4,4,140,M::Metal);
+   const bool east=rackFacing(index)>0;
+   const float rear=east?0:f.w-4,front=east?f.w-4:0;
+   box(rear,0,10,4,f.d,140,M::Metal);
+   box(front,0,10,4,4,140,M::Metal);
+   box(front,f.d-4,10,4,4,140,M::Metal);
    for(int tier=0;tier<3;++tier){
     const float z=20.f+43*tier;
     box(0,0,z-3,f.w,f.d,3,M::Shelf);
