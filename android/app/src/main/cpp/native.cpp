@@ -91,34 +91,68 @@ void box3(float x,float y,float w,float h,float z,int roof){
  color(.32f,.35f,.38f);worldQuad({WorldV{x,y+h,z},{x,y,z},{x,y,0},{x,y+h,0}});
  color(1,1,1);floor3(x,y,w,h,z,roof);
 }
-// Single opaque vertex batch for the market exterior; original map collision is unchanged.
+// Market world geometry, cached as opaque vertex batches. Doors use two tiny moving batches.
+struct MarketVertex {GLfloat x,y,z,r,g,b,a;};
+using MarketMesh=std::vector<MarketVertex>;
+void appendMarketBox(MarketMesh& v,market3d::Box box){
+ using M=market3d::Material;
+ std::array<float,3> rgb{.67f,.67f,.61f};
+ switch(box.material){
+ case M::Trim:rgb={.10f,.42f,.29f};break;
+ case M::Glass:rgb={.32f,.55f,.58f};break;
+ case M::Door:rgb={.26f,.43f,.46f};break;
+ case M::Roof:rgb={.43f,.45f,.45f};break;
+ case M::Floor:rgb={.72f,.72f,.68f};break;
+ case M::Tile:rgb={.64f,.65f,.61f};break;
+ case M::Shelf:rgb={.83f,.83f,.79f};break;
+ case M::Metal:rgb={.52f,.57f,.57f};break;
+ case M::Dark:rgb={.14f,.16f,.16f};break;
+ case M::Red:rgb={.74f,.16f,.13f};break;
+ case M::Yellow:rgb={.88f,.70f,.18f};break;
+ case M::Green:rgb={.34f,.60f,.21f};break;
+ case M::Blue:rgb={.18f,.38f,.74f};break;
+ case M::Stock:rgb={.86f,.78f,.64f};break;
+ default:break;
+ }
+ float x=box.x,y=box.y,z=box.z,X=x+box.w,Y=y+box.d,Z=z+box.h;
+ std::array<WorldV,8> p={WorldV{x,y,z},{X,y,z},{X,Y,z},{x,Y,z},{x,y,Z},{X,y,Z},{X,Y,Z},{x,Y,Z}};
+ const int faces[5][4]={{0,1,5,4},{1,2,6,5},{2,3,7,6},{3,0,4,7},{4,5,6,7}};
+ const float light[]={.8f,.9f,1.f,.83f,1.f};
+ for(int i=0;i<5;i++)for(int k:{0,1,2,0,2,3}){auto q=p[faces[i][k]];v.push_back({q.x,q.y,q.z,rgb[0]*light[i],rgb[1]*light[i],rgb[2]*light[i],1});}
+}
+void drawMarketMesh(const MarketMesh& v){
+ if(v.empty())return;
+ glEnableClientState(GL_COLOR_ARRAY);
+ glVertexPointer(3,GL_FLOAT,sizeof(MarketVertex),&v[0].x);
+ glColorPointer(4,GL_FLOAT,sizeof(MarketVertex),&v[0].r);
+ glDrawArrays(GL_TRIANGLES,0,GLsizei(v.size()));glDisableClientState(GL_COLOR_ARRAY);
+}
+int marketIndex(){static const int id=[](){for(int i=0;i<int(sizeof(original::buildings)/sizeof(original::buildings[0]));++i)if(port::eq(original::buildings[i].id,"shop-0c"))return i;return -1;}();return id;}
+bool marketInteriorActive(){
+ int id=marketIndex();if(id<0||game.inCar>=0)return false;auto b=original::buildings[id];
+ return game.x>=b.x&&game.x<=b.x+b.w&&game.y>=b.y&&game.y<=b.y+b.h;
+}
+float marketOpening=0;
+void updateMarketDoor(float dt){
+ int id=marketIndex();if(id<0)return;auto b=original::buildings[id];
+ bool near=game.inCar<0&&std::abs(game.x-b.x-b.w*.5f)<32&&std::abs(game.y-b.y-b.h)<43;
+ bool opens=near&&(port::buildingOpen(id,port::dayHour(game.clock))||marketInteriorActive());
+ marketOpening=std::clamp(marketOpening+(opens?1.f:-1.f)*std::clamp(dt,0.f,.1f)*6.f,0.f,1.f);
+}
 void marketExterior3(const original::Building& b){
- struct Vertex {GLfloat x,y,z,r,g,blue,a;};
- static const auto mesh=[](){
-  std::vector<Vertex> v;
-  market3d::exterior([&](market3d::Box box){
-   using M=market3d::Material;
-   std::array<float,3> rgb{.67f,.67f,.61f};
-   switch(box.material){
-    case M::Trim:rgb={.10f,.42f,.29f};break;
-    case M::Glass:rgb={.32f,.55f,.58f};break;
-    case M::Door:rgb={.26f,.43f,.46f};break;
-    case M::Roof:rgb={.43f,.45f,.45f};break;
-    default:break;
-   }
-   float x=box.x,y=box.y,z=box.z,X=x+box.w,Y=y+box.d,Z=z+box.h;
-   std::array<WorldV,8> p={WorldV{x,y,z},{X,y,z},{X,Y,z},{x,Y,z},{x,y,Z},{X,y,Z},{X,Y,Z},{x,Y,Z}};
-   const int faces[5][4]={{0,1,5,4},{1,2,6,5},{2,3,7,6},{3,0,4,7},{4,5,6,7}};
-   const float light[]={.8f,.9f,1.f,.83f,1.f};
-   for(int i=0;i<5;i++)for(int k:{0,1,2,0,2,3}){auto q=p[faces[i][k]];v.push_back({q.x,q.y,q.z,rgb[0]*light[i],rgb[1]*light[i],rgb[2]*light[i],1});}
-  });
-  return v;
- }();
+ static const auto shell=[](){MarketMesh v;market3d::exterior([&](auto box){appendMarketBox(v,box);},false,false);return v;}();
+ static const auto roof=[](){MarketMesh v;appendMarketBox(v,{-455,-525,270,910,1050,4,market3d::Material::Roof});return v;}();
+ static const auto contents=[](){MarketMesh v;market3d::interior([&](auto box){appendMarketBox(v,box);});return v;}();
+ static const auto doors=[](){std::array<MarketMesh,2> v;int i=0;market3d::slidingDoors(0,[&](auto box){appendMarketBox(v[i++],box);});return v;}();
  market3d::Transform t{b.x,b.y,b.w,b.h};
+ bool inside=marketInteriorActive();
  glPushMatrix();glTranslatef(t.px(0),t.py(0),0);glScalef(t.sx(),t.sy(),t.scale());
- glEnableClientState(GL_COLOR_ARRAY);glVertexPointer(3,GL_FLOAT,sizeof(Vertex),&mesh[0].x);
- glColorPointer(4,GL_FLOAT,sizeof(Vertex),&mesh[0].r);glDrawArrays(GL_TRIANGLES,0,GLsizei(mesh.size()));
- glDisableClientState(GL_COLOR_ARRAY);glPopMatrix();color(1,1,1);
+ drawMarketMesh(shell);
+ // Roof cutaway is restricted to the market player, not global city state.
+ if(!inside)drawMarketMesh(roof);
+ if(inside)drawMarketMesh(contents);
+ for(int i=0;i<2;++i){glPushMatrix();glTranslatef((i?89.f:-89.f)*marketOpening,0,0);drawMarketMesh(doors[i]);glPopMatrix();}
+ glPopMatrix();color(1,1,1);
 }
 bool player3(const skeleton::Pose& p,float heading,bool armed){
  float relative=heading-followState.yaw,day=1-port::night(game.clock);
@@ -160,6 +194,18 @@ void drawMinimap(){glMatrixMode(GL_PROJECTION);glLoadIdentity();glOrthof(0,W,H,0
 float cameraClearance(const camera3d::Camera& c,float distance){
  float safe=distance;
  for(auto b:original::buildings){
+  // Inside the market, constrain the follow camera against its actual shell
+  // rather than treating the whole building as solid.
+  if(port::eq(b.id,"shop-0c")&&marketInteriorActive()){
+   auto d=c.eye-c.target;
+   auto limit=[&](float p,float v,float lo,float hi){
+    if(v>0&&p+v>hi)safe=std::min(safe,std::max(6.f,(hi-p)/v*distance-2.f));
+    if(v<0&&p+v<lo)safe=std::min(safe,std::max(6.f,(lo-p)/v*distance-2.f));
+   };
+   limit(c.target.x,d.x,b.x+3,b.x+b.w-3);
+   limit(c.target.y,d.y,b.y+3,b.y+b.h-3);
+   continue;
+  }
   float top=std::clamp(std::min(b.w,b.h)*.32f,20.f,70.f);
   float t0=0,t1=1;auto delta=c.eye-c.target;
   auto slab=[&](float start,float d,float low,float high){
@@ -265,8 +311,9 @@ extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nat
  if(game.stats.health<=0&&articulatedMode&&!ragdoll.active())ragdoll.begin(articulated::pose(game.walk,0,false,0,game.clock,0),{.25f,-.5f,.1f});
  });else if(phase==port::Phase::Title){firePending=false;sim.advance(dt,[&](float tick){game.ambient(tick);});tour+=std::min(dt,.25f);}else if(phase==port::Phase::Defeat&&articulatedMode){firePending=false;if(!ragdoll.active())ragdoll.begin(articulated::pose(game.walk,0,false,0,game.clock,0),{.25f,-.5f,.1f});sim.advance(dt,[&](float tick){ragdoll.step(tick);});}else{sim.reset();firePending=false;}
  if(phase==port::Phase::Playing){telemetryTime+=dt;if(reportedAmmo<0)reportedAmmo=game.stats.pistol;if(game.stats.pistol<reportedAmmo)__android_log_print(ANDROID_LOG_INFO,"GTA","FIRE_OBSERVED ammo=%d",game.stats.pistol);reportedAmmo=game.stats.pistol;}
- perspectiveActive=perspectiveMode&&phase!=port::Phase::Title&&game.inside(game.x,game.y)<0;
- if(perspectiveActive){followState.step(game.x,game.y,cameraYaw,zoom>1.6f?camera3d::closeDistance:camera3d::followDistance,dt);followCam.configure(followState.x,followState.y,followState.yaw,followState.distance,float(W)/H);float safe=cameraClearance(followCam,followState.distance);if(safe<followState.distance)followCam.configure(followState.x,followState.y,followState.yaw,safe,float(W)/H);viewX=game.x-900;viewY=game.y-900;viewW=viewH=1800;game.setCamera(viewX,viewY,viewW,viewH);drawPerspective();if(phase==port::Phase::Playing&&showMap)drawMinimap();if(phase==port::Phase::Playing&&telemetryTime>=1){telemetryTime=0;__android_log_print(ANDROID_LOG_INFO,"GTA","PLAY_STATE x=%.2f y=%.2f ammo=%d hp=%d fps=%.1f reserve=%d elapsed=%.2f inCar=%d",game.x,game.y,game.stats.pistol,game.stats.health,fps,game.stats.reserve,game.stats.elapsed,game.inCar);}return;}
+ updateMarketDoor(dt);
+ perspectiveActive=perspectiveMode&&phase!=port::Phase::Title&&(game.inside(game.x,game.y)<0||marketInteriorActive());
+ if(perspectiveActive){followState.step(game.x,game.y,cameraYaw,marketInteriorActive()?48.f:(zoom>1.6f?camera3d::closeDistance:camera3d::followDistance),dt);followCam.configure(followState.x,followState.y,followState.yaw,followState.distance,float(W)/H);float safe=cameraClearance(followCam,followState.distance);if(safe<followState.distance)followCam.configure(followState.x,followState.y,followState.yaw,safe,float(W)/H);viewX=game.x-900;viewY=game.y-900;viewW=viewH=1800;game.setCamera(viewX,viewY,viewW,viewH);drawPerspective();if(phase==port::Phase::Playing&&showMap)drawMinimap();if(phase==port::Phase::Playing&&telemetryTime>=1){telemetryTime=0;__android_log_print(ANDROID_LOG_INFO,"GTA","PLAY_STATE x=%.2f y=%.2f ammo=%d hp=%d fps=%.1f reserve=%d elapsed=%.2f inCar=%d",game.x,game.y,game.stats.pistol,game.stats.health,fps,game.stats.reserve,game.stats.elapsed,game.inCar);}return;}
  followState.reset();glClear(GL_COLOR_BUFFER_BIT);float scale=zoom*std::max(1.f,H/540.f),vw=W/scale,vh=H/scale;float focusX=game.x,focusY=game.y;if(phase==port::Phase::Title){focusX=1100+std::cos(tour*.2f)*380;focusY=810+std::sin(tour*.15f)*280;}float cx=std::clamp(focusX-vw/2,0.f,std::max(0.f,city::width-vw)),cy=std::clamp(focusY-vh/2,0.f,std::max(0.f,city::height-vh));
  viewX=cx;viewY=cy;viewW=vw;viewH=vh;game.setCamera(cx,cy,vw,vh);glMatrixMode(GL_PROJECTION);glLoadIdentity();glOrthof(cx,cx+vw,cy+vh,cy,-1,1);glMatrixMode(GL_MODELVIEW);glLoadIdentity();
  color(1,1,1);for(auto t:original::tiles)if(t.x+t.w>=cx&&t.x<=cx+vw&&t.y+t.h>=cy&&t.y<=cy+vh)quad(t.x,t.y,t.w,t.h,t.tex);
