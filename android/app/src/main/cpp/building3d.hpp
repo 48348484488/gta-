@@ -19,6 +19,14 @@ inline std::vector<Rect> partition(const std::vector<Rect>& rooms){
   if(std::any_of(rooms.begin(),rooms.end(),[&](Rect q){return valid(q)&&contains(q,r.x+r.w*.5f,r.y+r.h*.5f);}))out.push_back(r);
  }return out;
 }
+// Subtract stairwell aperture without changing the surrounding floor polygon.
+inline std::vector<Rect> subtract(Rect r,Rect hole){
+ float x0=std::max(r.x,hole.x),y0=std::max(r.y,hole.y),x1=std::min(r.x+r.w,hole.x+hole.w),y1=std::min(r.y+r.h,hole.y+hole.h);
+ if(x0>=x1||y0>=y1)return {r};
+ std::vector<Rect> out;
+ for(auto q:{Rect{r.x,r.y,r.w,y0-r.y},Rect{r.x,y1,r.w,r.y+r.h-y1},Rect{r.x,y0,x0-r.x,y1-y0},Rect{x1,y0,r.x+r.w-x1,y1-y0}})if(valid(q))out.push_back(q);
+ return out;
+}
 inline Mat wallMaterial(std::string_view material){if(material=="brick")return Mat::Red;if(material=="steel")return Mat::Metal;if(material=="marble")return Mat::Shelf;return Mat::Wall;}
 inline Mat floorMaterial(std::string_view floor){if(floor=="wood")return Mat::Stock;if(floor=="garage")return Mat::Metal;if(floor=="brick")return Mat::Red;if(floor=="club")return Mat::Dark;if(floor=="casino")return Mat::Green;return Mat::Floor;}
 template<class Emit> void box(Rect r,float z,float height,Mat material,Emit emit){
