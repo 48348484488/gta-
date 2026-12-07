@@ -193,7 +193,13 @@ void marketExterior3(const original::Building& b){
  glPopMatrix();color(1,1,1);
 }
 bool driverView=false;
-struct VehicleMesh3 {MarketMesh body,wheels;std::array<MarketMesh,2> doors,lids;std::array<vehicle3d::Door,2> hinges{};std::array<vehicle3d::Lid,2> lidHinges{};};
+struct VehicleMesh3 {
+ MarketMesh body,steering,pedal,needle;
+ std::array<MarketMesh,4> wheels;
+ std::array<vehicle3d::Wheel,4> wheelHinges{};
+ std::array<MarketMesh,2> doors,lids;
+ std::array<vehicle3d::Door,2> hinges{};std::array<vehicle3d::Lid,2> lidHinges{};
+};
 const auto& vehicleMeshes3(){
  static const auto meshes=[](){
   std::array<VehicleMesh3,15> result;
@@ -208,18 +214,35 @@ const auto& vehicleMeshes3(){
     if(b.mat==V::Body)for(auto j=start;j<dst.size();++j){auto& v=dst[j];float shade=v.r/.67f;v.r=paint[i][0]*shade;v.g=paint[i][1]*shade;v.b=paint[i][2]*shade;}
    };
    vehicle3d::body(kind,[&](auto b){box(mesh.body,b);});
+   vehicle3d::cabinDetails(kind,[&](auto b){box(mesh.body,b);});
+   auto cabin=vehicle3d::cabin(kind);
+   if(kind!=vehicle3d::Kind::Moto){
+    // Steering wheel in its own local plane; three spokes and a real ring.
+    auto ring=[&](float a,float radius,float x){return MarketVertex{x,radius*std::cos(a),radius*std::sin(a),.12f,.13f,.14f,1};};
+    for(int j=0;j<24;++j){float a=2*camera3d::pi*j/24,b=2*camera3d::pi*(j+1)/24;
+     auto p=ring(a,cabin.wheelRadius,0),q=ring(b,cabin.wheelRadius,0),r=ring(b,cabin.wheelRadius-.65f,0),t=ring(a,cabin.wheelRadius-.65f,0);
+     mesh.steering.insert(mesh.steering.end(),{p,q,r,p,r,t});
+    }
+    box(mesh.steering,{-.5f,-cabin.wheelRadius+.4f,-.32f,1,cabin.wheelRadius*2-.8f,.64f,vehicle3d::Mat::Dark});
+    box(mesh.steering,{-.5f,-.32f,-cabin.wheelRadius+.4f,1,.64f,cabin.wheelRadius,vehicle3d::Mat::Dark});
+    box(mesh.steering,{-1,-1.2f,-1.2f,2,2.4f,2.4f,vehicle3d::Mat::Metal});
+    box(mesh.pedal,{-.4f,-.8f,-1.6f,.8f,1.6f,3.2f,vehicle3d::Mat::Metal});
+    box(mesh.needle,{-.12f,-.13f,0,.24f,.26f,2.5f,vehicle3d::Mat::Signal});
+   }
+   unsigned wheelIndex=0;
    vehicle3d::wheels(kind,[&](auto w){
-    auto point=[&](float t,float side,float radius){return MarketVertex{w.x+radius*std::cos(t),w.y+side*w.width/2,w.z+radius*std::sin(t),.09f,.10f,.11f,1};};
+    mesh.wheelHinges[wheelIndex]=w;auto& wheelMesh=mesh.wheels[wheelIndex++];
+    auto point=[&](float t,float side,float radius){return MarketVertex{radius*std::cos(t),side*w.width/2,radius*std::sin(t),.09f,.10f,.11f,1};};
     for(int j=0;j<12;++j){
      float a=2*camera3d::pi*j/12,b=2*camera3d::pi*(j+1)/12;
      auto p=point(a,-1,w.radius),q=point(b,-1,w.radius),r=point(b,1,w.radius),t=point(a,1,w.radius);
-     mesh.wheels.insert(mesh.wheels.end(),{p,q,r,p,r,t});
+     wheelMesh.insert(wheelMesh.end(),{p,q,r,p,r,t});
      for(float side:{-1.f,1.f}){
       auto v=point(a,side,w.radius),u=point(b,side,w.radius),center=point(0,side,0);
-      mesh.wheels.insert(mesh.wheels.end(),{v,u,center});
+      wheelMesh.insert(wheelMesh.end(),{v,u,center});
       auto h=point(a,side*1.01f,w.radius*.48f),k=point(b,side*1.01f,w.radius*.48f),c=point(0,side*1.01f,0);
       for(auto* x:{&h,&k,&c})x->r=x->g=x->b=.48f;
-      mesh.wheels.insert(mesh.wheels.end(),{h,k,c});
+      wheelMesh.insert(wheelMesh.end(),{h,k,c});
      }
     }
    });
@@ -238,7 +261,22 @@ const auto& vehicleMeshes3(){
 void drawVehicle3(const port::Car& c){
  auto v=c.v;auto kind=vehicle3d::classify(v.kind);auto& mesh=vehicleMeshes3()[unsigned(kind)];
  glPushMatrix();glTranslatef(v.x,v.y,0);glRotatef(v.angle*180.f/camera3d::pi,0,0,1);
- drawMarketMesh(mesh.body);drawMarketMesh(mesh.wheels);
+ // Rotate body about the chassis center, keeping wheel contact points on the ground.
+ auto spec=vehicle3d::spec(kind);auto cabin=vehicle3d::cabin(kind);
+ constexpr float deg=180.f/camera3d::pi;
+ for(unsigned i=0;i<mesh.wheels.size();++i){
+  if(mesh.wheels[i].empty())continue;auto w=mesh.wheelHinges[i];
+  glPushMatrix();glTranslatef(w.x,w.y,w.z);
+  if(w.x>0)glRotatef(-c.motion.steer*28.f,0,0,1);
+  glRotatef(c.motion.spin*deg,0,1,0);drawMarketMesh(mesh.wheels[i]);glPopMatrix();
+ }
+ glTranslatef(0,0,spec.radius);glRotatef(c.motion.roll*deg,1,0,0);glRotatef(c.motion.pitch*deg,0,1,0);glTranslatef(0,0,-spec.radius);
+ drawMarketMesh(mesh.body);
+ if(kind!=vehicle3d::Kind::Moto){
+  glPushMatrix();glTranslatef(cabin.wheelX,cabin.wheelY,cabin.wheelZ);glRotatef(-18,0,1,0);glRotatef(c.motion.steer*110,1,0,0);drawMarketMesh(mesh.steering);glPopMatrix();
+  for(unsigned i=0;i<2;++i){glPushMatrix();glTranslatef(spec.length*.22f-4,cabin.wheelY+(i?2.f:-2.f),10.5f);glRotatef(30*(i?c.motion.throttle:c.motion.brake),0,1,0);drawMarketMesh(mesh.pedal);glPopMatrix();}
+  glPushMatrix();glTranslatef(spec.length*.22f-6.15f,cabin.wheelY,spec.hood+1.2f);glRotatef(-120+240*c.motion.speedRatio(v.maxSpeed),1,0,0);drawMarketMesh(mesh.needle);glPopMatrix();
+ }
  if(kind!=vehicle3d::Kind::Moto)for(unsigned i=0;i<2;++i){auto d=mesh.hinges[i];glPushMatrix();glTranslatef(d.x,d.y,d.z);glRotatef(-d.side*70.f*(d.side>0?c.doorLeft:c.doorRight),0,0,1);drawMarketMesh(mesh.doors[i]);glPopMatrix();}
  for(unsigned i=0;i<2;++i){auto d=mesh.lidHinges[i];if(mesh.lids[i].empty())continue;glPushMatrix();glTranslatef(d.x,d.y,d.z);glRotatef(-d.direction*65.f*(i?c.trunk:c.hood),0,1,0);drawMarketMesh(mesh.lids[i]);glPopMatrix();}
  glPopMatrix();color(1,1,1);
@@ -489,8 +527,8 @@ extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nat
  updateMarketDoor(dt);
  perspectiveActive=perspectiveMode&&phase!=port::Phase::Title&&(game.inside(game.x,game.y)<0||marketInteriorActive());
  if(perspectiveActive){if(game.inCar<0)driverView=false;followState.step(game.x,game.y,game.inCar>=0?game.angle+camera3d::pi/2:cameraYaw,marketInteriorActive()?48.f:(zoom>1.6f?camera3d::closeDistance:camera3d::followDistance),dt);followCam.configure(followState.x,followState.y,followState.yaw,followState.distance,float(W)/H);float safe=cameraClearance(followCam,followState.distance);if(safe<followState.distance)followCam.configure(followState.x,followState.y,followState.yaw,safe,float(W)/H);if(driverView&&game.inCar>=0&&!game.access.active()){
- auto v=game.cars[game.inCar].v;auto k=vehicle3d::classify(v.kind);auto spec=vehicle3d::spec(k);auto pos=game.carWorld(v,{2,spec.width*.22f});
- followCam.driver(pos.x,pos.y,spec.roof-4,v.angle,float(W)/H);
+ auto v=game.cars[game.inCar].v;auto k=vehicle3d::classify(v.kind);auto spec=vehicle3d::spec(k);auto cabin=vehicle3d::cabin(k);auto pos=game.carWorld(v,{cabin.eyeX,cabin.eyeY});
+ followCam.driver(pos.x,pos.y,cabin.eyeZ,v.angle,float(W)/H);
  }viewX=game.x-900;viewY=game.y-900;viewW=viewH=1800;game.setCamera(viewX,viewY,viewW,viewH);drawPerspective();if(phase==port::Phase::Playing&&showMap)drawMinimap();if(phase==port::Phase::Playing&&telemetryTime>=1){telemetryTime=0;__android_log_print(ANDROID_LOG_INFO,"GTA","PLAY_STATE x=%.2f y=%.2f ammo=%d hp=%d fps=%.1f reserve=%d elapsed=%.2f inCar=%d",game.x,game.y,game.stats.pistol,game.stats.health,fps,game.stats.reserve,game.stats.elapsed,game.inCar);}return;}
  followState.reset();glClear(GL_COLOR_BUFFER_BIT);float scale=zoom*std::max(1.f,H/540.f),vw=W/scale,vh=H/scale;float focusX=game.x,focusY=game.y;if(phase==port::Phase::Title){focusX=1100+std::cos(tour*.2f)*380;focusY=810+std::sin(tour*.15f)*280;}float cx=std::clamp(focusX-vw/2,0.f,std::max(0.f,city::width-vw)),cy=std::clamp(focusY-vh/2,0.f,std::max(0.f,city::height-vh));
  viewX=cx;viewY=cy;viewW=vw;viewH=vh;game.setCamera(cx,cy,vw,vh);glMatrixMode(GL_PROJECTION);glLoadIdentity();glOrthof(cx,cx+vw,cy+vh,cy,-1,1);glMatrixMode(GL_MODELVIEW);glLoadIdentity();
