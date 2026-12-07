@@ -499,11 +499,24 @@ bool drawAdrianMesh(float heading,bool armed,float reload,const skeleton::Pose* 
   colors[4*i]=GLubyte(std::clamp(light*actorLight.r,0.f,1.f)*255);colors[4*i+1]=GLubyte(std::clamp(light*hit*actorLight.g,0.f,1.f)*255);colors[4*i+2]=GLubyte(std::clamp(light*hit*actorLight.b,0.f,1.f)*255);colors[4*i+3]=255;
  }
  // Ground shadow and opaque solid mesh. Coordinates use forward/side/up.
- const float ground=playerFloor3()+(marketInteriorActive()?.28f:.15f);
- GLfloat shadow[3*18]={px,py,ground};
- for(int i=0;i<=16;++i){float a=2*camera3d::pi*i/16;shadow[3*(i+1)]=px+6*std::cos(a);shadow[3*(i+1)+1]=py+4.5f*std::sin(a);shadow[3*(i+1)+2]=ground;}
+ const float ground=playerFloor3()+(building>=0?.29f:.15f);
+ // Cheap directional contact shadow. Shift away from the nearest ceiling lamp
+ // indoors, or along the changing sun direction outdoors; no shadow-map pass.
+ float dx=0,dy=0;
+ if(building>=0&&!marketInteriorActive()){
+  const auto& lamps=buildingMeshes3()[building].floors[std::clamp(game.upper,0,1)].lamps;
+  float closest=1e9f;
+  for(const auto& lamp:lamps){float d=std::hypot(px-lamp.x,py-lamp.y);if(d<closest){closest=d;dx=(px-lamp.x)*.18f;dy=(py-lamp.y)*.18f;}}
+ }else if(building<0){float h=port::dayHour(game.clock)*camera3d::pi/12;dx=5*std::cos(h);dy=5*std::sin(h);}
+ float length=std::hypot(dx,dy);if(length>7){dx*=7/length;dy*=7/length;}
+ GLfloat shadow[3*18]={px+dx,py+dy,ground};
+ GLubyte shadowColors[4*18]={0,0,0,76};
+ for(int i=0;i<=16;++i){float a=2*camera3d::pi*i/16;float sx=px+dx+7*std::cos(a),sy=py+dy+5*std::sin(a);
+  if(building>=0&&!marketInteriorActive()){bool inside=false;for(auto r:original::blueprintRooms)if(r.building==building&&r.floor==game.upper&&sx>=r.x&&sx<=r.x+r.w&&sy>=r.y&&sy<=r.y+r.h){inside=true;break;}if(!inside){sx=px;sy=py;}}
+  shadow[3*(i+1)]=sx;shadow[3*(i+1)+1]=sy;shadow[3*(i+1)+2]=ground;
+ }
  glDisable(GL_ALPHA_TEST);glDepthMask(GL_FALSE);color(0,0,0,.28f);
- if(!driving){glVertexPointer(3,GL_FLOAT,0,shadow);glDrawArrays(GL_TRIANGLE_FAN,0,18);}
+ if(!driving){glEnableClientState(GL_COLOR_ARRAY);glColorPointer(4,GL_UNSIGNED_BYTE,0,shadowColors);glVertexPointer(3,GL_FLOAT,0,shadow);glDrawArrays(GL_TRIANGLE_FAN,0,18);glDisableClientState(GL_COLOR_ARRAY);}
  glDepthMask(GL_TRUE);glEnable(GL_ALPHA_TEST);
  glPushMatrix();glTranslatef(px,py,ground+.12f+seated*7.f+(fallen?0.f:game.stance.height()*38.f/1.7155f));
  glRotatef(heading*180.f/camera3d::pi,0,0,1);
