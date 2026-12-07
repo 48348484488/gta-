@@ -640,17 +640,49 @@ const auto& roadMeshes3(){
   for(auto r:road3d::roadUnion(edges,original::roadHalf))surface(r,.025f,7,.32f,.34f,.36f);
   for(auto b:city::blocks)road3d::sidewalk({b.x,b.y,b.w,b.h},36,[&](auto q){surface(q,.035f,8,.62f,.62f,.58f);});
   for(auto e:edges)road3d::markings(e,original::roadHalf,[&](road3d::Stripe stripe){
+   if(stripe.type==road3d::Mark::Stop)return; // Use the authoritative traffic stop bars below.
    auto r=stripe.rect;bool center=stripe.type==road3d::Mark::Center;
    float red=.89f,green=center?.73f:.89f,blue=center?.23f:.84f;
    auto v=[&](float x,float y){return MarketVertex{x,y,.045f,red,green,blue,1};};
    auto a=v(r.x,r.y),b=v(r.x+r.w,r.y),c=v(r.x+r.w,r.y+r.h),d=v(r.x,r.y+r.h);
    out.markings.insert(out.markings.end(),{a,b,c,a,c,d});
   });
+  for(auto bar:trafficArt.bars){
+   auto v=[](float x,float y){return MarketVertex{x,y,.05f,.88f,.88f,.83f,1};};
+   auto a=v(bar.x,bar.y),b=v(bar.x+bar.w,bar.y),c=v(bar.x+bar.w,bar.y+bar.h),d=v(bar.x,bar.y+bar.h);
+   out.markings.insert(out.markings.end(),{a,b,c,a,c,d});
+  }
   return out;
  }();return meshes;
 }
 void drawRoadSurfaces3(){
  const auto& m=roadMeshes3();drawArchitecture(m.surfaces);drawMarketMesh(m.markings);
+}
+const auto& signalMeshes3(){
+ static const auto meshes=[](){
+  std::array<MarketMesh,3> result;
+  using M=market3d::Material;
+  for(unsigned state=0;state<3;++state){auto& m=result[state];
+   appendMarketBox(m,{-2,-2,0,4,4,2,M::Metal});
+   appendMarketBox(m,{-.9f,-.9f,2,1.8f,1.8f,37,M::Dark});
+   appendMarketBox(m,{0,-.8f,36,13,1.6f,1.6f,M::Metal});
+   appendMarketBox(m,{10,-2.4f,26,5,4.8f,12,M::Dark});
+   for(unsigned lamp=0;lamp<3;++lamp){
+    float z=34.f-lamp*3.4f;auto color=lamp==0?M::Red:lamp==1?M::Yellow:M::Green;
+    for(float face:{-2.6f,2.4f}){
+     auto start=m.size();appendMarketBox(m,{11,face,z,3,.2f,2.3f,color});
+     if(lamp!=state)for(auto i=start;i<m.size();++i){m[i].r*=.24f;m[i].g*=.24f;m[i].b*=.24f;}
+    }
+   }
+  }return result;
+ }();return meshes;
+}
+void drawTrafficSignals3(){
+ for(auto p:trafficArt.poles){
+  if(port::dist(p.x,p.y,game.x,game.y)>700)continue;
+  int state=std::clamp(port::signal(p.node,game.clock,p.ns),0,2);
+  glPushMatrix();glTranslatef(p.x,p.y,0);glRotatef(p.ns?0.f:90.f,0,0,1);drawMarketMesh(signalMeshes3()[state]);glPopMatrix();
+ }
 }
 void drawStreetCurbs3(){
  static const auto meshes=[](){
@@ -668,7 +700,7 @@ void drawPerspective(){
  auto nearPlayer=[&](float x,float y,float r=0){return std::abs(x-game.x)<900+r&&std::abs(y-game.y)<900+r;};
  color(.18f,.24f,.22f);floor3(0,0,city::width,city::height,-.5f);
  color(1,1,1);for(auto t:original::tiles)if(nearPlayer(t.x,t.y,std::max(t.w,t.h)))floor3(t.x,t.y,t.w,t.h,0,t.tex);
- drawRoadSurfaces3();drawStreetCurbs3();
+ drawRoadSurfaces3();drawStreetCurbs3();drawTrafficSignals3();
  int active=activeBuilding3();
  for(unsigned i=0;i<std::size(original::buildings);++i){auto b=original::buildings[i];if(nearPlayer(b.x,b.y,std::max(b.w,b.h))){if(port::eq(b.id,"shop-0c"))marketExterior3(b);else drawBuilding3(int(i),active);}}
  if(telemetryTime>=1&&active>=0)__android_log_print(ANDROID_LOG_INFO,"GTA","BUILDING_3D id=%s floor=%d",original::buildings[active].id,game.upper+1);
