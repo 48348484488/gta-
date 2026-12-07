@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <unordered_map>
 #include <array>
+#include <cstdlib>
+#include <cstring>
 #include "gameplay.hpp"
 #include "menu.hpp"
 #include "traffic_visual.hpp"
@@ -18,6 +20,7 @@
 #include "market3d.hpp"
 #include "building3d.hpp"
 #include "building_light.hpp"
+#include "architecture.hpp"
 #include "vehicle3d.hpp"
 #include "vehicle_audio.hpp"
 #include "adrian_mesh.hpp"
@@ -196,7 +199,34 @@ void marketExterior3(const original::Building& b){
  glPopMatrix();color(1,1,1);
 }
 // Cached building geometry from the authoritative exported floor plans.
-struct FloorGeometry3 {MarketMesh shell,cutaway,contents,roof,closedDoors,fixtures;std::vector<buildinglight::Lamp> lamps;};
+struct ArchitectureVertex {float x,y,z,r,g,b,a,u,v;};
+using ArchitectureMesh=std::vector<ArchitectureVertex>;
+using ArchitectureBatches=std::array<ArchitectureMesh,7>;
+std::array<float,3> architectureColor(const char* hex){
+ if(!hex||hex[0]!='#'||std::strlen(hex)!=7)return {.65f,.65f,.65f};
+ unsigned c=unsigned(std::strtoul(hex+1,nullptr,16));
+ return {float((c>>16)&255)/255,float((c>>8)&255)/255,float(c&255)/255};
+}
+int wallTexture(std::string_view material){return material=="brick"?0:material=="steel"?3:material=="marble"?2:1;}
+int floorTexture(std::string_view floor){return floor=="wood"?4:floor=="garage"?3:floor=="brick"?0:5;}
+void texturedArchitecture(ArchitectureMesh& dst,const MarketMesh& source,std::size_t start=0){
+ for(std::size_t i=start;i+2<source.size();i+=3){
+  const auto& a=source[i];const auto& b=source[i+1];const auto& c=source[i+2];
+  float nx=(b.y-a.y)*(c.z-a.z)-(b.z-a.z)*(c.y-a.y),ny=(b.z-a.z)*(c.x-a.x)-(b.x-a.x)*(c.z-a.z),nz=(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
+  bool flat=std::abs(nz)>=std::max(std::abs(nx),std::abs(ny));
+  for(auto p:{a,b,c})dst.push_back({p.x,p.y,p.z,p.r,p.g,p.b,p.a,(flat||std::abs(ny)>=std::abs(nx)?p.x:p.y)/48.f,(flat?p.y:-p.z)/48.f});
+ }
+}
+void drawArchitecture(const ArchitectureBatches& batches){
+ glEnableClientState(GL_COLOR_ARRAY);glEnableClientState(GL_TEXTURE_COORD_ARRAY);glEnable(GL_TEXTURE_2D);
+ for(unsigned i=0;i<batches.size();++i){auto& v=batches[i];int id=original::architectureTextures[i];if(v.empty()||id<0||id>=int(tex.size())||!tex[id])continue;
+  glBindTexture(GL_TEXTURE_2D,tex[id]);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_REPEAT);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_REPEAT);
+  glVertexPointer(3,GL_FLOAT,sizeof(ArchitectureVertex),&v[0].x);glColorPointer(4,GL_FLOAT,sizeof(ArchitectureVertex),&v[0].r);glTexCoordPointer(2,GL_FLOAT,sizeof(ArchitectureVertex),&v[0].u);
+  glDrawArrays(GL_TRIANGLES,0,GLsizei(v.size()));
+ }
+ glDisableClientState(GL_TEXTURE_COORD_ARRAY);glDisableClientState(GL_COLOR_ARRAY);glDisable(GL_TEXTURE_2D);color(1,1,1);
+}
+struct FloorGeometry3 {MarketMesh shell,cutaway,contents,roof,closedDoors,fixtures,pitched;ArchitectureBatches exteriorTextures,interiorTextures,roofTextures;std::vector<buildinglight::Lamp> lamps;};
 struct BuildingGeometry3 {std::array<FloorGeometry3,2> floors;};
 const auto& buildingMeshes3(){
  static const auto result=[](){
@@ -211,15 +241,34 @@ const auto& buildingMeshes3(){
     auto box=[&](MarketMesh& mesh,building3d::Rect q,float base,float h,building3d::Mat mat){building3d::box(q,base,h,mat,[&](auto b){appendMarketBox(mesh,b);});};
     building3d::Rect hole{};
     for(auto p:original::blueprintStairs)if(p.building==int(i)&&p.floor==0)hole={p.x,p.y,p.w,std::max(1.f,p.h-3)};
+    auto roofType=architecture::style(info.kind,info.archetype);
+    auto roofColor=architectureColor(info.roofColor);
+    auto accent=architectureColor(info.accent);
+    auto addSurface=[&](ArchitectureBatches& batch,int texId,building3d::Rect cell,float base,float h,building3d::Mat material){
+     MarketMesh temp;box(temp,cell,base,h,material);texturedArchitecture(batch[texId],temp);
+    };
     for(auto q:building3d::partition(rooms)){
      auto floors=f==1&&building3d::valid(hole)?building3d::subtract(q,hole):std::vector<building3d::Rect>{q};
      auto ceilings=f==0&&info.floors==2&&building3d::valid(hole)?building3d::subtract(q,hole):std::vector<building3d::Rect>{q};
-     for(auto cell:floors){box(m.shell,cell,z-.1f,.3f,building3d::floorMaterial(info.flooring));box(m.cutaway,cell,z-.1f,.3f,building3d::floorMaterial(info.flooring));}
+     for(auto cell:floors){box(m.shell,cell,z-.1f,.3f,building3d::floorMaterial(info.flooring));box(m.cutaway,cell,z-.1f,.3f,building3d::floorMaterial(info.flooring));
+      addSurface(m.interiorTextures,floorTexture(info.flooring),cell,z+.21f,.02f,building3d::floorMaterial(info.flooring));}
      for(auto cell:ceilings)box(m.roof,cell,z+building3d::wallHeight,building3d::slab,building3d::Mat::Roof);
+     if(f==info.floors-1){
+      architecture::roof(q,z+building3d::floorHeight,roofType,[&](auto face){
+       for(auto v:{face.a,face.b,face.c})m.pitched.push_back({v.x,v.y,v.z,roofColor[0]*face.shade,roofColor[1]*face.shade,roofColor[2]*face.shade,1});
+      });
+      if(roofType==architecture::Roof::Flat)addSurface(m.roofTextures,6,q,z+building3d::floorHeight+.02f,.02f,building3d::Mat::Roof);
+     }
     }
     for(auto p:original::blueprintWalls)if(p.building==int(i)&&p.floor==f){
      box(m.shell,rect(p),z,building3d::wallHeight,building3d::wallMaterial(info.material));
      box(m.cutaway,rect(p),z,9,building3d::wallMaterial(info.material));
+     auto q=rect(p);auto surface=q;surface.x-=.03f;surface.y-=.03f;surface.w+=.06f;surface.h+=.06f;
+     addSurface(m.exteriorTextures,wallTexture(info.material),surface,z,building3d::wallHeight+.03f,building3d::wallMaterial(info.material));
+     // Narrow painted trim follows each real wall, never crosses door gaps.
+     auto begin=m.shell.size();box(m.shell,q,z+36,3,building3d::Mat::Wall);
+     for(auto k=begin;k<m.shell.size();++k){m.shell[k].r=accent[0];m.shell[k].g=accent[1];m.shell[k].b=accent[2];}
+
     }
     for(auto p:original::blueprintDoors)if(p.building==int(i)&&p.floor==f){
      box(m.shell,rect(p),z+32,10,building3d::wallMaterial(info.material));
@@ -244,6 +293,8 @@ const auto& buildingMeshes3(){
     }
     auto shade=[&](MarketMesh& mesh){for(auto& v:mesh){auto c=buildinglight::evaluate(v.x,v.y,v.z,m.lamps.data(),unsigned(m.lamps.size()));v.r=std::min(1.f,v.r*c.r);v.g=std::min(1.f,v.g*c.g);v.b=std::min(1.f,v.b*c.b);}};
     shade(m.cutaway);shade(m.contents);
+    for(auto& batch:m.interiorTextures)for(auto& v:batch){auto c=buildinglight::evaluate(v.x,v.y,v.z,m.lamps.data(),unsigned(m.lamps.size()));v.r=std::min(1.f,v.r*c.r);v.g=std::min(1.f,v.g*c.g);v.b=std::min(1.f,v.b*c.b);}
+    texturedArchitecture(m.roofTextures[6],m.pitched);
    }
   }
   return all;
@@ -277,11 +328,11 @@ void drawBuilding3(int i,int active){
  if(i==active){
   int f=std::clamp(game.upper,0,info.floors-1);
   for(int lower=0;lower<f;++lower){drawMarketMesh(g.floors[lower].shell);drawMarketMesh(g.floors[lower].roof);}
-  drawMarketMesh(g.floors[f].cutaway);drawMarketMesh(g.floors[f].contents);
-  if(game.stairTravel.active()&&info.floors>1&&f==0&&game.floorElevation()>24.f){drawMarketMesh(g.floors[1].cutaway);drawMarketMesh(g.floors[1].contents);}
+  drawMarketMesh(g.floors[f].cutaway);drawMarketMesh(g.floors[f].contents);drawArchitecture(g.floors[f].interiorTextures);
+  if(game.stairTravel.active()&&info.floors>1&&f==0&&game.floorElevation()>24.f){drawMarketMesh(g.floors[1].cutaway);drawMarketMesh(g.floors[1].contents);drawArchitecture(g.floors[1].interiorTextures);}
  }else for(int f=0;f<info.floors;++f){
-  auto& m=g.floors[f];drawMarketMesh(m.shell);
-  if(f==info.floors-1)drawMarketMesh(m.roof);
+  auto& m=g.floors[f];drawMarketMesh(m.shell);drawArchitecture(m.exteriorTextures);
+  if(f==info.floors-1){drawMarketMesh(m.roof);drawMarketMesh(m.pitched);drawArchitecture(m.roofTextures);}
 
  }
  drawBuildingDoors3(i,i==active);
