@@ -295,6 +295,20 @@ void drawVehicle3(const port::Car& c,vehicle3d::Detail lod){
  for(unsigned i=0;i<2;++i){auto d=mesh.lidHinges[i];if(mesh.lids[i].empty())continue;glPushMatrix();glTranslatef(d.x,d.y,d.z);glRotatef(-d.direction*65.f*(i?c.trunk:c.hood),0,1,0);drawMarketMesh(mesh.lids[i]);glPopMatrix();}
  glPopMatrix();color(1,1,1);
 }
+// Near windshield is translucent, drawn after opaque actors and vehicle bodies.
+void drawVehicleGlass3(const port::Car& c){
+ auto kind=vehicle3d::classify(c.v.kind);if(kind==vehicle3d::Kind::Moto)return;
+ auto spec=vehicle3d::spec(kind);float front=spec.length*.22f-1.6f,w=spec.width/2-3;
+ float bottom=spec.hood+1,top=spec.roof-1.8f;
+ if(top<=bottom)return;
+ glPushMatrix();glTranslatef(c.v.x,c.v.y,spec.radius);glRotatef(c.v.angle*180.f/camera3d::pi,0,0,1);
+ glRotatef(c.motion.roll*180.f/camera3d::pi,1,0,0);glRotatef(c.motion.pitch*180.f/camera3d::pi,0,1,0);glTranslatef(0,0,-spec.radius);
+ // Premultiplied color for GL_ONE, GL_ONE_MINUS_SRC_ALPHA.
+ GLfloat v[]={front,-w,bottom,front,w,bottom,front,w,top,front,-w,top};
+ glDisable(GL_TEXTURE_2D);color(.023f,.055f,.067f,.15f);
+ glVertexPointer(3,GL_FLOAT,0,v);glDrawArrays(GL_TRIANGLE_FAN,0,4);
+ glPopMatrix();color(1,1,1);
+}
 adrianmesh::Cache adrianCache;
 adrianragdoll::Skin adrianSkin;
 bool adrianLogged=false;
@@ -474,6 +488,13 @@ void drawPerspective(){
  bool meshRendered=articulatedMode&&drawAdrianMesh(heading,armed,reload,ragdoll.active()?&p:nullptr);
  if(!meshRendered&&game.inCar<0&&(!articulatedMode||!player3(p,heading,armed&&!ragdoll.active()))){color(1,1,1);upright3(game.x,game.y,38,38,anim("player",heading-followState.yaw,game.moving?1:0,game.walk/18));}
  }}
+ // Render the glass pass after opaque actors, with depth writes disabled.
+ glDisable(GL_ALPHA_TEST);glDepthMask(GL_FALSE);
+ std::vector<const port::Car*> glass;
+ for(const auto& c:game.cars)if(!c.dead&&port::dist(c.v.x,c.v.y,game.x,game.y)<180)glass.push_back(&c);
+ std::sort(glass.begin(),glass.end(),[](const auto* a,const auto* b){return camera3d::dot(WorldV{a->v.x,a->v.y,0}-followCam.eye,followCam.forward)>camera3d::dot(WorldV{b->v.x,b->v.y,0}-followCam.eye,followCam.forward);});
+ for(auto* c:glass)drawVehicleGlass3(*c);
+ glDepthMask(GL_TRUE);glEnable(GL_ALPHA_TEST);
  // Display projectile tracers at their actual approximate vertical height.
  glDisable(GL_ALPHA_TEST);glDepthMask(GL_FALSE);
  for(auto b:game.bullets)if(b.floor==game.upper&&nearPlayer(b.x,b.y)){float z=b.z*32*camera3d::characterScale;GLfloat v[]={b.prevX,b.prevY,z,b.x,b.y,z};color(.95f,.8f,.32f);glVertexPointer(3,GL_FLOAT,0,v);glDrawArrays(GL_LINES,0,2);}
