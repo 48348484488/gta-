@@ -3,11 +3,44 @@
 const add=(a,b)=>a.map((v,i)=>v+b[i]),sub=(a,b)=>a.map((v,i)=>v-b[i]),mul=(a,v)=>a.map(x=>x*v);
 const dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),len=a=>Math.hypot(...a),unit=a=>mul(a,1/len(a));
 const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
-export function adrianMesh(phase=0,active=false){
+export function adrianMesh(phase=0,active=false,pose='idle'){
  const vertices=[],N=16;
  const make=(x,y,z)=>[x,y,z];
  const mix=(a,b,t)=>a.map((x,i)=>x+(b[i]-x)*t);
+ // Pose deltas are baked from the unchanged mesh profiles. The arm centerline
+ // is articulated independently of the torso; vertex order and UVs never change.
+ let part='body',side=0;
+ const crouch=pose==='crouch',tuck=pose==='tuck';
+ const combat=['pistol','longgun','pistolRecoil','longgunRecoil','reload'].includes(pose);
+ const longgun=pose==='longgun'||pose==='longgunRecoil';
+ const recoil=pose==='pistolRecoil'||pose==='longgunRecoil';
+ function deform(p){
+  let [x,y,z]=p;
+  if(combat&&part==='arm'){
+   // Shoulder, elbow and hand offsets; the forearm bends toward the grip.
+   const t=Math.max(0,Math.min(1,(137-y)/51)), k=side;
+   const e=pose==='reload'?[k*3,5,14]:longgun?[k*-3,7,19]:[k*1,8,17];
+   const h=pose==='reload'?[k*-12,25,19]:longgun?[k*-15,38,43]:[k*-14,39,47];
+   if(recoil){e[1]+=2;h[1]+=4;h[2]-=5;}
+   const d=t<.55?e.map(v=>v*t/.55):e.map((v,i)=>v+(h[i]-v)*(t-.55)/.45);
+   x+=d[0];y+=d[1];z+=d[2];
+  }
+  if(crouch||tuck){
+   const drop=crouch?32:16,back=crouch?9:5;
+   if(part==='leg'||part==='foot'){
+    const t=Math.max(0,Math.min(1,y/86));
+    y-=drop*t;
+    z+=(crouch?27:24)*Math.sin(Math.PI*t)-back*t;
+    if(tuck){y+=12*(1-t);z+=8*(1-t);}
+   }else{
+    y-=drop;z-=back;
+    if(part==='arm'&&tuck){const t=Math.max(0,Math.min(1,(137-p[1])/51));y+=15*t;z+=18*t;}
+   }
+  }
+  return [x,y,z];
+ }
  function vtx(pos,n,u,v,mat){
+   pos=deform(pos);
    const U=(mat%4+Math.max(.007,Math.min(.993,u)))/4;
    const V=(1-Math.floor(mat/4)+Math.max(.007,Math.min(.993,v)))/2;
    vertices.push(...pos,...n,U,V,49);
@@ -70,12 +103,15 @@ export function adrianMesh(phase=0,active=false){
   const q=phase+(k>0?Math.PI:0),S=active?Math.sin(q):0,G=active?Math.cos(q):1;
   const foot=18*S, lift=active?Math.max(0,G)*6:0;
   const legX=k*8.9, knee=foot*.47+Math.abs(S)*3.2;
+  part='leg';side=k;
   sweep([[legX,6+lift,foot,4.8,4.8,.03],[legX*.99,15+lift*.86,foot*.88,5.15,5.33,.13],
    [legX*.94,34+lift*.38,foot*.59,5.35,5.79,.35],[legX*.89,47+lift*.39,knee,5.5,6.03,.52],
    [k*8.3,65+bob*.4,knee*.46,6.54,7.36,.73],[k*8.24,80+bob,-.3,7.56,8.17,.91],[k*8.05,89+bob,-.8,7.30,7.94,1]],3,16);
+  part='foot';
   sweep([[legX,lift-.02,foot+2.7,5.1,9.85,.09],[legX,lift+1.9,foot+3.0,5.0,9.9,.33]],7,16);
   sweep([[legX,lift+1.8,foot+2.9,5.05,9.7,.02],[legX,lift+3.7,foot+2.65,4.95,9.75,.35],
    [legX,lift+6.2,foot+.1,4.75,6.92,.69],[legX,lift+7.35,foot-.6,4.48,5.07,.96]],4,16);
+  part='arm';
   const arm=-S*10.7,armX=k*(21.2+Math.abs(S)*1.38),shoulder=k*17.8;
   sweep([[armX,83.5+bob,arm*1.12,2.45,2.90,.01],[armX+k*.25,88.7+bob,arm*1.07,2.86,3.0,.12],
    [armX+k*.35,94.3+bob,arm*.88,2.40,2.68,.25],[k*22.4,104.2+bob,arm*.59,3.23,3.11,.48],
@@ -89,20 +125,21 @@ export function adrianMesh(phase=0,active=false){
 
 // Stable triangle-list animation cache. Frame zero is idle, followed by 16 gait poses.
 // Vertex layout: forward, side, height (cm), U, V (top-left), baked diffuse light.
-export const frameCount=17;
+export const actionPoses=['crouch','tuck','pistol','longgun','pistolRecoil','longgunRecoil','reload'];
+export const frameCount=17+actionPoses.length;
 export function buildAdrianMesh(){
- const frames=[adrianMesh(0,false),...Array.from({length:16},(_,i)=>adrianMesh(i*2*Math.PI/16,true))];
+ const frames=[adrianMesh(0,false),...Array.from({length:16},(_,i)=>adrianMesh(i*2*Math.PI/16,true)),...actionPoses.map(p=>adrianMesh(0,false,p))];
  const count=frames[0].length/9;
  if(!Number.isInteger(count)||count%3||count<1000||count>50000)throw Error('Adrian vertex count '+count);
  const bytes=Buffer.alloc(16+frames.length*count*24);
- bytes.write('ADRNM001',0,'ascii');
+ bytes.write('ADRNM002',0,'ascii');
  bytes.writeUInt32LE(frames.length,8);bytes.writeUInt32LE(count,12);
  let offset=16;
  for(const source of frames){
   if(source.length!==count*9)throw Error('Adrian topology changed between poses');
   for(let i=0;i<source.length;i+=9){
    const [x,y,z,nx,ny,nz,u,v]=source.slice(i,i+8);
-   if(![x,y,z,nx,ny,nz,u,v].every(Number.isFinite)||u<0||u>1||v<0||v>1||y< -2||y>180||Math.abs(x)>50||Math.abs(z)>50)
+   if(![x,y,z,nx,ny,nz,u,v].every(Number.isFinite)||u<0||u>1||v<0||v>1||y< -2||y>180||Math.abs(x)>50||Math.abs(z)>70)
     throw Error('Invalid Adrian vertex '+i);
    const light=.63+.37*Math.max(0,nx*.35+ny*.8+nz*.48);
    for(const value of [z,x,y+1.6,u,1-v,light]){bytes.writeFloatLE(value,offset);offset+=4;}
