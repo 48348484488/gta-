@@ -39,14 +39,14 @@ inline unsigned pose(float phase,bool moving,bool aiming,bool fallen,bool runnin
 inline bool gait(unsigned f){return (f>=1&&f<=gaitFrames)||(f>=runStart&&f<runStart+gaitFrames);}
 inline unsigned nextGait(unsigned f){return f==gaitFrames?1:f==runStart+gaitFrames-1?runStart:f+1;}
 inline constexpr float pi=3.14159265358979323846f;
-template<class Emit> void mesh(unsigned profile,unsigned frame,Emit emit){
+template<class Emit> void mesh(unsigned profile,unsigned frame,Emit emit,bool lowDetail=false){
  auto p=profiles[profile%profiles.size()];frame=std::min(frame,poseCount-1);bool fallen=frame==fallenPose,aim=frame==aimPose,walk=gait(frame),run=frame>=runStart&&frame<runStart+gaitFrames,blink=frame==blinkPose,talk=frame==talkPose;
  float a=walk?2*pi*(frame-(run?runStart:1))/gaitFrames:0,s=walk?std::sin(a):0,bob=walk?(run?.85f:.55f)*std::cos(a*2):0;
  auto vertex=[&](V q,RGB c,float light){q.x*=p.height/36;q.y*=p.height/36;q.z*=p.height/36;if(run)q.x+=std::max(0.f,q.z-19.f)*.12f;if(fallen)q={q.z,q.y,3-q.x*.25f};emit(q,c,light);};
  auto tri=[&](V x,V y,V z,RGB c){V n=unit(cross(y-x,z-x));float light=.65f+.35f*std::abs(dot(n,unit({.4f,-.6f,1.f})));vertex(x,c,light);vertex(y,c,light);vertex(z,c,light);};
  // Elliptical limb surfaces and capped cross sections, without separate draw calls.
- auto tube=[&](V a,V b,float r0,float r1,float depth,RGB c,int sides=8){V axis=unit(b-a),u=unit(cross(axis,std::abs(axis.z)>.9f?V{0,1,0}:V{0,0,1})),v=cross(axis,u);auto ring=[&](V q,float radius,int i){float t=2*pi*i/sides;return q+u*(std::cos(t)*radius)+v*(std::sin(t)*radius*depth);};for(int i=0;i<sides;++i){V x=ring(a,r0,i),y=ring(a,r0,i+1),z=ring(b,r1,i+1),w=ring(b,r1,i);tri(x,y,z,c);tri(x,z,w,c);tri(a,y,x,c);tri(b,w,z,c);}};
- auto oval=[&](V center,V r,RGB c,int sides=8,int rings=4){auto q=[&](int j,int i){float lat=pi*j/rings,lon=2*pi*i/sides;return center+V{r.x*std::sin(lat)*std::cos(lon),r.y*std::sin(lat)*std::sin(lon),r.z*std::cos(lat)};};for(int j=0;j<rings;++j)for(int i=0;i<sides;++i){V x=q(j,i),y=q(j,i+1),z=q(j+1,i+1),w=q(j+1,i);if(j>0)tri(x,y,z,c);if(j<rings-1)tri(x,z,w,c);}};
+ auto tube=[&](V a,V b,float r0,float r1,float depth,RGB c,int sides=8){if(lowDetail)sides=std::max(4,sides/2);V axis=unit(b-a),u=unit(cross(axis,std::abs(axis.z)>.9f?V{0,1,0}:V{0,0,1})),v=cross(axis,u);auto ring=[&](V q,float radius,int i){float t=2*pi*i/sides;return q+u*(std::cos(t)*radius)+v*(std::sin(t)*radius*depth);};for(int i=0;i<sides;++i){V x=ring(a,r0,i),y=ring(a,r0,i+1),z=ring(b,r1,i+1),w=ring(b,r1,i);tri(x,y,z,c);tri(x,z,w,c);tri(a,y,x,c);tri(b,w,z,c);}};
+ auto oval=[&](V center,V r,RGB c,int sides=8,int rings=4){if(lowDetail){sides=std::max(4,sides/2);rings=std::max(3,rings-2);}auto q=[&](int j,int i){float lat=pi*j/rings,lon=2*pi*i/sides;return center+V{r.x*std::sin(lat)*std::cos(lon),r.y*std::sin(lat)*std::sin(lon),r.z*std::cos(lat)};};for(int j=0;j<rings;++j)for(int i=0;i<sides;++i){V x=q(j,i),y=q(j,i+1),z=q(j+1,i+1),w=q(j+1,i);if(j>0)tri(x,y,z,c);if(j<rings-1)tri(x,z,w,c);}};
  RGB shoe{.12f,.12f,.13f};float w=p.width,h=p.hips;
  oval({0,0,20+bob},{2.7f,3.2f*h,3.8f},p.pants);
  tube({0,0,20+bob},{0,0,28+bob},2.15f*h,2.55f*w,1.48f,p.shirt,12);
