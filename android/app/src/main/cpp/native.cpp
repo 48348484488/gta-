@@ -267,13 +267,13 @@ void drawVehicle3(const port::Car& c){
  for(unsigned i=0;i<mesh.wheels.size();++i){
   if(mesh.wheels[i].empty())continue;auto w=mesh.wheelHinges[i];
   glPushMatrix();glTranslatef(w.x,w.y,w.z);
-  if(w.x>0)glRotatef(-c.motion.steer*28.f,0,0,1);
+  if(w.x>0)glRotatef(c.motion.steer*28.f,0,0,1);
   glRotatef(c.motion.spin*deg,0,1,0);drawMarketMesh(mesh.wheels[i]);glPopMatrix();
  }
  glTranslatef(0,0,spec.radius);glRotatef(c.motion.roll*deg,1,0,0);glRotatef(c.motion.pitch*deg,0,1,0);glTranslatef(0,0,-spec.radius);
  drawMarketMesh(mesh.body);
  if(kind!=vehicle3d::Kind::Moto){
-  glPushMatrix();glTranslatef(cabin.wheelX,cabin.wheelY,cabin.wheelZ);glRotatef(-18,0,1,0);glRotatef(c.motion.steer*110,1,0,0);drawMarketMesh(mesh.steering);glPopMatrix();
+  glPushMatrix();glTranslatef(cabin.wheelX,cabin.wheelY,cabin.wheelZ);glRotatef(-18,0,1,0);glRotatef(c.motion.steer*(.85f*deg),1,0,0);drawMarketMesh(mesh.steering);glPopMatrix();
   for(unsigned i=0;i<2;++i){glPushMatrix();glTranslatef(spec.length*.22f-4,cabin.wheelY+(i?2.f:-2.f),10.5f);glRotatef(30*(i?c.motion.throttle:c.motion.brake),0,1,0);drawMarketMesh(mesh.pedal);glPopMatrix();}
   glPushMatrix();glTranslatef(spec.length*.22f-6.15f,cabin.wheelY,spec.hood+1.2f);glRotatef(-120+240*c.motion.speedRatio(v.maxSpeed),1,0,0);drawMarketMesh(mesh.needle);glPopMatrix();
  }
