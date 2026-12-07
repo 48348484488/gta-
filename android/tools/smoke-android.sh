@@ -51,7 +51,8 @@ tap_button 'Jogar Agora'
 wait_log 'GAMEPLAY_START' 40
 wait_log 'PLAY_STATE' 25
 expected_rig="${EXPECTED_RIG:-approved-prototype}"
-wait_log "ARTICULATED_RENDER cards=.*shadow_triangles=720 rig=${expected_rig}" 20
+wait_log 'ADRIAN_MESH_READY vertices=7932' 20
+wait_log 'ADRIAN_MESH_RENDER vertices=7932 triangles=2644 frames=17' 20
 adb exec-out screencap -p > android-smoke/free-roam.png
 wait_log 'CAMERA_3D pitch=22 fov=50 scale=0.76' 20
 adb exec-out screencap -p > android-smoke/perspective.png
@@ -61,6 +62,7 @@ sleep 2
 adb exec-out screencap -p > android-smoke/orbit.png
 tap_button 'Agachar'
 wait_log 'POSTURE action=18 crouch=1' 20
+wait_log "ARTICULATED_RENDER cards=.*shadow_triangles=720 rig=${expected_rig}" 20
 sleep 1
 adb exec-out screencap -p > android-smoke/crouch.png
 tap_button 'Agachar'
