@@ -2,6 +2,7 @@
 import { chromium } from 'playwright';
 import { mkdirSync,writeFileSync,readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { buildAdrianMesh } from './adrian-mesh.mjs';
 import { CITY_BUILDINGS, getBuildingWallRect, getBuildingDepthSortY, ROAD_NODES, getLaneTargetPoint, WEAPON_SPECS, createInitialPlayerStats, getDayNightState, applyDamageToPlayer, startPlayerReload,finishPlayerReload, getBuildingOpenHours, isBuildingOpenAtHour, getBuildingStairs, extractSecondFloorObstacles, CITY_DOORWAYS, CITY_SOLID_RECTS, getIntersectionSignalPhase, getPrecinctSpawnPoint, getPrecinctRoadNodes, CITY_NAV_GRID, NAV_CELL, NAV_COLS, NAV_ROWS, getDesiredCitizenRoutineTarget, buildCornerCrosswalkTransition, ROAD_WIDTH, getCharacterDepthSortY, LANE_OFFSET, getSidewalkCorner, stepOffscreenRoadVehicle, stepOffscreenPedestrian, separatePedestrianPair, getBuildingRoomRects, getBuildingContainingPoint, stepVehiclePhysics, findSafeVehicleExit, resolveCityPropCollisions, PARTICLE_COLORS, createParticlePool, spawnBurst, stepParticles } from '../../src/gameLogic';
 const out=resolve('android/app/src/main/assets'),gen=resolve('android/app/src/main/cpp/generated');
 mkdirSync(out,{recursive:true});mkdirSync(gen,{recursive:true});
@@ -116,6 +117,9 @@ try {
   return result;
  },{market_brand:brand,adrian_mesh_material:body});
  Object.assign(data.images,dotTextures);
+ const adrianMesh=buildAdrianMesh();
+ writeFileSync(out+'/adrian_mesh.bin',adrianMesh);
+ console.log('ADRIAN MESH',adrianMesh.readUInt32LE(8),'frames',adrianMesh.readUInt32LE(12),'vertices',adrianMesh.length,'bytes');
  console.log('DOT MATERIALS',Object.keys(dotTextures).join(','));
 
  const texKeys=Object.keys(data.images);const idx=(s:string)=>texKeys.indexOf(s);
