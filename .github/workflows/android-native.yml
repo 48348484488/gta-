@@ -30,7 +30,7 @@ jobs:
         run: |
           mkdir -p android-validation
           set -o pipefail
-          for suite in rigvisual vertical billboard camera market3d adrian_mesh adrian_ragdoll vehicle3d vehicle_access vehicle_motion; do
+          for suite in rigvisual vertical billboard camera market3d adrian_mesh adrian_ragdoll vehicle3d vehicle_access vehicle_motion vehicle_audio; do
             g++ -std=c++17 -O2 -Wall -Wextra android/tests/${suite}_test.cpp -o /tmp/${suite}_test
             /tmp/${suite}_test | tee android-validation/${suite}-test.txt
           done
