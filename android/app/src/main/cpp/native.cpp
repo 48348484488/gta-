@@ -266,7 +266,7 @@ const auto& buildingMeshes3(){
      auto q=rect(p);auto surface=q;surface.x-=.03f;surface.y-=.03f;surface.w+=.06f;surface.h+=.06f;
      addSurface(m.exteriorTextures,wallTexture(info.material),surface,z,building3d::wallHeight+.03f,building3d::wallMaterial(info.material));
      // Narrow painted trim follows each real wall, never crosses door gaps.
-     auto begin=m.shell.size();box(m.shell,q,z+36,3,building3d::Mat::Wall);
+     auto begin=m.shell.size();box(m.shell,{q.x-.16f,q.y-.16f,q.w+.32f,q.h+.32f},z+36,3,building3d::Mat::Wall);
      for(auto k=begin;k<m.shell.size();++k){m.shell[k].r=accent[0];m.shell[k].g=accent[1];m.shell[k].b=accent[2];}
 
     }
@@ -332,7 +332,7 @@ void drawBuilding3(int i,int active){
   if(game.stairTravel.active()&&info.floors>1&&f==0&&game.floorElevation()>24.f){drawMarketMesh(g.floors[1].cutaway);drawMarketMesh(g.floors[1].contents);drawArchitecture(g.floors[1].interiorTextures);}
  }else for(int f=0;f<info.floors;++f){
   auto& m=g.floors[f];drawMarketMesh(m.shell);drawArchitecture(m.exteriorTextures);
-  if(f==info.floors-1){drawMarketMesh(m.roof);drawMarketMesh(m.pitched);drawArchitecture(m.roofTextures);}
+  if(f==info.floors-1){drawMarketMesh(m.roof);int roofId=original::architectureTextures[6];if(roofId<0||roofId>=int(tex.size())||!tex[roofId])drawMarketMesh(m.pitched);drawArchitecture(m.roofTextures);}
 
  }
  drawBuildingDoors3(i,i==active);
@@ -488,9 +488,15 @@ bool drawAdrianMesh(float heading,bool armed,float reload,const skeleton::Pose* 
  const auto count=adrianCache.count();
  static std::vector<GLubyte> colors;colors.resize(std::size_t(count)*4);
  const float hit=game.hitFlash>0?.65f:1.f;
+ buildinglight::RGB actorLight{1,1,1};
+ int building=activeBuilding3();
+ if(building>=0&&!marketInteriorActive()){
+  const auto& floor=buildingMeshes3()[building].floors[std::clamp(game.upper,0,1)];
+  actorLight=buildinglight::evaluate(px,py,playerFloor3()+22,floor.lamps.data(),unsigned(floor.lamps.size()));
+ }
  for(unsigned i=0;i<count;++i){
   float light=std::clamp(v[i].light,0.f,1.f);
-  colors[4*i]=GLubyte(light*255);colors[4*i+1]=colors[4*i+2]=GLubyte(light*hit*255);colors[4*i+3]=255;
+  colors[4*i]=GLubyte(std::clamp(light*actorLight.r,0.f,1.f)*255);colors[4*i+1]=GLubyte(std::clamp(light*hit*actorLight.g,0.f,1.f)*255);colors[4*i+2]=GLubyte(std::clamp(light*hit*actorLight.b,0.f,1.f)*255);colors[4*i+3]=255;
  }
  // Ground shadow and opaque solid mesh. Coordinates use forward/side/up.
  const float ground=playerFloor3()+(marketInteriorActive()?.28f:.15f);
