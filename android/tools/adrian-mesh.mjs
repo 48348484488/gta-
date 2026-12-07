@@ -11,6 +11,7 @@ export function adrianMesh(phase=0,active=false,pose='idle'){
  // is articulated independently of the torso; vertex order and UVs never change.
  let part='body',side=0;
  const crouch=pose==='crouch',tuck=pose==='tuck';
+ const driving=pose==='drive'||pose==='driveLeft'||pose==='driveRight';
  const combat=['pistol','longgun','pistolRecoil','longgunRecoil','reload'].includes(pose);
  const longgun=pose==='longgun'||pose==='longgunRecoil';
  const recoil=pose==='pistolRecoil'||pose==='longgunRecoil';
@@ -35,6 +36,27 @@ export function adrianMesh(phase=0,active=false,pose='idle'){
    }else{
     y-=drop;z-=back;
     if(part==='arm'&&tuck){const t=Math.max(0,Math.min(1,(137-p[1])/51));y+=15*t;z+=18*t;}
+   }
+  }
+  if(driving){
+   // Knees extend forward from the lowered hip; calves descend to the floor.
+   // Preserve clothing UVs and vertex order. Hands track steering-wheel rotation.
+   const drop=40;
+   if(part==='leg'||part==='foot'){
+    const t=Math.max(0,Math.min(1,y/89));
+    if(t<.48){y*=.74;z+=35*t/.48;}
+    else{y=89*.48*.74+(y-89*.48)*.37;z+=35*(1-t)/.52;}
+   }else{
+    y-=drop;
+    if(part==='arm'){
+     const t=Math.max(0,Math.min(1,(137-p[1])/51));
+     const spin=pose==='driveLeft'?-.85:pose==='driveRight'?.85:0;
+     const gripX=side*19,gripY=70;
+     const gx=gripX*Math.cos(spin),gy=gripY+gripX*Math.sin(spin);
+     x+=(gx-side*21.2)*t;
+     y+=(gy-(86-drop))*t;
+     z+=32*t;
+    }
    }
   }
   return [x,y,z];
@@ -125,14 +147,14 @@ export function adrianMesh(phase=0,active=false,pose='idle'){
 
 // Stable triangle-list animation cache. Frame zero is idle, followed by 16 gait poses.
 // Vertex layout: forward, side, height (cm), U, V (top-left), baked diffuse light.
-export const actionPoses=['crouch','tuck','pistol','longgun','pistolRecoil','longgunRecoil','reload'];
+export const actionPoses=['crouch','tuck','pistol','longgun','pistolRecoil','longgunRecoil','reload','drive','driveLeft','driveRight'];
 export const frameCount=17+actionPoses.length;
 export function buildAdrianMesh(){
  const frames=[adrianMesh(0,false),...Array.from({length:16},(_,i)=>adrianMesh(i*2*Math.PI/16,true)),...actionPoses.map(p=>adrianMesh(0,false,p))];
  const count=frames[0].length/9;
  if(!Number.isInteger(count)||count%3||count<1000||count>50000)throw Error('Adrian vertex count '+count);
  const bytes=Buffer.alloc(16+frames.length*count*24);
- bytes.write('ADRNM002',0,'ascii');
+ bytes.write('ADRNM003',0,'ascii');
  bytes.writeUInt32LE(frames.length,8);bytes.writeUInt32LE(count,12);
  let offset=16;
  for(const source of frames){
