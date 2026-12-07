@@ -234,7 +234,7 @@ const auto& buildingMeshes3(){
  }();
  return result;
 }
-int activeBuilding3(){return game.inside(game.x,game.y);}
+int activeBuilding3(){return game.playerBuilding();}
 float playerFloor3(){return activeBuilding3()>=0?game.upper*building3d::floorHeight:0.f;}
 void drawBuilding3(int i,int active){
  auto& g=buildingMeshes3()[i];auto info=original::blueprintInfo[i];
@@ -625,7 +625,7 @@ extern "C" JNIEXPORT jobjectArray JNICALL Java_com_urbanpixel_gtanative_MainActi
  if(game.inCar>=0)context=game.cars[game.inCar].v.kind;
  else if(port::dist(game.x,game.y,1646,368)<=46)context="Ammunation · $150";
  else if(port::dist(game.x,game.y,400,1502)<=56)context="Pay'n'Spray · $250";
- else {int room=game.inside(game.x,game.y);if(room>=0){auto f=original::facilities[room];if(f.stairs&&port::dist(game.x,game.y,f.sx,f.sy)<=30)context=game.upper?"Descer escada":"Subir escada";}if(context.empty())for(auto c:game.cars)if(!c.dead&&port::dist(game.x,game.y,c.v.x,c.v.y)<72){context="Entrar no veículo";break;}}
+ else {int room=game.playerBuilding();if(room>=0){auto f=original::facilities[room];if(f.stairs&&port::dist(game.x,game.y,f.sx,f.sy)<=30)context=game.upper?"Descer escada":"Subir escada";}if(context.empty())for(auto c:game.cars)if(!c.dead&&port::dist(game.x,game.y,c.v.x,c.v.y)<72){context="Entrar no veículo";break;}}
  jobjectArray a=e->NewObjectArray(5,e->FindClass("java/lang/String"),nullptr);const char* v[]={"MUNDO ABERTO","Explore Vice Pixel livremente.","",context.c_str(),game.noticeTime>0?game.notice.c_str():""};for(int i=0;i<5;i++){jstring s=e->NewStringUTF(v[i]);e->SetObjectArrayElement(a,i,s);e->DeleteLocalRef(s);}return a;
 }
 extern "C" JNIEXPORT jobjectArray JNICALL Java_com_urbanpixel_gtanative_MainActivity_nativeLabels(JNIEnv*e,jclass){
