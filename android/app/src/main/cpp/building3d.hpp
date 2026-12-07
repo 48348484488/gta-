@@ -4,10 +4,11 @@
 #include <string_view>
 #include <vector>
 #include "market3d.hpp"
+#include "metric.hpp"
 namespace building3d {
 using Mat=market3d::Material;
 struct Rect {float x,y,w,h;};
-inline constexpr float floorHeight=44.f,wallHeight=42.f,slab=2.f;
+inline constexpr float floorHeight=metric::storey,wallHeight=metric::wall,slab=metric::slab;
 inline bool valid(Rect r){return r.w>0&&r.h>0&&std::isfinite(r.x)&&std::isfinite(r.y)&&std::isfinite(r.w)&&std::isfinite(r.h);}
 inline bool contains(Rect r,float x,float y){return x>=r.x&&x<=r.x+r.w&&y>=r.y&&y<=r.y+r.h;}
 // Partition overlapping rooms into disjoint cells. Courtyards and recesses remain empty.
