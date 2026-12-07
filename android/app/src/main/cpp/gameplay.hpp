@@ -35,12 +35,12 @@ inline Position resolve(float x,float y,float radius,int floorBuilding=-1,float 
  }
  float cx=std::clamp(x,24+radius,city::width-24-radius),cy=std::clamp(y,24+radius,city::height-24-radius);return {cx,cy,hit||cx!=x||cy!=y};
 }
-// Three overlapping circles approximate the actual vehicle footprint instead of
+// Five overlapping circles approximate the actual vehicle footprint instead of
 // testing only its center. Longitudinal extent tracks each model's wheelbase/body.
 inline Position resolveVehicle(float x,float y,float heading,vehicle3d::Spec spec){
  auto capsule=metric::vehicleCapsule(spec.length,spec.width);
  float c=std::cos(heading),s=std::sin(heading);bool hit=false;
- for(int pass=0;pass<2;++pass)for(float t:{-capsule.offset,0.f,capsule.offset}){
+ for(int pass=0;pass<2;++pass)for(float t:{-capsule.offset,-capsule.offset*.5f,0.f,capsule.offset*.5f,capsule.offset}){
   float px=x+c*t,py=y+s*t;auto p=resolve(px,py,capsule.radius);
   x+=p.x-px;y+=p.y-py;hit=hit||p.hit;
  }
@@ -129,7 +129,15 @@ struct Game {
     if(oldx*oldx+oldy*oldy>=r*r)return {x,y,true};
    }
   }
-  if(!upper){auto pr=collideProps(pos.x,pos.y,r,vehicle,speed,feet);pos.x=pr.pos.x;pos.y=pr.pos.y;pos.hit=pos.hit||pr.pos.hit;}return pos;
+  if(!upper){auto pr=collideProps(pos.x,pos.y,r,vehicle,speed,feet);pos.x=pr.pos.x;pos.y=pr.pos.y;pos.hit=pos.hit||pr.pos.hit;
+   if(!vehicle&&!access.active()&&inCar<0)for(const auto& c:cars){
+    if(std::abs(pos.x-c.v.x)>90||std::abs(pos.y-c.v.y)>90)continue;
+    auto spec=vehicle3d::spec(vehicle3d::classify(c.v.kind));auto shape=metric::vehicleCapsule(spec.length,spec.width);
+    float fx=std::cos(c.v.angle),fy=std::sin(c.v.angle),along=std::clamp((pos.x-c.v.x)*fx+(pos.y-c.v.y)*fy,-shape.offset,shape.offset);
+    float dx=pos.x-c.v.x-fx*along,dy=pos.y-c.v.y-fy*along,d=std::hypot(dx,dy),minimum=r+shape.radius;
+    if(d<minimum){float nx=d>.001f?dx/d:-fy,ny=d>.001f?dy/d:fx;auto safe=resolve(pos.x+nx*(minimum-d),pos.y+ny*(minimum-d),r,-1,clock,room,true);pos={safe.x,safe.y,true};}
+   }
+  }return pos;
  }
  static Position safeExit(const original::Vehicle&v){
   float p=v.angle-pi/2,fx=std::cos(v.angle),fy=std::sin(v.angle),px=std::cos(p),py=std::sin(p);
@@ -382,7 +390,7 @@ struct Game {
  }
  void collideCars(){for(size_t i=0;i<cars.size();i++)for(size_t k=i+1;k<cars.size();k++){auto&a=cars[i];auto&b=cars[k];if(a.dead||b.dead||std::abs(a.v.x-b.v.x)>140||std::abs(a.v.y-b.v.y)>140)continue;auto&A=a.v;auto&B=b.v;
  auto sa=vehicle3d::spec(vehicle3d::classify(A.kind)),sb=vehicle3d::spec(vehicle3d::classify(B.kind));auto ca=metric::vehicleCapsule(sa.length,sa.width),cb=metric::vehicleCapsule(sb.length,sb.width);
- float deep=0;for(float ax:{-ca.offset,0.f,ca.offset})for(float bx:{-cb.offset,0.f,cb.offset})deep=std::max(deep,ca.radius+cb.radius-dist(A.x+std::cos(A.angle)*ax,A.y+std::sin(A.angle)*ax,B.x+std::cos(B.angle)*bx,B.y+std::sin(B.angle)*bx));if(deep<=0)continue;float d=dist(A.x,A.y,B.x,B.y),nx=d>.001f?(A.x-B.x)/d:std::cos(A.angle+pi),ny=d>.001f?(A.y-B.y)/d:std::sin(A.angle+pi);float share=a.accessHold?0.f:b.accessHold?1.f:B.driver==0?.35f:A.driver==0?.65f:.5f;auto p=resolveVehicle(A.x+nx*(deep+.5f)*share,A.y+ny*(deep+.5f)*share,A.angle,sa),q=resolveVehicle(B.x-nx*(deep+.5f)*(1-share),B.y-ny*(deep+.5f)*(1-share),B.angle,sb);A.x=p.x;A.y=p.y;B.x=q.x;B.y=q.y;
+ float deep=0;for(float ax:{-ca.offset,-ca.offset*.5f,0.f,ca.offset*.5f,ca.offset})for(float bx:{-cb.offset,-cb.offset*.5f,0.f,cb.offset*.5f,cb.offset})deep=std::max(deep,ca.radius+cb.radius-dist(A.x+std::cos(A.angle)*ax,A.y+std::sin(A.angle)*ax,B.x+std::cos(B.angle)*bx,B.y+std::sin(B.angle)*bx));if(deep<=0)continue;float d=dist(A.x,A.y,B.x,B.y),nx=d>.001f?(A.x-B.x)/d:std::cos(A.angle+pi),ny=d>.001f?(A.y-B.y)/d:std::sin(A.angle+pi);float share=a.accessHold?0.f:b.accessHold?1.f:B.driver==0?.35f:A.driver==0?.65f:.5f;auto p=resolveVehicle(A.x+nx*(deep+.5f)*share,A.y+ny*(deep+.5f)*share,A.angle,sa),q=resolveVehicle(B.x-nx*(deep+.5f)*(1-share),B.y-ny*(deep+.5f)*(1-share),B.angle,sb);A.x=p.x;A.y=p.y;B.x=q.x;B.y=q.y;
   float impact=(std::cos(B.angle)*B.speed-std::cos(A.angle)*A.speed)*nx+(std::sin(B.angle)*B.speed-std::sin(A.angle)*A.speed)*ny;A.speed*=impact>18?.48f:.85f;B.speed*=impact>18?.48f:.85f;if(impact>110){float dmg=std::round((impact-95)*.08f);A.hp=std::max(0.f,A.hp-dmg);B.hp=std::max(0.f,B.hp-dmg);a.dead=A.hp<=0;b.dead=B.hp<=0;}
  }}
  float visualRandom(){visualRng=visualRng*1664525u+1013904223u;return float(visualRng>>8)/16777216.f;}
