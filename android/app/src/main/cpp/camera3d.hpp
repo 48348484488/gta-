@@ -26,6 +26,13 @@ struct Camera {
   nearZ=4;aspect=std::max(.1f,ratio);float pitch=pitchAngle*pi/180,c=std::cos(yaw),s=std::sin(yaw),cp=std::cos(pitch),sp=std::sin(pitch);
   right={c,s,0};forward={s*cp,-c*cp,-sp};up={s*sp,-c*sp,cp};target={x,y,24+floorZ};eye=target-forward*distance;
  }
+ // Eye-level camera: heading in world XY, pitch positive when looking down.
+ void firstPerson(float x,float y,float z,float heading,float pitch,float ratio){
+  aspect=std::max(.1f,ratio);nearZ=.25f;farZ=1800;tanHalf=.70020754f;
+  pitch=std::clamp(pitch,-1.25f,1.25f);
+  float c=std::cos(heading),s=std::sin(heading),cp=std::cos(pitch),sp=std::sin(pitch);
+  eye={x,y,z};forward={c*cp,s*cp,-sp};right={s,-c,0};up={c*sp,s*sp,cp};target=eye+forward*100;
+ }
  void driver(float x,float y,float z,float heading,float ratio){
   aspect=std::max(.1f,ratio);nearZ=.35f;
   float c=std::cos(heading),s=std::sin(heading),p=4*pi/180,cp=std::cos(p),sp=std::sin(p);
