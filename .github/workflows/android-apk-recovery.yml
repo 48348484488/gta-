@@ -1,0 +1,50 @@
+name: GTA ARM64 APK recovery
+on:
+  push:
+    branches: [integration/gta-3d-assets]
+  workflow_dispatch:
+concurrency:
+  group: gta-arm64-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  apk:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 35
+    steps:
+      - name: Runner diagnostic
+        run: uname -a && df -h && free -h
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+      - name: Android toolchain
+        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.2.12479018' 'cmake;3.22.1'
+      - name: Browser runtime prerequisites
+        run: |
+          bun install --frozen-lockfile
+          bun add --no-save playwright@1.56.1
+          bunx playwright install-deps chromium
+      - name: Build signed debug APK
+        run: bash android/tools/build-arm64.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GTA-3D-arm64-debug
+          path: android-dist/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: GTA-build-diagnostics
+          path: android-validation/
+          if-no-files-found: ignore
