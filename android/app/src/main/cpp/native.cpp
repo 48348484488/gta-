@@ -21,6 +21,7 @@
 #include "building3d.hpp"
 #include "building_light.hpp"
 #include "architecture.hpp"
+#include "urban3d.hpp"
 #include "vehicle3d.hpp"
 #include "vehicle_audio.hpp"
 #include "adrian_mesh.hpp"
@@ -610,6 +611,22 @@ float cameraClearance(const camera3d::Camera& c,float distance){
  }
  return safe;
 }
+// Cached street fixtures share the positions and damage state of the original map.
+const auto& streetMeshes3(){
+ static const auto meshes=[](){
+  std::array<MarketMesh,5> out;
+  for(unsigned k=0;k<out.size();++k)urban3d::prop(urban3d::Kind(k),[&](auto b){appendMarketBox(out[k],b);});
+  urban3d::palmLeaves([&](auto a,auto b,auto c,float light){for(auto v:{a,b,c})out[4].push_back({v.x,v.y,v.z,.15f*light,.43f*light,.19f*light,1});});
+  return out;
+ }();return meshes;
+}
+void drawStreetCurbs3(){
+ static const auto meshes=[](){
+  std::vector<MarketMesh> m;
+  for(auto b:city::blocks){m.emplace_back();urban3d::curb(b,[&](auto q){appendMarketBox(m.back(),q);});}return m;
+ }();
+ unsigned i=0;for(auto b:city::blocks){if(std::abs(b.x+b.w/2-game.x)<900+b.w/2&&std::abs(b.y+b.h/2-game.y)<900+b.h/2)drawMarketMesh(meshes[i]);++i;}
+}
 void drawPerspective(){
  float darkness=port::night(game.clock);glClearColor(.38f*(1-.82f*darkness),.53f*(1-.78f*darkness),.64f*(1-.65f*darkness),1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
  float near=followCam.nearZ,top=near*followCam.tanHalf,right=top*followCam.aspect;
@@ -619,10 +636,16 @@ void drawPerspective(){
  auto nearPlayer=[&](float x,float y,float r=0){return std::abs(x-game.x)<900+r&&std::abs(y-game.y)<900+r;};
  color(.18f,.24f,.22f);floor3(0,0,city::width,city::height,-.5f);
  color(1,1,1);for(auto t:original::tiles)if(nearPlayer(t.x,t.y,std::max(t.w,t.h)))floor3(t.x,t.y,t.w,t.h,0,t.tex);
+ drawStreetCurbs3();
  int active=activeBuilding3();
  for(unsigned i=0;i<std::size(original::buildings);++i){auto b=original::buildings[i];if(nearPlayer(b.x,b.y,std::max(b.w,b.h))){if(port::eq(b.id,"shop-0c"))marketExterior3(b);else drawBuilding3(int(i),active);}}
  if(telemetryTime>=1&&active>=0)__android_log_print(ANDROID_LOG_INFO,"GTA","BUILDING_3D id=%s floor=%d",original::buildings[active].id,game.upper+1);
- for(auto p:game.props)if(!p.broken&&nearPlayer(p.p.x,p.p.y)){bool tree=port::eq(p.p.kind,"palm"),lamp=port::eq(p.p.kind,"lamp");color(1,1,1);upright3(p.p.x,p.p.y,tree?40:28,tree?52:lamp?36:22,p.p.tex);}
+ for(const auto& p:game.props)if(!p.broken&&nearPlayer(p.p.x,p.p.y)){
+  auto kind=urban3d::classify(p.p.kind);
+  if(kind!=urban3d::Kind::Unknown&&port::dist(p.p.x,p.p.y,game.x,game.y)<420){
+   glPushMatrix();glTranslatef(p.p.x,p.p.y,.08f);drawMarketMesh(streetMeshes3()[unsigned(kind)]);glPopMatrix();
+  }else{bool tree=kind==urban3d::Kind::Palm,lamp=kind==urban3d::Kind::Lamp;color(1,1,1);upright3(p.p.x,p.p.y,tree?40:28,tree?52:lamp?36:22,p.p.tex);}
+ }
  int vehicleNear=0,vehicleMid=0,vehicleFar=0;
  for(const auto& c:game.cars)if(nearPlayer(c.v.x,c.v.y)){
   if(!c.dead){
