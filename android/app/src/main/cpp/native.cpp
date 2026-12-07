@@ -384,6 +384,9 @@ const auto& vehicleMeshes3(){
    vehicle3d::body(kind,[&](auto b){box(mesh.body,b);});
    vehicle3d::simplified(kind,vehicle3d::Detail::Mid,[&](auto b){box(mesh.mid,b);});
    vehicle3d::simplified(kind,vehicle3d::Detail::Far,[&](auto b){box(mesh.far,b);});
+   // Shape body and distant LODs using the same silhouette. Wheels and moving
+   // mechanical parts keep their independently measured locations.
+   if(kind!=vehicle3d::Kind::Moto){auto spec=vehicle3d::spec(kind);for(auto* m:{&mesh.body,&mesh.mid,&mesh.far})for(auto& v:*m){v.y=vehicle3d::contourY(spec,v.x,v.y,v.z);if(v.z>spec.hood)v.x=vehicle3d::cabinX(spec,v.x,v.z);}}
    vehicle3d::cabinDetails(kind,[&](auto b){box(mesh.body,b);});
    auto cabin=vehicle3d::cabin(kind);
    if(kind!=vehicle3d::Kind::Moto){
@@ -471,7 +474,8 @@ void drawVehicleGlass3(const port::Car& c){
  glPushMatrix();glTranslatef(c.v.x,c.v.y,spec.radius);glRotatef(c.v.angle*180.f/camera3d::pi,0,0,1);
  glRotatef(c.motion.roll*180.f/camera3d::pi,1,0,0);glRotatef(c.motion.pitch*180.f/camera3d::pi,0,1,0);glTranslatef(0,0,-spec.radius);
  // Premultiplied color for GL_ONE, GL_ONE_MINUS_SRC_ALPHA.
- GLfloat v[]={front,-w,bottom,front,w,bottom,front,w,top,front,-w,top};
+ float lowX=vehicle3d::cabinX(spec,front,bottom),highX=vehicle3d::cabinX(spec,front,top),lowY=vehicle3d::contourY(spec,front,w,bottom),highY=vehicle3d::contourY(spec,front,w,top);
+ GLfloat v[]={lowX,-lowY,bottom,lowX,lowY,bottom,highX,highY,top,highX,-highY,top};
  glDisable(GL_TEXTURE_2D);color(.023f,.055f,.067f,.15f);
  glVertexPointer(3,GL_FLOAT,0,v);glDrawArrays(GL_TRIANGLE_FAN,0,4);
  glPopMatrix();color(1,1,1);
@@ -918,6 +922,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nat
   cameraYaw=v.angle;followCam.firstPerson(pos.x,pos.y,cabin.eyeZ,v.angle+carLook,cameraPitch,float(W)/H);
  }else{
   carLook=0;float eye=playerFloor3()+metric::eyeHeight-metric::m(.50f)*game.stance.bend()+game.stance.height()*metric::jumpHeight/.48f;
+  if(game.moving&&!game.stance.jumping()&&!game.stairTravel.active())eye+=metric::m(game.running?.025f:.014f)*std::sin(game.walk*camera3d::pi/metric::m(.7f));
   followCam.firstPerson(game.x,game.y,eye,cameraYaw,cameraPitch,float(W)/H);
  }
  viewX=game.x-900;viewY=game.y-900;viewW=viewH=1800;game.setCamera(viewX,viewY,viewW,viewH);drawPerspective();
