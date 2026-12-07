@@ -701,15 +701,19 @@ const MarketMesh& npcMesh3(unsigned profile,unsigned pose){
 }
 void drawNpc3(const port::Ped& p){
  unsigned profile=npc3d::variant(p.p.id,p.p.kind);
- float phase=p.phase/6.f;
  bool fallen=p.hp<=0,aim=p.windup>0&&!fallen;
- unsigned frame=npc3d::pose(phase,p.moving,aim,fallen);
+ bool running=p.moving&&p.state==2;
+ float phase=p.phase/(running?8.5f:6.f);
+ float blinkPhase=std::fmod(game.clock+float(std::uint32_t(p.p.id)%29)*.137f,3.7f);
+ bool blinking=blinkPhase<.13f;
+ bool speaking=p.speechTimer>0&&std::fmod(game.clock*5.f+float(std::uint32_t(p.p.id)%7),1.f)<.55f;
+ unsigned frame=npc3d::pose(phase,p.moving,aim,fallen,running,blinking,speaking);
  const auto& base=npcMesh3(profile,frame);
  // Interpolate gait frames to prevent the eight cached keyframes snapping.
  const MarketMesh* mesh=&base;
  static MarketMesh blended;
- if(frame>=1&&frame<=npc3d::gaitFrames){
-  const auto& next=npcMesh3(profile,frame==npc3d::gaitFrames?1:frame+1);
+ if(npc3d::gait(frame)){
+  const auto& next=npcMesh3(profile,npc3d::nextGait(frame));
   if(next.size()==base.size()){
    float t=phase-std::floor(phase);blended.resize(base.size());
    for(unsigned i=0;i<base.size();++i){auto a=base[i],b=next[i];blended[i]={a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t,a.z+(b.z-a.z)*t,a.r+(b.r-a.r)*t,a.g+(b.g-a.g)*t,a.b+(b.b-a.b)*t,1};}
