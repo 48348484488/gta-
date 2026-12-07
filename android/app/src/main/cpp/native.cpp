@@ -752,6 +752,44 @@ void drawNpc3(const port::Ped& p,bool detailed){
  glPushMatrix();glTranslatef(p.x,p.y,.12f+support);glRotatef(p.angle*180.f/camera3d::pi,0,0,1);glRotatef(fall,0,1,0);
  drawMarketMesh(*mesh);glPopMatrix();
 }
+// Render the actual player body at the same scale as the city. The camera
+// occupies the head, so only body/limbs below the neck are drawn.
+void drawFirstPersonBody3(){
+ if(menu.phase(game.stats.health)!=port::Phase::Playing||game.inCar>=0||game.access.active()||!adrianCache.count())return;
+ const auto* rest=adrianCache.sample(0,0);if(!rest)return;
+ adrianmesh::Actions action;
+ action.crouch=game.stance.bend();action.tuck=game.stance.tuck();
+ bool armed=game.weaponDrawn&&game.stats.weapon>0;
+ action.aim=armed?std::max(.8f,animClock.aim):0.f;
+ action.longgun=game.stats.weapon==2;
+ action.recoil=armed?std::clamp(game.cooldown/port::weapons[game.stats.weapon].cooldown,0.f,1.f):0.f;
+ action.reload=armed&&game.stats.reload>0?std::sin(camera3d::pi*port::reloadProgress(game.stats.reload,port::weapons[game.stats.weapon].reload)):0.f;
+ float motion=game.moving?std::clamp(std::hypot(input.x,input.y),0.f,1.f):0.f;
+ const auto* vertices=adrianCache.sample(game.walk/metric::m(1.45f)*2*camera3d::pi,motion,action);
+ if(!vertices)return;
+ static MarketMesh body;body.clear();body.reserve(adrianCache.count());
+ constexpr float palette[8][3]={{.72f,.49f,.35f},{.72f,.49f,.35f},{.30f,.40f,.49f},{.18f,.24f,.31f},{.22f,.21f,.19f},{.27f,.32f,.35f},{.16f,.13f,.10f},{.12f,.12f,.12f}};
+ constexpr float scale=metric::unitsPerMeter/100.f;
+ for(unsigned i=0;i+2<adrianCache.count();i+=3){
+  if(rest[i].z>145||rest[i+1].z>145||rest[i+2].z>145)continue;
+  for(unsigned j=i;j<i+3;++j){auto v=vertices[j];
+   unsigned mat=unsigned(std::clamp(int(v.u*4),0,3)+4*std::clamp(int(v.v*2),0,1));
+   float light=std::clamp(v.light,.48f,1.f);
+   body.push_back({v.x*scale,v.y*scale,v.z*scale,palette[mat][0]*light,palette[mat][1]*light,palette[mat][2]*light,1});
+  }
+ }
+ glDisable(GL_TEXTURE_2D);glPushMatrix();
+ glTranslatef(game.x,game.y,playerFloor3()+.12f+game.stance.height()*metric::jumpHeight/.48f);
+ glRotatef(cameraYaw*180.f/camera3d::pi,0,0,1);
+ drawMarketMesh(body);
+ if(armed){
+  using M=market3d::Material;
+  static const auto pistol=[](){MarketMesh m;appendMarketBox(m,{0,-.35f,0,3.5f,.7f,.65f,M::Dark});appendMarketBox(m,{.3f,-.38f,-1.6f,.9f,.76f,1.6f,M::Metal});return m;}();
+  static const auto smg=[](){MarketMesh m;appendMarketBox(m,{-2.2f,-.55f,0,7.6f,1.1f,1.15f,M::Dark});appendMarketBox(m,{-.1f,-.42f,-1.9f,1.2f,.84f,1.9f,M::Metal});return m;}();
+  glPushMatrix();glTranslatef(metric::m(.47f)-action.recoil,metric::m(.07f),metric::m(1.27f)-action.crouch*metric::m(.32f));drawMarketMesh(action.longgun?smg:pistol);glPopMatrix();
+ }
+ glPopMatrix();
+}
 void drawPerspective(){
  float darkness=port::night(game.clock);glClearColor(.38f*(1-.82f*darkness),.53f*(1-.78f*darkness),.64f*(1-.65f*darkness),1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
  float near=followCam.nearZ,top=near*followCam.tanHalf,right=top*followCam.aspect;
@@ -800,6 +838,7 @@ void drawPerspective(){
   drawNpc3(p,d<240);++npcCount;
  }
  if(telemetryTime>=1)__android_log_print(ANDROID_LOG_INFO,"GTA","NPC_3D_COUNT solid=%u",npcCount);
+ drawFirstPersonBody3();
  // Render the glass pass after opaque actors, with depth writes disabled.
  glDisable(GL_ALPHA_TEST);glDepthMask(GL_FALSE);
  std::vector<const port::Car*> glass;
@@ -809,7 +848,7 @@ void drawPerspective(){
  glDepthMask(GL_TRUE);glEnable(GL_ALPHA_TEST);
  // Display projectile tracers at their actual approximate vertical height.
  glDisable(GL_ALPHA_TEST);glDepthMask(GL_FALSE);
- for(auto b:game.bullets)if(b.floor==game.upper&&nearPlayer(b.x,b.y)){float z=b.z*32*camera3d::characterScale+b.floor*building3d::floorHeight;GLfloat v[]={b.prevX,b.prevY,z,b.x,b.y,z};color(.95f,.8f,.32f);glVertexPointer(3,GL_FLOAT,0,v);glDrawArrays(GL_LINES,0,2);}
+ for(auto b:game.bullets)if(b.floor==game.upper&&nearPlayer(b.x,b.y)){float z=b.z*metric::unitsPerMeter+b.floor*building3d::floorHeight;GLfloat v[]={b.prevX,b.prevY,z,b.x,b.y,z};color(.95f,.8f,.32f);glVertexPointer(3,GL_FLOAT,0,v);glDrawArrays(GL_LINES,0,2);}
  glDisable(GL_DEPTH_TEST);glDisable(GL_FOG);glDepthMask(GL_TRUE);
  // Apply ambient night tint in screen space; local lights are still pending.
  auto tint=lighting::tint(game.clock);if(activeBuilding3()>=0)tint.a*=.28f;if(tint.a>.01f){glMatrixMode(GL_PROJECTION);glLoadIdentity();glOrthof(0,W,H,0,-1,1);glMatrixMode(GL_MODELVIEW);glLoadIdentity();color(tint.r*tint.a,tint.g*tint.a,tint.b*tint.a,tint.a);quad(0,0,W,H);}
