@@ -3,7 +3,7 @@ import { chromium } from 'playwright';
 import { mkdirSync,writeFileSync,readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { buildAdrianMesh } from './adrian-mesh.mjs';
-import { CITY_BUILDINGS, getBuildingBlueprint, getBuildingFloorKind, getBuildingWallMaterial, getBuildingWallRect, getBuildingDepthSortY, ROAD_NODES, getLaneTargetPoint, WEAPON_SPECS, createInitialPlayerStats, getDayNightState, applyDamageToPlayer, startPlayerReload,finishPlayerReload, getBuildingOpenHours, isBuildingOpenAtHour, getBuildingStairs, extractSecondFloorObstacles, CITY_DOORWAYS, CITY_SOLID_RECTS, getIntersectionSignalPhase, getPrecinctSpawnPoint, getPrecinctRoadNodes, CITY_NAV_GRID, NAV_CELL, NAV_COLS, NAV_ROWS, getDesiredCitizenRoutineTarget, buildCornerCrosswalkTransition, ROAD_WIDTH, getCharacterDepthSortY, LANE_OFFSET, getSidewalkCorner, stepOffscreenRoadVehicle, stepOffscreenPedestrian, separatePedestrianPair, getBuildingRoomRects, getBuildingContainingPoint, stepVehiclePhysics, findSafeVehicleExit, resolveCityPropCollisions, PARTICLE_COLORS, createParticlePool, spawnBurst, stepParticles } from '../../src/gameLogic';
+import { CITY_BUILDINGS, getBuildingBlueprint, getHouseArchetype, getBuildingFloorKind, getBuildingWallMaterial, getBuildingWallRect, getBuildingDepthSortY, ROAD_NODES, getLaneTargetPoint, WEAPON_SPECS, createInitialPlayerStats, getDayNightState, applyDamageToPlayer, startPlayerReload,finishPlayerReload, getBuildingOpenHours, isBuildingOpenAtHour, getBuildingStairs, extractSecondFloorObstacles, CITY_DOORWAYS, CITY_SOLID_RECTS, getIntersectionSignalPhase, getPrecinctSpawnPoint, getPrecinctRoadNodes, CITY_NAV_GRID, NAV_CELL, NAV_COLS, NAV_ROWS, getDesiredCitizenRoutineTarget, buildCornerCrosswalkTransition, ROAD_WIDTH, getCharacterDepthSortY, LANE_OFFSET, getSidewalkCorner, stepOffscreenRoadVehicle, stepOffscreenPedestrian, separatePedestrianPair, getBuildingRoomRects, getBuildingContainingPoint, stepVehiclePhysics, findSafeVehicleExit, resolveCityPropCollisions, PARTICLE_COLORS, createParticlePool, spawnBurst, stepParticles } from '../../src/gameLogic';
 const out=resolve('android/app/src/main/assets'),gen=resolve('android/app/src/main/cpp/generated');
 mkdirSync(out,{recursive:true});mkdirSync(gen,{recursive:true});
 const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
@@ -122,6 +122,29 @@ try {
  console.log('ADRIAN MESH',adrianMesh.readUInt32LE(8),'frames',adrianMesh.readUInt32LE(12),'vertices',adrianMesh.length,'bytes');
  console.log('DOT MATERIALS',Object.keys(dotTextures).join(','));
 
+ // Seamless 128px surface maps, generated at build time (no external assets).
+ const architectureTextures=await page.evaluate(()=>{
+  const images:Record<string,{png:string,w:number,h:number,tw:number,th:number}>={};
+  for(const name of ['brick','plaster','stone','metal','wood','tile','roof']){
+   const n=128,c=document.createElement('canvas');c.width=c.height=n;
+   const ctx=c.getContext('2d')!,im=ctx.createImageData(n,n);
+   for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+    const a=2*Math.PI*x/n,b=2*Math.PI*y/n;
+    const grain=7*Math.sin(29*a+11*b)+4*Math.sin(43*a-37*b)+3*Math.sin(57*a+61*b);
+    let shade=230+grain;
+    if(name==='brick'){const row=Math.floor(y/16),xx=(x+(row%2)*16)%32;shade=(y%16<2||xx<2?145:231+9*Math.sin(row*1.7+Math.floor((x+(row%2)*16)/32)*2.4))+grain*.55;}
+    else if(name==='wood')shade=222+13*Math.sin(12*a+1.8*Math.sin(3*b))+8*Math.sin(34*a+2*Math.sin(b))-(x%32<2?54:0)+grain*.45;
+    else if(name==='tile')shade=(x%32<2||y%32<2?143:238)+grain*.35;
+    else if(name==='stone')shade=225+18*Math.sin(2*a+3*b+Math.sin(4*a))+grain*.5;
+    else if(name==='metal')shade=223+11*Math.sin(16*b)+grain*.3;
+    else if(name==='roof')shade=(y%16<2||x%16<1?155:211+22*Math.sin(2*Math.PI*(x%16)/16))+grain*.45;
+    const k=(y*n+x)*4;im.data[k]=im.data[k+1]=im.data[k+2]=Math.max(0,Math.min(255,Math.round(shade)));im.data[k+3]=255;
+   }
+   ctx.putImageData(im,0,0);images['arch_'+name]={png:c.toDataURL('image/png').split(',')[1],w:n,h:n,tw:n,th:n};
+  }
+  return images;
+ });
+ Object.assign(data.images,architectureTextures);
  const texKeys=Object.keys(data.images);const idx=(s:string)=>texKeys.indexOf(s);
  if(!data.anims.player?.down_idle?.length||data.vehicles.length<50||data.pedestrians.length<100)throw Error('Incomplete original export');
  const unique=new Map<string,string>(), aliases:string[]=[];
@@ -131,6 +154,7 @@ try {
  let h='#pragma once\nnamespace original {\nstruct Tex {int w,h,tw,th;};\nstruct Tile {int tex;float x,y,w,h;};\nstruct Building {const char* id;float x,y,w,h,sort;int roof,closed,inside,upper;};\nstruct Anim {const char* key;int d,s,frame,tex;};\nstruct Vehicle {int id;const char* kind;float x,y,angle,speed,maxSpeed,hp,maxHp;int driver,prev,next,tex,wreck;};\nstruct Ped {int id;const char* kind;float x,y,hp;const char* anim;int block,corner;float speed=55;int mag=12;float reload=1.5f;float homeX=0,homeY=0,homeR=0;int patrol=1;float radius=15;int strafe=1;};\nstruct Prop {const char* kind;float x,y;int tex;float radius=9;};\nstruct Pickup {const char* kind;float x,y;int amount,tex;float bob=0;};\nstruct Node {float x,y;int neighbors[4];};\nstruct Lane {int from,to;float x,y;};\nstruct Facility {int open,close;float sx,sy;bool stairs;};\nstruct Obstacle {int building;float x,y,w,h;};\nstruct SightRect {float x,y,w,h;};\n';
  h+=arr('Tex','textures',texKeys.map(k=>{let t=data.images[k];return '{'+[t.w,t.h,t.tw,t.th].join(',')+'}';}));
  h+='inline constexpr int marketBrandTexture='+idx('market_brand')+',adrianMeshTexture='+idx('adrian_mesh_material')+';\n';
+ h+=arr('int','architectureTextures',['brick','plaster','stone','metal','wood','tile','roof'].map(k=>String(idx('arch_'+k))));
  h+=arr('Tile','tiles',data.tiles.map((t:any)=>'{'+idx(t.name)+','+rect(t)+'}'));
  h+=arr('Building','buildings',CITY_BUILDINGS.map(b=>{const w=getBuildingWallRect(b);return '{'+[quote(b.id),rect(w),f(getBuildingDepthSortY(b)),idx('roof_'+b.id),idx('closed_'+b.id),idx('inside_'+b.id+'_1'),idx('inside_'+b.id+'_2')].join(',')+'}';}));
  const frames:string[]=[];for(const [key,a] of Object.entries(data.anims))for(const [d,dir] of ['down','up','side'].entries())for(const [s,state] of ['idle','walk','run','shoot'].entries())(a[dir+'_'+state]||[]).forEach((n:string,i:number)=>frames.push('{'+[quote(key),d,s,i,idx(n)].join(',')+'}'));
@@ -169,12 +193,12 @@ try {
  h+=arr('bool','openInterior',CITY_BUILDINGS.map(b=>b.openInterior?'true':'false'));
  // The 3D renderer consumes the same blueprint as collision and the legacy 2D art.
  h+='struct BlueprintPart {int building,floor;const char* kind;float x,y,w,h;};\n';
- h+='struct BlueprintInfo {const char* kind;const char* material;const char* flooring;int floors;};\n';
+ h+='struct BlueprintInfo {const char* kind;const char* material;const char* flooring;const char* archetype;const char* accent;const char* roofColor;int floors;};\n';
  const plans=CITY_BUILDINGS.flatMap((b,i)=>{
   const first=getBuildingBlueprint(b,1);
   return [first,...(first.hasSecondFloor?[getBuildingBlueprint(b,2)]:[])].map(p=>({b,i,p}));
  });
- h+=arr('BlueprintInfo','blueprintInfo',CITY_BUILDINGS.map(b=>'{'+[quote(b.kind),quote(getBuildingWallMaterial(b)),quote(getBuildingFloorKind(b)),getBuildingBlueprint(b,1).hasSecondFloor?2:1].join(',')+'}'));
+ h+=arr('BlueprintInfo','blueprintInfo',CITY_BUILDINGS.map(b=>'{'+[quote(b.kind),quote(getBuildingWallMaterial(b)),quote(getBuildingFloorKind(b)),quote(getHouseArchetype(b)??''),quote(b.accent),quote(b.roofColor??(b.kind==='house'||b.kind==='safehouse'?'#885044':'#56616a')),getBuildingBlueprint(b,1).hasSecondFloor?2:1].join(',')+'}'));
  const part=(i:number,floor:number,kind:string,r:{x:number,y:number,w:number,h:number})=>'{'+[i,floor-1,quote(kind),rect(r)].join(',')+'}';
  h+=arr('BlueprintPart','blueprintRooms',plans.flatMap(({i,p})=>p.roomRects.map(r=>part(i,p.floor,'room',r))));
  h+=arr('BlueprintPart','blueprintWalls',plans.flatMap(({i,p})=>p.wallRects.map(r=>part(i,p.floor,'wall',r))));
