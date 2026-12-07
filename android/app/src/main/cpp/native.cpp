@@ -23,6 +23,7 @@
 #include "architecture.hpp"
 #include "urban3d.hpp"
 #include "road3d.hpp"
+#include "npc3d.hpp"
 #include "vehicle3d.hpp"
 #include "vehicle_audio.hpp"
 #include "adrian_mesh.hpp"
@@ -691,6 +692,34 @@ void drawStreetCurbs3(){
  }();
  unsigned i=0;for(auto b:city::blocks){if(std::abs(b.x+b.w/2-game.x)<900+b.w/2&&std::abs(b.y+b.h/2-game.y)<900+b.h/2)drawMarketMesh(meshes[i]);++i;}
 }
+// Small cached NPC meshes: one draw call per actor, no texture uploads or per-limb GL calls.
+const MarketMesh& npcMesh3(unsigned profile,unsigned pose){
+ static std::array<std::array<MarketMesh,npc3d::poseCount>,npc3d::profiles.size()> cache;
+ auto& m=cache[profile][pose];
+ if(m.empty())npc3d::mesh(profile,pose,[&](npc3d::V v,npc3d::RGB c,float l){m.push_back({v.x,v.y,v.z,c.r*l,c.g*l,c.b*l,1});});
+ return m;
+}
+void drawNpc3(const port::Ped& p){
+ unsigned profile=npc3d::variant(p.p.id,p.p.kind);
+ float phase=p.phase/6.f;
+ bool fallen=p.hp<=0,aim=p.windup>0&&!fallen;
+ unsigned frame=npc3d::pose(phase,p.moving,aim,fallen);
+ const auto& base=npcMesh3(profile,frame);
+ // Interpolate gait frames to prevent the eight cached keyframes snapping.
+ const MarketMesh* mesh=&base;
+ static MarketMesh blended;
+ if(frame>=1&&frame<=npc3d::gaitFrames){
+  const auto& next=npcMesh3(profile,frame==npc3d::gaitFrames?1:frame+1);
+  if(next.size()==base.size()){
+   float t=phase-std::floor(phase);blended.resize(base.size());
+   for(unsigned i=0;i<base.size();++i){auto a=base[i],b=next[i];blended[i]={a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t,a.z+(b.z-a.z)*t,a.r+(b.r-a.r)*t,a.g+(b.g-a.g)*t,a.b+(b.b-a.b)*t,1};}
+   mesh=&blended;
+  }
+ }
+ glDisable(GL_TEXTURE_2D);
+ glPushMatrix();glTranslatef(p.x,p.y,.12f);glRotatef(p.angle*180.f/camera3d::pi,0,0,1);
+ drawMarketMesh(*mesh);glPopMatrix();
+}
 void drawPerspective(){
  float darkness=port::night(game.clock);glClearColor(.38f*(1-.82f*darkness),.53f*(1-.78f*darkness),.64f*(1-.65f*darkness),1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
  float near=followCam.nearZ,top=near*followCam.tanHalf,right=top*followCam.aspect;
@@ -727,7 +756,19 @@ void drawPerspective(){
  for(int i=0;i<int(game.peds.size());i++){auto& p=game.peds[i];if(nearPlayer(p.x,p.y)&&(!game.upper||game.inside(p.x,p.y)!=active))actors.push_back({camera3d::dot(WorldV{p.x,p.y,0}-followCam.eye,followCam.forward),i});}
  if(game.inCar<0||game.access.active()||!driverView)actors.push_back({camera3d::dot(WorldV{game.x,game.y,0}-followCam.eye,followCam.forward),-1});
  std::stable_sort(actors.begin(),actors.end(),[](auto a,auto b){return a.depth>b.depth;});
- for(auto a:actors){if(a.index>=0){auto& p=game.peds[a.index];float angle=p.angle-followState.yaw;int state=p.windup>0?3:p.moving?(p.state==2?2:1):0;int t=anim(p.p.anim,angle,state,p.moving?p.phase/18:game.clock*2.4f);color(1,1,1);upright3(p.x,p.y,38,p.hp<=0?12:38,t,std::cos(angle)<0);}else{
+ // Keep a bounded 3D crowd budget, prioritizing nearby actors in the camera frustum.
+ std::vector<std::pair<float,int>> npcCandidates;
+ for(auto a:actors)if(a.index>=0){
+  const auto& p=game.peds[a.index];float distance=port::dist(p.x,p.y,game.x,game.y),nx=0,ny=0;
+  if(distance<=240&&followCam.project({p.x,p.y,18},nx,ny)&&std::abs(nx)<1.25f&&std::abs(ny)<1.6f)npcCandidates.emplace_back(distance,a.index);
+ }
+ std::sort(npcCandidates.begin(),npcCandidates.end());
+ std::vector<unsigned char> npcDetailed(game.peds.size(),0);
+ unsigned npcCount=std::min<std::size_t>(12,npcCandidates.size());
+ for(unsigned j=0;j<npcCount;++j)npcDetailed[npcCandidates[j].second]=1;
+ if(telemetryTime>=1)__android_log_print(ANDROID_LOG_INFO,"GTA","NPC_3D_COUNT detailed=%u candidates=%zu",npcCount,npcCandidates.size());
+
+ for(auto a:actors){if(a.index>=0){auto& p=game.peds[a.index];if(npcDetailed[a.index]){drawNpc3(p);continue;}float angle=p.angle-followState.yaw;int state=p.windup>0?3:p.moving?(p.state==2?2:1):0;int t=anim(p.p.anim,angle,state,p.moving?p.phase/18:game.clock*2.4f);color(1,1,1);upright3(p.x,p.y,38,p.hp<=0?12:38,t,std::cos(angle)<0);}else{
  bool armed=game.weaponDrawn&&game.stats.weapon!=0,shoot=game.cooldown>.04f&&armed;float heading=armed?game.aim:game.angle;
  float reload=armed&&game.stats.reload>0?port::reloadProgress(game.stats.reload,port::weapons[game.stats.weapon].reload):-1.f;
  auto p=ragdoll.active()?ragdoll.pose():articulated::pose(game.walk,animClock.speed,armed,0,game.clock,shoot?game.cooldown/port::weapons[game.stats.weapon].cooldown:0,reload,animClock.phase,animClock.aim);
