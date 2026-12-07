@@ -20,6 +20,7 @@ inline constexpr std::array<Spec,15> specs={{
  {86,44,22,42,54,10,false,true}
 }};
 inline const Spec& spec(Kind k){return specs[unsigned(k)];}
+inline float topSeat(Spec s){return s.roof-2;}
 enum class Mat {Body,Dark,Glass,Seat,Metal,Headlight,Tail,Signal};
 struct Box {float x,y,z,w,d,h;Mat mat;};
 struct Wheel {float x,y,z,radius,width;};
@@ -34,7 +35,7 @@ template<class Emit> void body(Kind kind,Emit emit){
  }
  // Floor pan, rocker panels, engine bay and rear cargo/trunk. No solid cabin block.
  b(-L/2,-W/2,3,L,W,5,Mat::Dark);
- b(-L/2,-W/2,8,L,2,H-8,Mat::Body);b(-L/2,W/2-2,8,L,2,H-8,Mat::Body);
+ b(-L/2,-W/2,8,L,2,2,Mat::Body);b(-L/2,W/2-2,8,L,2,2,Mat::Body);
  float front=L*.22f,back=-L*.23f;
  b(front,-W/2,8,L/2-front,W,H-8,Mat::Body);
  b(-L/2,-W/2,8,back+L/2,W,s.truck?4.f:H-8,Mat::Body);
@@ -45,7 +46,7 @@ template<class Emit> void body(Kind kind,Emit emit){
  // Cabin floor, dashboard and individual seats, visible from the side or above.
  b(front-4,-W/2+2,8,4,W-4,7,Mat::Dark);
  for(float y:{-W*.34f,W*.08f}){
-  b(0,y,8,11,W*.26f,4,Mat::Seat);b(-2,y,12,3,W*.26f,10,Mat::Seat);
+  b(-2,y,8,11,W*.26f,4,Mat::Seat);b(-3,y,12,3,W*.26f,std::min(10.f,topSeat(s)-12),Mat::Seat);
   if(!s.truck){b(back+3,y,8,10,W*.26f,4,Mat::Seat);b(back+1,y,12,3,W*.26f,10,Mat::Seat);}
  }
  float top=s.roof;
