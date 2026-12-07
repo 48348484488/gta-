@@ -249,9 +249,12 @@ bool adrianLogged=false;
 bool drawAdrianMesh(float heading,bool armed,float reload,const skeleton::Pose* fallen=nullptr){
  int id=original::adrianMeshTexture;
  if(!adrianCache.count()||id<0||id>=int(tex.size())||!tex[id])return false;
- const float motion=std::clamp(animClock.speed/175.f,0.f,1.f);
+ const bool driving=game.inCar>=0&&!game.access.active();
+ float px=game.x,py=game.y,seated=game.access.active()?game.access.seated():driving?1.f:0.f;
+ if(driving){const auto& car=game.cars[game.inCar].v;auto spec=vehicle3d::spec(vehicle3d::classify(car.kind));auto pos=game.carWorld(car,{2,spec.width*.22f});px=pos.x;py=pos.y;heading=car.angle;armed=false;}
+ const float motion=driving?0.f:std::clamp(animClock.speed/175.f,0.f,1.f);
  adrianmesh::Actions action;
- action.crouch=std::max(game.stance.bend(),game.access.active()?game.access.seated()*.7f:0.f);action.tuck=game.stance.tuck();
+ action.crouch=std::max(game.stance.bend(),seated*.7f);action.tuck=game.stance.tuck();
  action.aim=armed?animClock.aim:0.f;
  action.longgun=game.stats.weapon==2;
  action.recoil=armed?std::clamp(game.cooldown/port::weapons[game.stats.weapon].cooldown,0.f,1.f):0.f;
@@ -272,15 +275,15 @@ bool drawAdrianMesh(float heading,bool armed,float reload,const skeleton::Pose* 
  }
  // Ground shadow and opaque solid mesh. Coordinates use forward/side/up.
  const float ground=marketInteriorActive()?.28f:.15f;
- GLfloat shadow[3*18]={game.x,game.y,ground};
- for(int i=0;i<=16;++i){float a=2*camera3d::pi*i/16;shadow[3*(i+1)]=game.x+6*std::cos(a);shadow[3*(i+1)+1]=game.y+4.5f*std::sin(a);shadow[3*(i+1)+2]=ground;}
+ GLfloat shadow[3*18]={px,py,ground};
+ for(int i=0;i<=16;++i){float a=2*camera3d::pi*i/16;shadow[3*(i+1)]=px+6*std::cos(a);shadow[3*(i+1)+1]=py+4.5f*std::sin(a);shadow[3*(i+1)+2]=ground;}
  glDisable(GL_ALPHA_TEST);glDepthMask(GL_FALSE);color(0,0,0,.28f);
- glVertexPointer(3,GL_FLOAT,0,shadow);glDrawArrays(GL_TRIANGLE_FAN,0,18);
+ if(!driving){glVertexPointer(3,GL_FLOAT,0,shadow);glDrawArrays(GL_TRIANGLE_FAN,0,18);}
  glDepthMask(GL_TRUE);glEnable(GL_ALPHA_TEST);
- glPushMatrix();glTranslatef(game.x,game.y,ground+.12f+(fallen?0.f:game.stance.height()*38.f/1.7155f));
+ glPushMatrix();glTranslatef(px,py,ground+.12f+seated*7.f+(fallen?0.f:game.stance.height()*38.f/1.7155f));
  glRotatef(heading*180.f/camera3d::pi,0,0,1);
  constexpr float modelScale=38.f/171.55f;
- glScalef(modelScale,modelScale,modelScale*(1-.54f*(game.access.active()?game.access.seated():0.f)));
+ glScalef(modelScale,modelScale,modelScale*(1-.54f*seated));
  auto m=original::textures[id];
  glMatrixMode(GL_TEXTURE);glPushMatrix();glLoadIdentity();glScalef(float(m.w)/m.tw,float(m.h)/m.th,1);glMatrixMode(GL_MODELVIEW);
  glEnable(GL_TEXTURE_2D);glBindTexture(GL_TEXTURE_2D,tex[id]);
@@ -393,7 +396,7 @@ void drawPerspective(){
  // Sort billboards from far to near; cutout depth prevents drawing through opaque walls.
  struct Actor3{float depth;int index;};std::vector<Actor3> actors;
  for(int i=0;i<int(game.peds.size());i++){auto& p=game.peds[i];if(nearPlayer(p.x,p.y))actors.push_back({camera3d::dot(WorldV{p.x,p.y,0}-followCam.eye,followCam.forward),i});}
- if(game.inCar<0||game.access.active())actors.push_back({camera3d::dot(WorldV{game.x,game.y,0}-followCam.eye,followCam.forward),-1});
+ if(game.inCar<0||game.access.active()||!driverView)actors.push_back({camera3d::dot(WorldV{game.x,game.y,0}-followCam.eye,followCam.forward),-1});
  std::stable_sort(actors.begin(),actors.end(),[](auto a,auto b){return a.depth>b.depth;});
  for(auto a:actors){if(a.index>=0){auto& p=game.peds[a.index];float angle=p.angle-followState.yaw;int state=p.windup>0?3:p.moving?(p.state==2?2:1):0;int t=anim(p.p.anim,angle,state,p.moving?p.phase/18:game.clock*2.4f);color(1,1,1);upright3(p.x,p.y,38,p.hp<=0?12:38,t,std::cos(angle)<0);}else{
  bool armed=game.weaponDrawn&&game.stats.weapon!=0,shoot=game.cooldown>.04f&&armed;float heading=armed?game.aim:game.angle;
@@ -401,7 +404,7 @@ void drawPerspective(){
  auto p=ragdoll.active()?ragdoll.pose():articulated::pose(game.walk,animClock.speed,armed,0,game.clock,shoot?game.cooldown/port::weapons[game.stats.weapon].cooldown:0,reload,animClock.phase,animClock.aim);
  if(!ragdoll.active()){articulated::refinePose(p,animClock.aim,reload);posture::apply(p,game.stance,armed);}
  bool meshRendered=articulatedMode&&drawAdrianMesh(heading,armed,reload,ragdoll.active()?&p:nullptr);
- if(!meshRendered&&(!articulatedMode||!player3(p,heading,armed&&!ragdoll.active()))){color(1,1,1);upright3(game.x,game.y,38,38,anim("player",heading-followState.yaw,game.moving?1:0,game.walk/18));}
+ if(!meshRendered&&game.inCar<0&&(!articulatedMode||!player3(p,heading,armed&&!ragdoll.active()))){color(1,1,1);upright3(game.x,game.y,38,38,anim("player",heading-followState.yaw,game.moving?1:0,game.walk/18));}
  }}
  // Display projectile tracers at their actual approximate vertical height.
  glDisable(GL_ALPHA_TEST);glDepthMask(GL_FALSE);
