@@ -1,7 +1,7 @@
 name: GTA Android native
 on:
   push:
-    branches: [android-native]
+    branches: [android-native, integration/gta-3d-assets]
   pull_request:
     branches: [android-native]
   workflow_dispatch:
@@ -30,7 +30,7 @@ jobs:
         run: |
           mkdir -p android-validation
           set -o pipefail
-          for suite in rigvisual vertical billboard camera; do
+          for suite in rigvisual vertical billboard camera market3d; do
             g++ -std=c++17 -O2 -Wall -Wextra android/tests/${suite}_test.cpp -o /tmp/${suite}_test
             /tmp/${suite}_test | tee android-validation/${suite}-test.txt
           done
