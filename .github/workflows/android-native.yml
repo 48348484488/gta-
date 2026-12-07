@@ -1,7 +1,7 @@
 name: GTA Android native
 on:
   push:
-    branches: [android-native, integration/gta-3d-assets]
+    branches: [android-native]
   pull_request:
     branches: [android-native]
   workflow_dispatch:
@@ -11,6 +11,9 @@ on:
         type: choice
         options: [adrian-v10, adrian, prototype]
         default: adrian-v10
+concurrency:
+  group: native-full-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-24.04
