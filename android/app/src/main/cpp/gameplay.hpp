@@ -87,7 +87,13 @@ struct Game {
  void setAim(float a){aim=a;aimLocked=true;}
  void releaseAim(){aimLocked=false;aim=angle;}
  int inside(float px,float py,float inset=6)const{return containingBuilding(px,py,inset);}
- bool open(int id)const{return id<0||id==inside(x,y)||buildingOpen(id,dayHour(clock));}
+ // Upper dormers may project beyond the ground-floor footprint. Retain the
+ // selected building while upstairs; upperSolids supply its actual wall collisions.
+ int playerBuilding()const{
+  if(upper&&lastInterior>=0&&lastInterior<int(sizeof(original::buildings)/sizeof(original::buildings[0]))&&original::facilities[lastInterior].stairs)return lastInterior;
+  return inside(x,y);
+ }
+ bool open(int id)const{return id<0||id==playerBuilding()||buildingOpen(id,dayHour(clock));}
  struct PropResult {Position pos;int broken;};
  PropResult collideProps(float px,float py,float r,bool vehicle=false,float speed=0,float feet=0){
   bool hit=false;int broken=0;
@@ -100,15 +106,15 @@ struct Game {
   return {{px,py,hit},broken};
  }
  Position collision(float px,float py,float r,bool vehicle=false,float speed=0,float feet=0){
-  int room=inside(x,y);auto pos=resolve(px,py,r,upper&&room>=0&&!vehicle?room:-1,clock,room,true);
+  int room=playerBuilding();auto pos=resolve(px,py,r,upper&&room>=0&&!vehicle?room:-1,clock,room,true);
   if(!upper){auto pr=collideProps(pos.x,pos.y,r,vehicle,speed,feet);pos.x=pr.pos.x;pos.y=pr.pos.y;pos.hit=pos.hit||pr.pos.hit;}return pos;
  }
  static Position safeExit(const original::Vehicle&v){
   float p=v.angle-pi/2,fx=std::cos(v.angle),fy=std::sin(v.angle),px=std::cos(p),py=std::sin(p);
   for(auto q:{Position{v.x+px*42,v.y+py*42,false},Position{v.x-px*42,v.y-py*42,false},Position{v.x-fx*44,v.y-fy*44,false},Position{v.x+fx*44,v.y+fy*44,false}}){auto z=resolve(q.x,q.y,16);if(!z.hit)return z;}return resolve(v.x,v.y,16);
  }
- bool stairs(bool manual){int room=inside(x,y);if(room<0||inCar>=0)return false;auto s=original::facilities[room];if(!s.stairs)return false;float d=dist(x,y,s.sx,s.sy);if(d>18)wasStairs=false;
-  if((manual&&d<=30&&stairCooldown<=.25f)||(!manual&&moving&&!wasStairs&&d<=13&&stairCooldown<=0)){upper=1-upper;stairCooldown=.6f;wasStairs=true;return true;}return false;
+ bool stairs(bool manual){int room=playerBuilding();if(room<0||inCar>=0)return false;auto s=original::facilities[room];if(!s.stairs)return false;float d=dist(x,y,s.sx,s.sy);if(d>18)wasStairs=false;
+  if((manual&&d<=30&&stairCooldown<=.25f)||(!manual&&moving&&!wasStairs&&d<=13&&stairCooldown<=0)){lastInterior=room;upper=1-upper;stairCooldown=.6f;wasStairs=true;return true;}return false;
  }
  bool spray(){if(dist(x,y,400,1502)>56||stats.money<250||(stats.wanted==0&&(inCar<0||cars[inCar].v.hp>=100)))return false;
   sound(9);stats.money-=250;stats.wanted=0;stats.heat=0;seen=disguised=false;stats.health=std::min(100,stats.health+35);if(inCar>=0){auto&c=cars[inCar];c.v.hp=c.v.maxHp;}notify("PAY'N'SPRAY! ★ LIMPA");return true;}
@@ -350,7 +356,7 @@ struct Game {
  if(bullets.size()>=256)return;bullets.push_back({ax,ay,std::cos(dir)*speed,std::sin(dir)*speed,range/speed,radius,dmg,player,floor,room,allied?0:player?(stats.weapon==2?1:0):2,allied,ax,ay,player&&inCar<0?vertical::muzzle(stance.height(),stance.bend()):vertical::muzzleHeight});if(flashes.size()<16)flashes.push_back({ax,ay,dir,.065f});burst(ax,ay,3,3,130,3);
  }
  void fire(){
- if(cooldown>0||stats.reload>0)return;auto s=weapons[stats.weapon];int room=inside(x,y);
+ if(cooldown>0||stats.reload>0)return;auto s=weapons[stats.weapon];int room=playerBuilding();
  if(stats.weapon==0){cooldown=s.cooldown;danger=1.6f;melee=.2f;sound(2);if(!upper){for(auto&p:peds){float d=dist(x,y,p.x,p.y);if(p.hp>0&&inside(p.x,p.y)==room&&d<=61)damagePed(p,s.damage,(p.x-x)/std::max(1.f,d)*180,(p.y-y)/std::max(1.f,d)*180);}
  for(auto&p:props)if(eq(p.p.kind,"crate")&&dist(x,y,p.p.x,p.p.y)<=57)damageProp(p,s.damage);}return;}
  if(stats.mag()==0){cooldown=.25f;bool ok=stats.startReload();sound(ok?11:12);floating(x,y-26,ok?"RECARREGANDO...":"SEM MUNIÇÃO! [1] Punhos",ok?0xfffbbf24:0xfff87171);return;}
@@ -367,7 +373,7 @@ struct Game {
  for(int i=0;i<int(props.size());i++){auto&p=props[i];if(!p.broken&&(eq(p.p.kind,"crate")||eq(p.p.kind,"hydrant")))hit(p.p.x,p.p.y,b.r+11,2,i);}
  for(int i=0;i<int(cars.size());i++)if(!cars[i].dead&&i!=inCar)hit(cars[i].v.x,cars[i].v.y,26,3,i);
  }else if(b.allied){for(int i=0;i<int(peds.size());i++){auto&p=peds[i];if(p.hp>0&&(eq(p.p.kind,"gangster")||eq(p.p.kind,"boss"))&&vertical::intersects(vertical::body(0,0),b.z))hit(p.x,p.y,b.r+p.p.radius,5,i);}}
- else if(!b.player&&upper==b.floor&&inside(x,y)==b.room&&(inCar>=0||vertical::intersects(vertical::body(stance.height(),stance.bend()),b.z)))hit(x,y,b.r+15,4,0);
+ else if(!b.player&&upper==b.floor&&playerBuilding()==b.room&&(inCar>=0||vertical::intersects(vertical::body(stance.height(),stance.bend()),b.z)))hit(x,y,b.r+15,4,0);
  if(type==1)damagePed(peds[index],b.damage,b.vx*.25f,b.vy*.25f);
  if(type==2)damageProp(props[index],b.damage);
  if(type==3){auto&c=cars[index];c.v.hp=std::max(0.f,c.v.hp-b.damage);if(c.v.hp<=0)c.dead=true;}
@@ -472,7 +478,7 @@ struct Game {
  saveBest();
  }}
  void step(Input i,float dt){
- if(stats.health<=0)return;dt=std::clamp(dt,0.f,.05f);clock+=dt;stats.elapsed+=dt;noticeTime=std::max(0.f,noticeTime-dt);danger=std::max(0.f,danger-dt);hitFlash=std::max(0.f,hitFlash-dt);melee=std::max(0.f,melee-dt);stairCooldown=std::max(0.f,stairCooldown-dt);int room=inside(x,y);if(room!=lastInterior){upper=0;wasStairs=false;lastInterior=room;}cooldown=std::max(0.f,cooldown-dt);if(stats.reload>0){stats.reload-=dt;if(stats.reload<=0&&stats.finishReload()){sound(11);floating(x,y-26,"CARREGADA!",0xff38bdf8);}}
+ if(stats.health<=0)return;dt=std::clamp(dt,0.f,.05f);clock+=dt;stats.elapsed+=dt;noticeTime=std::max(0.f,noticeTime-dt);danger=std::max(0.f,danger-dt);hitFlash=std::max(0.f,hitFlash-dt);melee=std::max(0.f,melee-dt);stairCooldown=std::max(0.f,stairCooldown-dt);int room=playerBuilding();if(room!=lastInterior){upper=0;wasStairs=false;lastInterior=room;}cooldown=std::max(0.f,cooldown-dt);if(stats.reload>0){stats.reload-=dt;if(stats.reload<=0&&stats.finishReload()){sound(11);floating(x,y-26,"CARREGADA!",0xff38bdf8);}}
  updateCarParts(dt);
  if(access.active())stepCarAccess(dt);
  else if(inCar>=0){stance.reset();moving=running=false;aimLocked=false;drive(cars[inCar],-i.y,i.x,i.fire,dt);angle=aim=cars[inCar].v.angle;x=cars[inCar].v.x;y=cars[inCar].v.y;if(cars[inCar].dead)updateExplosions(0);}
