@@ -127,6 +127,39 @@ void drawMarketMesh(const MarketMesh& v){
  glColorPointer(4,GL_FLOAT,sizeof(MarketVertex),&v[0].r);
  glDrawArrays(GL_TRIANGLES,0,GLsizei(v.size()));glDisableClientState(GL_COLOR_ARRAY);
 }
+// Original Dot product packaging atlas: one textured batch, not one draw per product.
+void drawMarketLabels(){
+ int id=original::marketBrandTexture;
+ if(id<0||id>=int(tex.size())||!tex[id])return;
+ struct V {GLfloat x,y,z,u,v;};
+ static const auto labels=[](){
+  std::vector<V> v;
+  market3d::productLabels([&](market3d::Label q){
+   // Dot's WebGL uses flipped image Y; Android's bitmap upload uses top-left UV.
+   float u0=(q.product%8)/8.f+.003f,u1=(q.product%8)/8.f+.122f;
+   float v0=(4+q.product/8)/8.f+.003f,v1=(4+q.product/8)/8.f+.122f;
+   float y0=q.y,y1=q.y+q.w;
+   if(q.facing<0)std::swap(y0,y1);
+   V a{q.x,y0,q.z+q.h,u0,v0},b{q.x,y1,q.z+q.h,u1,v0},
+     c{q.x,y1,q.z,u1,v1},d{q.x,y0,q.z,u0,v1};
+   v.insert(v.end(),{a,b,c,a,c,d});
+  });
+  return v;
+ }();
+ auto m=original::textures[id];
+ glMatrixMode(GL_TEXTURE);glPushMatrix();glLoadIdentity();
+ glScalef(float(m.w)/m.tw,float(m.h)/m.th,1);
+ glMatrixMode(GL_MODELVIEW);
+ color(.92f,.92f,.92f);
+ glEnable(GL_TEXTURE_2D);glBindTexture(GL_TEXTURE_2D,tex[id]);
+ glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+ glVertexPointer(3,GL_FLOAT,sizeof(V),&labels[0].x);
+ glTexCoordPointer(2,GL_FLOAT,sizeof(V),&labels[0].u);
+ glDrawArrays(GL_TRIANGLES,0,GLsizei(labels.size()));
+ glDisableClientState(GL_TEXTURE_COORD_ARRAY);glDisable(GL_TEXTURE_2D);
+ glMatrixMode(GL_TEXTURE);glPopMatrix();glMatrixMode(GL_MODELVIEW);
+ color(1,1,1);
+}
 int marketIndex(){static const int id=[](){for(int i=0;i<int(sizeof(original::buildings)/sizeof(original::buildings[0]));++i)if(port::eq(original::buildings[i].id,"shop-0c"))return i;return -1;}();return id;}
 bool marketInteriorActive(){
  int id=marketIndex();if(id<0||game.inCar>=0)return false;auto b=original::buildings[id];
@@ -150,7 +183,7 @@ void marketExterior3(const original::Building& b){
  drawMarketMesh(shell);
  // Roof cutaway is restricted to the market player, not global city state.
  if(!inside)drawMarketMesh(roof);
- if(inside)drawMarketMesh(contents);
+ if(inside){drawMarketMesh(contents);drawMarketLabels();}
  for(int i=0;i<2;++i){glPushMatrix();glTranslatef((i?89.f:-89.f)*marketOpening,0,0);drawMarketMesh(doors[i]);glPopMatrix();}
  glPopMatrix();color(1,1,1);
 }
