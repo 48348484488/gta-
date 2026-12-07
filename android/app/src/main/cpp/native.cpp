@@ -17,6 +17,7 @@
 #include "camera3d.hpp"
 #include "market3d.hpp"
 #include "adrian_mesh.hpp"
+#include "adrian_ragdoll.hpp"
 #include <android/asset_manager.h>
 #include <android/asset_manager_jni.h>
 #include <android/log.h>
@@ -191,8 +192,9 @@ void marketExterior3(const original::Building& b){
  glPopMatrix();color(1,1,1);
 }
 adrianmesh::Cache adrianCache;
+adrianragdoll::Skin adrianSkin;
 bool adrianLogged=false;
-bool drawAdrianMesh(float heading,bool armed,float reload){
+bool drawAdrianMesh(float heading,bool armed,float reload,const skeleton::Pose* fallen=nullptr){
  int id=original::adrianMeshTexture;
  if(!adrianCache.count()||id<0||id>=int(tex.size())||!tex[id])return false;
  const float motion=std::clamp(animClock.speed/175.f,0.f,1.f);
@@ -202,7 +204,12 @@ bool drawAdrianMesh(float heading,bool armed,float reload){
  action.longgun=game.stats.weapon==2;
  action.recoil=armed?std::clamp(game.cooldown/port::weapons[game.stats.weapon].cooldown,0.f,1.f):0.f;
  action.reload=reload>=0?std::sin(camera3d::pi*std::clamp(reload,0.f,1.f)):0.f;
- auto v=adrianCache.sample(animClock.phase,motion,action);
+ const adrianmesh::Vertex* v=nullptr;
+ if(fallen){
+  if(!adrianSkin.count())adrianSkin.bind(adrianCache.sample(0,0),adrianCache.count());
+  v=adrianSkin.sample(*fallen);
+  armed=false;
+ }else v=adrianCache.sample(animClock.phase,motion,action);
  if(!v)return false;
  const auto count=adrianCache.count();
  static std::vector<GLubyte> colors;colors.resize(std::size_t(count)*4);
@@ -218,7 +225,7 @@ bool drawAdrianMesh(float heading,bool armed,float reload){
  glDisable(GL_ALPHA_TEST);glDepthMask(GL_FALSE);color(0,0,0,.28f);
  glVertexPointer(3,GL_FLOAT,0,shadow);glDrawArrays(GL_TRIANGLE_FAN,0,18);
  glDepthMask(GL_TRUE);glEnable(GL_ALPHA_TEST);
- glPushMatrix();glTranslatef(game.x,game.y,ground+.12f+game.stance.height()*38.f/1.7155f);
+ glPushMatrix();glTranslatef(game.x,game.y,ground+.12f+(fallen?0.f:game.stance.height()*38.f/1.7155f));
  glRotatef(heading*180.f/camera3d::pi,0,0,1);
  constexpr float modelScale=38.f/171.55f;
  glScalef(modelScale,modelScale,modelScale);
@@ -243,6 +250,8 @@ bool drawAdrianMesh(float heading,bool armed,float reload){
   glPopMatrix();
  }
  glPopMatrix();color(1,1,1);
+ static bool loggedFall=false;
+ if(fallen&&!loggedFall){loggedFall=true;__android_log_print(ANDROID_LOG_INFO,"GTA","ADRIAN_3D_RAGDOLL vertices=%u joints=16",count);}
  static unsigned loggedActions=0;
  unsigned mode=(action.crouch>.2f?1u:0u)|(action.tuck>.1f?2u:0u)|(action.aim>.5f?4u:0u)|(action.recoil>.2f?8u:0u)|(action.reload>.2f?16u:0u);
  if(mode&~loggedActions){loggedActions|=mode;__android_log_print(ANDROID_LOG_INFO,"GTA","ADRIAN_3D_ACTIONS mask=%u",loggedActions);}
@@ -336,7 +345,7 @@ void drawPerspective(){
  float reload=armed&&game.stats.reload>0?port::reloadProgress(game.stats.reload,port::weapons[game.stats.weapon].reload):-1.f;
  auto p=ragdoll.active()?ragdoll.pose():articulated::pose(game.walk,animClock.speed,armed,0,game.clock,shoot?game.cooldown/port::weapons[game.stats.weapon].cooldown:0,reload,animClock.phase,animClock.aim);
  if(!ragdoll.active()){articulated::refinePose(p,animClock.aim,reload);posture::apply(p,game.stance,armed);}
- bool meshRendered=articulatedMode&&!ragdoll.active()&&drawAdrianMesh(heading,armed,reload);
+ bool meshRendered=articulatedMode&&drawAdrianMesh(heading,armed,reload,ragdoll.active()?&p:nullptr);
  if(!meshRendered&&(!articulatedMode||!player3(p,heading,armed&&!ragdoll.active()))){color(1,1,1);upright3(game.x,game.y,38,38,anim("player",heading-followState.yaw,game.moving?1:0,game.walk/18));}
  }}
  // Display projectile tracers at their actual approximate vertical height.
