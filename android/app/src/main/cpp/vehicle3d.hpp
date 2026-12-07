@@ -14,7 +14,7 @@ inline constexpr std::array<Spec,15> specs={{
  {76,38,13,28,48,8,false,false},{79,40,14,25,49,9,false,false},
  {79,40,18,32,50,10,false,true},{78,41,18,37,49,9,false,false},
  {74,38,13,23,46,8,true,false},{80,42,18,37,51,9,false,false},
- {45,14,9,18,29,8,true,false},{66,34,12,27,40,7,false,false},
+ {45,14,9,24,29,8,true,false},{66,34,12,27,40,7,false,false},
  {79,42,19,38,51,10,false,false},{90,39,13,29,62,8,false,false},
  {78,41,17,35,49,10,false,false},{78,39,11,23,49,7,false,false},
  {86,44,22,42,54,10,false,true}
