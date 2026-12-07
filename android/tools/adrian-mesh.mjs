@@ -102,10 +102,10 @@ export function buildAdrianMesh(){
   if(source.length!==count*9)throw Error('Adrian topology changed between poses');
   for(let i=0;i<source.length;i+=9){
    const [x,y,z,nx,ny,nz,u,v]=source.slice(i,i+8);
-   if(![x,y,z,nx,ny,nz,u,v].every(Number.isFinite)||u<0||u>1||v<0||v>1||y< -1||y>180||Math.abs(x)>50||Math.abs(z)>50)
+   if(![x,y,z,nx,ny,nz,u,v].every(Number.isFinite)||u<0||u>1||v<0||v>1||y< -2||y>180||Math.abs(x)>50||Math.abs(z)>50)
     throw Error('Invalid Adrian vertex '+i);
    const light=.63+.37*Math.max(0,nx*.35+ny*.8+nz*.48);
-   for(const value of [z,x,y,u,1-v,light]){bytes.writeFloatLE(value,offset);offset+=4;}
+   for(const value of [z,x,y+1.6,u,1-v,light]){bytes.writeFloatLE(value,offset);offset+=4;}
   }
  }
  if(offset!==bytes.length)throw Error('Adrian buffer size');
