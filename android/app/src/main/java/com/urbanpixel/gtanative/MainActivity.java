@@ -27,6 +27,8 @@ public class MainActivity extends Activity {
  NativeHud hud; long lastHudMs=0; int lastPhase=-1; final java.util.concurrent.atomic.AtomicBoolean hudQueued=new java.util.concurrent.atomic.AtomicBoolean(false);
  static native void nativeBest(int best); volatile int bestSaved=500; static native int[] nativeStatus(); static native String[] nativeText(); static native String[] nativeLabels(); final RetroAudio audio=new RetroAudio(); View gameControls,joystick,topControls,titleControls,pauseControls,endControls;
  static native int[] nativeSounds();
+ static native float[] nativeEngineMix();
+ long lastEngineMixMs=0;
  static native void nativeToggle(int action);
  GLSurfaceView gl;
  float x,y; boolean run,jump,fire;
@@ -72,6 +74,7 @@ public class MainActivity extends Activity {
    public void onDrawFrame(GL10 g){
     nativeBest(bestSaved);nativeFrame();int[] state=nativeStatus();audio.setMuted(state[18]!=0);
     for(int id:nativeSounds())audio.play(id);
+    long audioNow=android.os.SystemClock.uptimeMillis();if(audioNow-lastEngineMixMs>=50){lastEngineMixMs=audioNow;audio.updateEngines(nativeEngineMix());}
     long now=android.os.SystemClock.uptimeMillis();int phase=state[16];
     if((phase!=lastPhase||now-lastHudMs>=100)&&hudQueued.compareAndSet(false,true)){
      lastHudMs=now;lastPhase=phase;String[] words=nativeText(),labels=nativeLabels();
