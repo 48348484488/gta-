@@ -35,6 +35,17 @@ inline Position resolve(float x,float y,float radius,int floorBuilding=-1,float 
  }
  float cx=std::clamp(x,24+radius,city::width-24-radius),cy=std::clamp(y,24+radius,city::height-24-radius);return {cx,cy,hit||cx!=x||cy!=y};
 }
+// Three overlapping circles approximate the actual vehicle footprint instead of
+// testing only its center. Longitudinal extent tracks each model's wheelbase/body.
+inline Position resolveVehicle(float x,float y,float heading,vehicle3d::Spec spec){
+ auto capsule=metric::vehicleCapsule(spec.length,spec.width);
+ float c=std::cos(heading),s=std::sin(heading);bool hit=false;
+ for(int pass=0;pass<2;++pass)for(float t:{-capsule.offset,0.f,capsule.offset}){
+  float px=x+c*t,py=y+s*t;auto p=resolve(px,py,capsule.radius);
+  x+=p.x-px;y+=p.y-py;hit=hit||p.hit;
+ }
+ return {x,y,hit};
+}
 inline bool roomUnion(int building,float x,float y,float inset){auto any=[&](float px,float py){for(auto r:original::rooms)if(r.building==building&&px>=r.x&&px<=r.x+r.w&&py>=r.y&&py<=r.y+r.h)return true;return false;};return any(x,y)&&(inset<=0||(any(x-inset,y)&&any(x+inset,y)&&any(x,y-inset)&&any(x,y+inset)));}
 inline int containingBuilding(float x,float y,float inset=10){for(int i=0;i<int(sizeof(original::buildings)/sizeof(original::buildings[0]));i++)if(roomUnion(i,x,y,original::openInterior[i]?inset:std::min(inset,6.f)))return i;return -1;}
 inline bool buildingOpen(int i,float hour){auto f=original::facilities[i];if(f.open<0)return true;hour=std::fmod(std::fmod(hour,24.f)+24.f,24.f);return f.open<f.close?(hour>=f.open&&hour<f.close):(hour>=f.open||hour<f.close);}
@@ -221,13 +232,13 @@ struct Game {
  struct DriveResult{bool collided;float impact;};
  static DriveResult drivePhysics(Car&c,float throttle,float steer,bool brake,float dt){
  auto&v=c.v;if(c.dead){v.speed=0;return {false,0};}auto is=[&](const char*k){return eq(v.kind,k);};
- float accel=is("moto")?340:is("sports")||is("convertible")?325:is("muscle")||is("lowrider")?300:is("police")||is("ambulance")?295:is("hatch")?285:is("pickup")||is("suv")||is("limo")?270:250;
- if(throttle>0)v.speed+=throttle*accel*dt;else if(throttle<0){if(v.speed>18)v.speed-=accel*1.55f*dt;else v.speed+=throttle*175*dt;}else v.speed-=std::copysign(std::min(std::abs(v.speed),(brake?4.4f:1.75f)*120*dt),v.speed);
- if(brake)v.speed-=std::copysign(std::min(std::abs(v.speed),420*dt),v.speed);
+ float accel=metric::m(is("moto")?4.8f:is("sports")||is("convertible")?4.4f:is("muscle")||is("lowrider")?3.8f:is("police")||is("ambulance")?3.1f:is("hatch")?2.9f:is("pickup")||is("suv")||is("limo")?2.5f:2.1f);
+ if(throttle>0)v.speed+=throttle*accel*dt;else if(throttle<0){if(v.speed>18)v.speed-=accel*1.55f*dt;else v.speed+=throttle*metric::m(1.8f)*dt;}else v.speed-=std::copysign(std::min(std::abs(v.speed),metric::m(brake?5.f:.65f)*dt),v.speed);
+ if(brake)v.speed-=std::copysign(std::min(std::abs(v.speed),metric::m(7.f)*dt),v.speed);
  v.speed=std::clamp(v.speed,-v.maxSpeed*.44f,v.maxSpeed);
  float turn=is("moto")?3.25f:is("sports")||is("convertible")||is("hatch")?2.68f:is("van")||is("swat")||is("cargo")||is("limo")?2.02f:2.38f;
  if(std::abs(v.speed)>8)v.angle+=steer*turn*(brake?1.28f:1.f)*std::min(1.f,std::abs(v.speed)/85)*std::copysign(1.f,v.speed)*dt;
- auto p=resolve(v.x+std::cos(v.angle)*v.speed*dt,v.y+std::sin(v.angle)*v.speed*dt,20);v.x=p.x;v.y=p.y;float impact=p.hit?std::abs(v.speed):0;if(p.hit){v.speed*=-.22f;if(impact>135)v.hp=std::max(0.f,v.hp-std::round((impact-120)*.08f));}return {p.hit,impact};
+ auto p=resolveVehicle(v.x+std::cos(v.angle)*v.speed*dt,v.y+std::sin(v.angle)*v.speed*dt,v.angle,vehicle3d::spec(vehicle3d::classify(v.kind)));v.x=p.x;v.y=p.y;float impact=p.hit?std::abs(v.speed):0;if(p.hit){v.speed*=-.22f;if(impact>135)v.hp=std::max(0.f,v.hp-std::round((impact-120)*.08f));}return {p.hit,impact};
  }
  void drive(Car&c,float throttle,float steer,bool brake,float dt){
  auto res=drivePhysics(c,throttle,steer,brake,dt);auto&v=c.v;auto p=collideProps(v.x,v.y,18,true,v.speed);if(p.broken){v.speed*=.82f;sound(3);}if(p.pos.hit){v.x=p.pos.x;v.y=p.pos.y;if(std::abs(v.speed)>95){sound(3);burst(v.x,v.y,6,3,100,3);}v.speed*=.35f;}c.dead=v.hp<=0;
@@ -348,7 +359,7 @@ struct Game {
  if(emergency&&seen&&dist(v.x,v.y,px,py)<195)speed=0;
  if((blocked&&!bypass)||stop)speed=0;else if(bypass&&(blocked||minLat<40))speed=std::min(speed,blockProj<76&&minLat<38?46.f:112.f);
  float rate=speed<v.speed?(blocked||stop?18.f:11.5f):4.8f;v.speed=std::max(0.f,v.speed+(speed-v.speed)*std::min(1.f,dt*rate));if(hard&&!bypass)v.speed=std::min(v.speed,minProj<68?0.f:10.f);
- auto p=resolve(v.x+std::cos(v.angle)*v.speed*dt,v.y+std::sin(v.angle)*v.speed*dt,22);v.x=p.x;v.y=p.y;if(p.hit){v.angle=std::atan2(target.y-v.y,target.x-v.x);v.speed=std::min(v.speed,45.f);}
+ auto p=resolveVehicle(v.x+std::cos(v.angle)*v.speed*dt,v.y+std::sin(v.angle)*v.speed*dt,v.angle,vehicle3d::spec(vehicle3d::classify(v.kind)));v.x=p.x;v.y=p.y;if(p.hit){v.angle=std::atan2(target.y-v.y,target.x-v.x);v.speed=std::min(v.speed,45.f);}
  }
  void respawnPolice(float dt){
  for(auto&p:peds){if(p.hp>0||!eq(p.p.kind,"cop"))continue;if(p.respawn<=0){p.respawn=cooldownRespawn(random());continue;}p.respawn-=dt;if(p.respawn<=0){auto pos=resolve(original::precinctX,original::precinctY,15);p.x=pos.x;p.y=pos.y;p.hp=p.p.hp;p.state=0;p.mag=p.p.mag;p.reload=p.windup=p.ko=p.attack=0;p.navTimer=0;p.cross=-1;}}
@@ -369,7 +380,9 @@ struct Game {
  }seen=now;if(now){lastX=x;lastY=y;unseen=0;disguised=false;searchRadius=150;suspectCar=inCar<0?-1:cars[inCar].v.id;stats.heat=std::max(stats.heat,float(10+stats.wanted*2));}
  else{unseen+=dt;searchRadius=150+std::min(280.f,unseen*18);stats.heat-=dt*(disguised?2.3f:1.45f);if(stats.heat<=0){stats.wanted=std::max(0,stats.wanted-1);stats.heat=stats.wanted?14:0;if(!stats.wanted){disguised=false;seen=false;suspectCar=-1;floating(x,y-28,"POLÍCIA DESPISTADA!",0xff34d399);}}}
  }
- void collideCars(){for(size_t i=0;i<cars.size();i++)for(size_t k=i+1;k<cars.size();k++){auto&a=cars[i];auto&b=cars[k];if(a.dead||b.dead||std::abs(a.v.x-b.v.x)>74||std::abs(a.v.y-b.v.y)>74)continue;auto&A=a.v;auto&B=b.v;float deep=0;for(int sa:{-1,1})for(int sb:{-1,1})deep=std::max(deep,32-dist(A.x+std::cos(A.angle)*14*sa,A.y+std::sin(A.angle)*14*sa,B.x+std::cos(B.angle)*14*sb,B.y+std::sin(B.angle)*14*sb));if(deep<=0)continue;float d=dist(A.x,A.y,B.x,B.y),nx=d>.001f?(A.x-B.x)/d:std::cos(A.angle+pi),ny=d>.001f?(A.y-B.y)/d:std::sin(A.angle+pi);float share=a.accessHold?0.f:b.accessHold?1.f:B.driver==0?.35f:A.driver==0?.65f:.5f;auto p=resolve(A.x+nx*(deep+.5f)*share,A.y+ny*(deep+.5f)*share,20),q=resolve(B.x-nx*(deep+.5f)*(1-share),B.y-ny*(deep+.5f)*(1-share),20);A.x=p.x;A.y=p.y;B.x=q.x;B.y=q.y;
+ void collideCars(){for(size_t i=0;i<cars.size();i++)for(size_t k=i+1;k<cars.size();k++){auto&a=cars[i];auto&b=cars[k];if(a.dead||b.dead||std::abs(a.v.x-b.v.x)>140||std::abs(a.v.y-b.v.y)>140)continue;auto&A=a.v;auto&B=b.v;
+ auto sa=vehicle3d::spec(vehicle3d::classify(A.kind)),sb=vehicle3d::spec(vehicle3d::classify(B.kind));auto ca=metric::vehicleCapsule(sa.length,sa.width),cb=metric::vehicleCapsule(sb.length,sb.width);
+ float deep=0;for(float ax:{-ca.offset,0.f,ca.offset})for(float bx:{-cb.offset,0.f,cb.offset})deep=std::max(deep,ca.radius+cb.radius-dist(A.x+std::cos(A.angle)*ax,A.y+std::sin(A.angle)*ax,B.x+std::cos(B.angle)*bx,B.y+std::sin(B.angle)*bx));if(deep<=0)continue;float d=dist(A.x,A.y,B.x,B.y),nx=d>.001f?(A.x-B.x)/d:std::cos(A.angle+pi),ny=d>.001f?(A.y-B.y)/d:std::sin(A.angle+pi);float share=a.accessHold?0.f:b.accessHold?1.f:B.driver==0?.35f:A.driver==0?.65f:.5f;auto p=resolveVehicle(A.x+nx*(deep+.5f)*share,A.y+ny*(deep+.5f)*share,A.angle,sa),q=resolveVehicle(B.x-nx*(deep+.5f)*(1-share),B.y-ny*(deep+.5f)*(1-share),B.angle,sb);A.x=p.x;A.y=p.y;B.x=q.x;B.y=q.y;
   float impact=(std::cos(B.angle)*B.speed-std::cos(A.angle)*A.speed)*nx+(std::sin(B.angle)*B.speed-std::sin(A.angle)*A.speed)*ny;A.speed*=impact>18?.48f:.85f;B.speed*=impact>18?.48f:.85f;if(impact>110){float dmg=std::round((impact-95)*.08f);A.hp=std::max(0.f,A.hp-dmg);B.hp=std::max(0.f,B.hp-dmg);a.dead=A.hp<=0;b.dead=B.hp<=0;}
  }}
  float visualRandom(){visualRng=visualRng*1664525u+1013904223u;return float(visualRng>>8)/16777216.f;}
