@@ -1,6 +1,6 @@
 // Build-time only: use the original game's own pixel pipeline; Android runtime is C++.
 import { chromium } from 'playwright';
-import { mkdirSync,writeFileSync,readFileSync } from 'node:fs';
+import { mkdirSync,writeFileSync,readFileSync,existsSync,unlinkSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { buildAdrianMesh } from './adrian-mesh.mjs';
 import { CITY_BUILDINGS, getBuildingBlueprint, getHouseArchetype, getBuildingFloorKind, getBuildingWallMaterial, getBuildingWallRect, getBuildingDepthSortY, ROAD_NODES, getLaneTargetPoint, WEAPON_SPECS, createInitialPlayerStats, getDayNightState, applyDamageToPlayer, startPlayerReload,finishPlayerReload, getBuildingOpenHours, isBuildingOpenAtHour, getBuildingStairs, extractSecondFloorObstacles, CITY_DOORWAYS, CITY_SOLID_RECTS, getIntersectionSignalPhase, getPrecinctSpawnPoint, getPrecinctRoadNodes, CITY_NAV_GRID, NAV_CELL, NAV_COLS, NAV_ROWS, getDesiredCitizenRoutineTarget, buildCornerCrosswalkTransition, ROAD_WIDTH, getCharacterDepthSortY, LANE_OFFSET, getSidewalkCorner, stepOffscreenRoadVehicle, stepOffscreenPedestrian, separatePedestrianPair, getBuildingRoomRects, getBuildingContainingPoint, stepVehiclePhysics, findSafeVehicleExit, resolveCityPropCollisions, PARTICLE_COLORS, createParticlePool, spawnBurst, stepParticles } from '../../src/gameLogic';
@@ -149,8 +149,23 @@ try {
  Object.assign(data.images,architectureTextures);
  const texKeys=Object.keys(data.images);const idx=(s:string)=>texKeys.indexOf(s);
  if(!data.anims.player?.down_idle?.length||data.vehicles.length<50||data.pedestrians.length<100)throw Error('Incomplete original export');
+ // Delete old generated sprite PNGs on repeat builds, not unrelated assets.
+ const previous=out+'/original_names.txt';
+ if(existsSync(previous))for(const name of readFileSync(previous,'utf8').split(/\r?\n/)){
+  if(/^[A-Za-z0-9_-]+$/.test(name)&&!name.startsWith('arch_')&&name!=='market_brand'){
+   const p=out+'/'+name+'.png';if(existsSync(p))unlinkSync(p);
+  }
+ }
+ if(existsSync(out+'/hud_rico.png'))unlinkSync(out+'/hud_rico.png');
  const unique=new Map<string,string>(), aliases:string[]=[];
- for(const name of texKeys){const t=data.images[name],key=t.w+':'+t.h+':'+t.png;let canonical=unique.get(key);if(!canonical){canonical=name;unique.set(key,name);writeFileSync(out+'/'+name+'.png',Buffer.from(t.png,'base64'));}aliases.push(canonical);}
+ // Keep logical texture IDs stable for legacy generated metadata, but do not
+ // package legacy pixel sprites. Only physical 3D surface maps are emitted.
+ for(const name of texKeys){
+  if(!name.startsWith('arch_')&&name!=='market_brand'){aliases.push('__unused_legacy_texture__');continue;}
+  const t=data.images[name];
+  writeFileSync(out+'/'+name+'.png',Buffer.from(t.png,'base64'));
+  unique.set(name,name);aliases.push(name);
+ }
  writeFileSync(out+'/original_names.txt',aliases.join('\n')+'\n');
  console.log('TEXTURE DEDUP',texKeys.length,'logical',unique.size,'unique');
  let h='#pragma once\nnamespace original {\nstruct Tex {int w,h,tw,th;};\nstruct Tile {int tex;float x,y,w,h;};\nstruct Building {const char* id;float x,y,w,h,sort;int roof,closed,inside,upper;};\nstruct Anim {const char* key;int d,s,frame,tex;};\nstruct Vehicle {int id;const char* kind;float x,y,angle,speed,maxSpeed,hp,maxHp;int driver,prev,next,tex,wreck;};\nstruct Ped {int id;const char* kind;float x,y,hp;const char* anim;int block,corner;float speed=55;int mag=12;float reload=1.5f;float homeX=0,homeY=0,homeR=0;int patrol=1;float radius=15;int strafe=1;};\nstruct Prop {const char* kind;float x,y;int tex;float radius=9;};\nstruct Pickup {const char* kind;float x,y;int amount,tex;float bob=0;};\nstruct Node {float x,y;int neighbors[4];};\nstruct Lane {int from,to;float x,y;};\nstruct Facility {int open,close;float sx,sy;bool stairs;};\nstruct Obstacle {int building;float x,y,w,h;};\nstruct SightRect {float x,y,w,h;};\n';
@@ -178,7 +193,7 @@ try {
  h+=arr('SightRect','sight',CITY_SOLID_RECTS.filter(r=>r.isWall||r.blocksBullets).map(r=>'{'+rect(r)+'}'));
  h+='inline constexpr float roadHalf='+f(ROAD_WIDTH/2)+',characterSortOffset='+f(getCharacterDepthSortY(0))+';\n';
  h+=arr('int','signalStagger',ROAD_NODES.map(n=>String((n.row+n.col)%2*6)));
- const rico=data.images[data.anims.player.down_idle[0]];writeFileSync(out+'/hud_rico.png',Buffer.from(rico.png,'base64'));
+ // No pixel-art HUD portrait in the first-person build.
  const precinct=getPrecinctSpawnPoint();
  h+='inline constexpr float precinctX='+f(precinct.x)+',precinctY='+f(precinct.y)+';\n';
  h+=arr('Lane','precinctLanes',getPrecinctRoadNodes().map(n=>{const p=getLaneTargetPoint(n.prevNodeIndex,n.targetNodeIndex);return '{'+[n.prevNodeIndex,n.targetNodeIndex,f(p.x),f(p.y)].join(',')+'}';}));
