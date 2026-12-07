@@ -135,7 +135,7 @@ bool marketInteriorActive(){
 float marketOpening=0;
 void updateMarketDoor(float dt){
  int id=marketIndex();if(id<0)return;auto b=original::buildings[id];
- bool near=game.inCar<0&&std::abs(game.x-b.x-b.w*.5f)<32&&std::abs(game.y-b.y-b.h)<43;
+ bool near=game.inCar<0&&std::abs(game.x-b.x-b.w*.5f)<32&&std::abs(game.y-b.y-b.h)<72;
  bool opens=near&&(port::buildingOpen(id,port::dayHour(game.clock))||marketInteriorActive());
  marketOpening=std::clamp(marketOpening+(opens?1.f:-1.f)*std::clamp(dt,0.f,.1f)*6.f,0.f,1.f);
 }
