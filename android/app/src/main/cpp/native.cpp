@@ -247,6 +247,15 @@ const auto& buildingMeshes3(){
     auto roofType=architecture::style(info.kind,info.archetype);
     auto roofColor=architectureColor(info.roofColor);
     auto accent=architectureColor(info.accent);
+    // Stable neighborhood palette: plaster, terracotta, faded yellow, olive,
+    // blue-grey and warm stone. Each building retains its original footprint.
+    constexpr float palette[][3]={{.90f,.81f,.67f},{.85f,.55f,.40f},{.91f,.79f,.38f},{.68f,.73f,.55f},{.62f,.76f,.82f},{.86f,.86f,.80f},{.75f,.64f,.58f}};
+    auto facade=palette[(i*13+i/3)%7];
+    bool residential=std::string_view(info.kind)=="house"||std::string_view(info.kind)=="safehouse";
+    if(residential&&i%3==0)roofColor={.62f,.26f,.17f};
+    else if(residential&&i%3==1)roofColor={.43f,.31f,.22f};
+    else if(residential)roofColor={.32f,.37f,.35f};
+
     auto addSurface=[&](ArchitectureBatches& batch,int texId,building3d::Rect cell,float base,float h,building3d::Mat material){
      MarketMesh temp;box(temp,cell,base,h,material);texturedArchitecture(batch[texId],temp);
     };
@@ -267,7 +276,10 @@ const auto& buildingMeshes3(){
      box(m.shell,rect(p),z,building3d::wallHeight,building3d::wallMaterial(info.material));
      box(m.cutaway,rect(p),z,9,building3d::wallMaterial(info.material));
      auto q=rect(p);auto surface=q;surface.x-=.03f;surface.y-=.03f;surface.w+=.06f;surface.h+=.06f;
+     auto& finish=m.exteriorTextures[wallTexture(info.material)];auto first=finish.size();
      addSurface(m.exteriorTextures,wallTexture(info.material),surface,z,building3d::wallHeight+.03f,building3d::wallMaterial(info.material));
+     for(auto k=first;k<finish.size();++k){float light=std::clamp(finish[k].r/.67f,.45f,1.f);finish[k].r=facade[0]*light;finish[k].g=facade[1]*light;finish[k].b=facade[2]*light;}
+
      // Narrow painted trim follows each real wall, never crosses door gaps.
      auto begin=m.shell.size();box(m.shell,{q.x-.16f,q.y-.16f,q.w+.32f,q.h+.32f},z+36,3,building3d::Mat::Wall);
      for(auto k=begin;k<m.shell.size();++k){m.shell[k].r=accent[0];m.shell[k].g=accent[1];m.shell[k].b=accent[2];}
@@ -280,7 +292,16 @@ const auto& buildingMeshes3(){
     // Windows are colored inset panels over the existing wall footprint, not openings in collision.
     for(auto p:original::blueprintWindows)if(p.building==int(i)&&p.floor==f){
      auto q=rect(p);q.x-=.2f;q.y-=.2f;q.w+=.4f;q.h+=.4f;
-     box(m.shell,q,z+15,19,building3d::Mat::Glass);
+     // Frame and glass sit just proud of the facade, with a sill and mullion.
+     bool horizontal=q.w>=q.h;
+     auto outer=q;outer.x-=.45f;outer.y-=.45f;outer.w+=.9f;outer.h+=.9f;
+     box(m.shell,outer,z+13.5f,22,building3d::Mat::Stock);
+     auto pane=q;pane.x-=.7f;pane.y-=.7f;pane.w+=1.4f;pane.h+=1.4f;
+     box(m.shell,pane,z+15,19,building3d::Mat::Glass);
+     auto sill=outer;sill.x-=.5f;sill.y-=.5f;sill.w+=1;sill.h+=1;box(m.shell,sill,z+13,1.3f,building3d::Mat::Shelf);
+     auto divider=pane;if(horizontal){divider.x+=pane.w*.48f;divider.w=1;}else{divider.y+=pane.h*.48f;divider.h=1;}
+     divider.x-=.12f;divider.y-=.12f;divider.w+=.24f;divider.h+=.24f;box(m.shell,divider,z+15,19,building3d::Mat::Stock);
+
     }
     for(auto p:original::blueprintFurniture)if(p.building==int(i)&&p.floor==f)building3d::furniture(p.kind,rect(p),z+.3f,[&](auto b){appendMarketBox(m.contents,b);});
     for(auto p:original::blueprintStairs)if(p.building==int(i)&&p.floor==f)building3d::stairs(rect(p),z,f==1,[&](auto b){appendMarketBox(m.contents,b);});
@@ -731,6 +752,10 @@ void drawPerspective(){
  auto nearPlayer=[&](float x,float y,float r=0){return std::abs(x-game.x)<900+r&&std::abs(y-game.y)<900+r;};
  color(.18f,.24f,.22f);floor3(0,0,city::width,city::height,-.5f);
  color(.26f,.34f,.23f);floor3(0,0,city::width,city::height,0);
+ unsigned blockIndex=0;for(auto b:city::blocks){
+  float v=float((blockIndex++*7)%5)*.025f;
+  if(nearPlayer(b.x+b.w*.5f,b.y+b.h*.5f,std::max(b.w,b.h))){color(.48f+v,.44f+v,.37f+v);floor3(b.x,b.y,b.w,b.h,.012f);}
+ }
  drawRoadSurfaces3();drawStreetCurbs3();drawTrafficSignals3();
  int active=activeBuilding3();
  for(unsigned i=0;i<std::size(original::buildings);++i){auto b=original::buildings[i];if(nearPlayer(b.x,b.y,std::max(b.w,b.h))){if(port::eq(b.id,"shop-0c"))marketExterior3(b);else drawBuilding3(int(i),active);}}
@@ -802,8 +827,8 @@ extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nat
 extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nativeAim(JNIEnv*,jclass,jfloat dx,jfloat dy){
  if(menu.phase(game.stats.health)!=port::Phase::Playing)return;
  float scale=2.8f/std::max(1,H);
- if(game.inCar>=0)carLook=std::clamp(carLook+dx*scale,-1.25f,1.25f);
- else cameraYaw=std::remainder(cameraYaw+dx*scale,2*camera3d::pi);
+ if(game.inCar>=0)carLook=std::clamp(carLook-dx*scale,-1.25f,1.25f);
+ else cameraYaw=std::remainder(cameraYaw-dx*scale,2*camera3d::pi);
  cameraPitch=std::clamp(cameraPitch+dy*scale,-1.20f,1.20f);
 }
 extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nativeReleaseAim(JNIEnv*,jclass){}
@@ -819,7 +844,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nat
  if(p!=port::Phase::Playing)return;
  if(a==17||a==18){if(articulatedMode&&game.inCar<0&&!game.stairTravel.active()){bool ok=a==17?game.stance.jump():game.stance.toggleCrouch();if(ok)__android_log_print(ANDROID_LOG_INFO,"GTA","POSTURE action=%d crouch=%d",a,int(game.stance.crouchTarget));}return;}
  if(a>=20&&a<=22){game.select(a-20);return;}
- if(a>=26&&a<=28){game.toggleCarPart(a-26);return;}
+ if(a==29){if(game.inCar>=0){game.requestCarAccess();return;}if(!game.interact())game.requestCarAccess();return;}if(a>=26&&a<=28){game.toggleCarPart(a-26);return;}
  if(a==1){game.requestCarAccess();if(game.inCar>=0)game.stance.reset();__android_log_print(ANDROID_LOG_INFO,"GTA","CAR_STATE inCar=%d stolen=%d wanted=%d",game.inCar,game.stats.stolen,game.stats.wanted);}else if(a==2){if(game.inCar<0&&game.stats.startReload()){game.sound(11);game.floating(game.x,game.y-26,"RECARREGANDO...",0xfffbbf24);}}else if(a==3)game.select((game.stats.weapon+1)%(game.stats.hasSmg?3:2));else if(a==4)game.clock+=720;else if(a==6)zoom=zoom>1.6f?1.48f:2.0f;else if(a==7){game.continuousStairs=perspectiveMode;game.interact();}
 }
 extern "C" JNIEXPORT jintArray JNICALL Java_com_urbanpixel_gtanative_MainActivity_nativeSounds(JNIEnv*e,jclass){jintArray a=e->NewIntArray(game.sounds.size());if(!game.sounds.empty())e->SetIntArrayRegion(a,0,game.sounds.size(),game.sounds.data());game.sounds.clear();return a;}
