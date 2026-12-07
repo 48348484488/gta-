@@ -712,10 +712,10 @@ void drawStreetCurbs3(){
  unsigned i=0;for(auto b:city::blocks){if(std::abs(b.x+b.w/2-game.x)<900+b.w/2&&std::abs(b.y+b.h/2-game.y)<900+b.h/2)drawMarketMesh(meshes[i]);++i;}
 }
 // Small cached NPC meshes: one draw call per actor, no texture uploads or per-limb GL calls.
-const MarketMesh& npcMesh3(unsigned profile,unsigned pose){
- static std::array<std::array<MarketMesh,npc3d::poseCount>,npc3d::profiles.size()> cache;
- auto& m=cache[profile][pose];
- if(m.empty())npc3d::mesh(profile,pose,[&](npc3d::V v,npc3d::RGB c,float l){m.push_back({v.x,v.y,v.z,c.r*l,c.g*l,c.b*l,1});});
+const MarketMesh& npcMesh3(unsigned profile,unsigned pose,bool low=false){
+ static std::array<std::array<std::array<MarketMesh,npc3d::poseCount>,npc3d::profiles.size()>,2> cache;
+ auto& m=cache[low?1:0][profile][pose];
+ if(m.empty())npc3d::mesh(profile,pose,[&](npc3d::V v,npc3d::RGB c,float l){m.push_back({v.x,v.y,v.z,c.r*l,c.g*l,c.b*l,1});},low);
  return m;
 }
 void drawNpc3(const port::Ped& p,bool detailed){
@@ -727,7 +727,7 @@ void drawNpc3(const port::Ped& p,bool detailed){
  bool blinking=blinkPhase<.13f;
  bool speaking=p.speechTimer>0&&std::fmod(game.clock*5.f+float(std::uint32_t(p.p.id)%7),1.f)<.55f;
  unsigned frame=npc3d::pose(phase,p.moving,aim,fallen,running,blinking,speaking);
- const auto& base=npcMesh3(profile,frame);
+ const auto& base=npcMesh3(profile,frame,!detailed);
  // Interpolate gait frames to prevent the eight cached keyframes snapping.
  const MarketMesh* mesh=&base;
  static MarketMesh blended;
