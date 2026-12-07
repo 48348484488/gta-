@@ -22,6 +22,7 @@
 #include "building_light.hpp"
 #include "architecture.hpp"
 #include "urban3d.hpp"
+#include "road3d.hpp"
 #include "vehicle3d.hpp"
 #include "vehicle_audio.hpp"
 #include "adrian_mesh.hpp"
@@ -202,7 +203,7 @@ void marketExterior3(const original::Building& b){
 // Cached building geometry from the authoritative exported floor plans.
 struct ArchitectureVertex {float x,y,z,r,g,b,a,u,v;};
 using ArchitectureMesh=std::vector<ArchitectureVertex>;
-using ArchitectureBatches=std::array<ArchitectureMesh,7>;
+using ArchitectureBatches=std::array<ArchitectureMesh,9>;
 std::array<float,3> architectureColor(const char* hex){
  if(!hex||hex[0]!='#'||std::strlen(hex)!=7)return {.65f,.65f,.65f};
  unsigned c=unsigned(std::strtoul(hex+1,nullptr,16));
@@ -620,6 +621,37 @@ const auto& streetMeshes3(){
   return out;
  }();return meshes;
 }
+struct RoadGeometry3 {ArchitectureBatches surfaces;MarketMesh markings;};
+const auto& roadMeshes3(){
+ static const auto meshes=[](){
+  RoadGeometry3 out;
+  std::vector<road3d::Edge> edges;
+  for(unsigned i=0;i<std::size(original::nodes);++i){
+   auto a=original::nodes[i];
+   for(int j:a.neighbors)if(j>int(i)&&j<int(std::size(original::nodes))){auto b=original::nodes[j];edges.push_back({{a.x,a.y},{b.x,b.y}});}
+  }
+  // Horizontal top faces only; no duplicate layers at intersections.
+  auto surface=[&](road3d::Rect r,float z,int texture,float red,float green,float blue){
+   auto& m=out.surfaces[texture];
+   auto v=[&](float x,float y){return ArchitectureVertex{x,y,z,red,green,blue,1,x/48.f,y/48.f};};
+   auto a=v(r.x,r.y),b=v(r.x+r.w,r.y),c=v(r.x+r.w,r.y+r.h),d=v(r.x,r.y+r.h);
+   m.insert(m.end(),{a,b,c,a,c,d});
+  };
+  for(auto r:road3d::roadUnion(edges,original::roadHalf))surface(r,.025f,7,.32f,.34f,.36f);
+  for(auto b:city::blocks)road3d::sidewalk({b.x,b.y,b.w,b.h},36,[&](auto q){surface(q,.035f,8,.62f,.62f,.58f);});
+  for(auto e:edges)road3d::markings(e,original::roadHalf,[&](road3d::Stripe stripe){
+   auto r=stripe.rect;bool center=stripe.type==road3d::Mark::Center;
+   float red=.89f,green=center?.73f:.89f,blue=center?.23f:.84f;
+   auto v=[&](float x,float y){return MarketVertex{x,y,.045f,red,green,blue,1};};
+   auto a=v(r.x,r.y),b=v(r.x+r.w,r.y),c=v(r.x+r.w,r.y+r.h),d=v(r.x,r.y+r.h);
+   out.markings.insert(out.markings.end(),{a,b,c,a,c,d});
+  });
+  return out;
+ }();return meshes;
+}
+void drawRoadSurfaces3(){
+ const auto& m=roadMeshes3();drawArchitecture(m.surfaces);drawMarketMesh(m.markings);
+}
 void drawStreetCurbs3(){
  static const auto meshes=[](){
   std::vector<MarketMesh> m;
@@ -636,7 +668,7 @@ void drawPerspective(){
  auto nearPlayer=[&](float x,float y,float r=0){return std::abs(x-game.x)<900+r&&std::abs(y-game.y)<900+r;};
  color(.18f,.24f,.22f);floor3(0,0,city::width,city::height,-.5f);
  color(1,1,1);for(auto t:original::tiles)if(nearPlayer(t.x,t.y,std::max(t.w,t.h)))floor3(t.x,t.y,t.w,t.h,0,t.tex);
- drawStreetCurbs3();
+ drawRoadSurfaces3();drawStreetCurbs3();
  int active=activeBuilding3();
  for(unsigned i=0;i<std::size(original::buildings);++i){auto b=original::buildings[i];if(nearPlayer(b.x,b.y,std::max(b.w,b.h))){if(port::eq(b.id,"shop-0c"))marketExterior3(b);else drawBuilding3(int(i),active);}}
  if(telemetryTime>=1&&active>=0)__android_log_print(ANDROID_LOG_INFO,"GTA","BUILDING_3D id=%s floor=%d",original::buildings[active].id,game.upper+1);
