@@ -23,6 +23,18 @@ inline constexpr std::array<Spec,15> specs={{
 }};
 inline const Spec& spec(Kind k){return specs[unsigned(k)];}
 inline float topSeat(Spec s){return s.roof-2;}
+ // Preserve the wheelbase and maximum width while rounding the bumper corners
+ // and giving the cabin a narrower roofline and raked windshield.
+ inline float cabinX(Spec s,float x,float z){
+  float t=std::clamp((z-s.hood)/std::max(1.f,s.roof-s.hood),0.f,1.f);
+  return x*(1.f-.20f*t);
+ }
+ inline float contourY(Spec s,float x,float y,float z){
+  float end=std::clamp((std::abs(x)-s.length*.38f)/std::max(1.f,s.length*.12f),0.f,1.f);
+  float upper=std::clamp((z-s.hood)/std::max(1.f,s.roof-s.hood),0.f,1.f);
+  return y*(1.f-.10f*end*end)*(1.f-.11f*upper);
+ }
+
 enum class Mat {Body,Dark,Glass,Seat,Metal,Headlight,Tail,Signal};
 struct Box {float x,y,z,w,d,h;Mat mat;};
 struct Wheel {float x,y,z,radius,width;};
