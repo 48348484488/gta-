@@ -26,6 +26,18 @@ int main(){
   if(b.material==Material::Red||b.material==Material::Green||b.material==Material::Blue||b.material==Material::Yellow||b.material==Material::Stock)++stock;
  });
  assert(stock>=23*3*16&&interiorBoxes<1800);
+ int labels=0;bool seen[16]={};
+ productLabels([&](Label q){
+  assert(q.product>=0&&q.product<16);
+  assert(q.facing==1||q.facing==-1);
+  assert(q.w>0&&q.h>0&&q.z>=0&&q.z+q.h<height);
+  auto f=layout[labels/24];
+  assert(q.facing==rackFacing(labels/24));
+  assert(q.x>=f.x&&q.x<=f.x+f.w&&q.y>=f.y&&q.y+q.w<=f.y+f.d);
+  seen[q.product]=true;++labels;
+ });
+ assert(labels==23*3*8);
+ for(int i=0;i<14;++i)assert(seen[i]);
  float leftEdge=0,rightEdge=0;int n=0;
  slidingDoors(1,[&](Box b){if(n++==0)leftEdge=b.x+b.w;else rightEdge=b.x;});
  assert(n==2&&rightEdge-leftEdge>=180);
