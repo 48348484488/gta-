@@ -112,6 +112,13 @@ struct Game {
  }
  Position collision(float px,float py,float r,bool vehicle=false,float speed=0,float feet=0){
   int room=playerBuilding();auto pos=resolve(px,py,r,upper&&room>=0&&!vehicle?room:-1,clock,room,true);
+  if(continuousStairs&&!upper&&!vehicle)for(unsigned i=0;i<buildingDoors.size();++i){
+   auto d=original::doors[i];if(d.building<0||eq(original::buildings[d.building].id,"shop-0c")||buildingDoors[i].passable())continue;
+   float dx=pos.x-std::clamp(pos.x,d.x,d.x+d.w),dy=pos.y-std::clamp(pos.y,d.y,d.y+d.h);
+   if(dx*dx+dy*dy<r*r){float oldx=x-std::clamp(x,d.x,d.x+d.w),oldy=y-std::clamp(y,d.y,d.y+d.h);
+    if(oldx*oldx+oldy*oldy>=r*r)return {x,y,true};
+   }
+  }
   if(!upper){auto pr=collideProps(pos.x,pos.y,r,vehicle,speed,feet);pos.x=pr.pos.x;pos.y=pr.pos.y;pos.hit=pos.hit||pr.pos.hit;}return pos;
  }
  static Position safeExit(const original::Vehicle&v){
