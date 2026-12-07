@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <string_view>
 #include <cmath>
+#include "metric.hpp"
 namespace vehicle3d {
 // Local coordinates: +X forward, +Y left, Z up. World units match the old
 // vehicle footprint; the exterior is a first-pass low-poly model, not a scan.
@@ -11,14 +12,14 @@ inline constexpr std::array<std::string_view,15> names={"sports","police","taxi"
 inline Kind classify(std::string_view k){for(unsigned i=0;i<names.size();++i)if(names[i]==k)return Kind(i);return Kind::Hatch;}
 struct Spec {float length,width,hood,roof,wheelbase,radius;bool open,truck;};
 inline constexpr std::array<Spec,15> specs={{
- {77,38,12,23,48,8,false,false},{78,39,14,28,49,8,false,false},
- {76,38,13,28,48,8,false,false},{79,40,14,25,49,9,false,false},
- {79,40,18,32,50,10,false,true},{78,41,18,37,49,9,false,false},
- {74,38,13,23,46,8,true,false},{80,42,18,37,51,9,false,false},
- {45,14,9,24,29,8,true,false},{66,34,12,27,40,7,false,false},
- {79,42,19,38,51,10,false,false},{90,39,13,29,62,8,false,false},
- {78,41,17,35,49,10,false,false},{78,39,11,23,49,7,false,false},
- {86,44,22,42,54,10,false,true}
+ {88,37,17,25,53,6.6f,false,false},{96,38,19,30,57,6.8f,false,false},
+ {92,36,19,30,55,6.5f,false,false},{98,39,19,29,58,7,false,false},
+ {108,40,23,37,65,8,false,true},{100,39,22,40,61,7,false,false},
+ {87,36,17,26,52,6.5f,true,false},{108,41,22,46,64,7.5f,false,false},
+ {43,15,16,24,28,6.5f,true,false},{80,34,18,30,50,6.2f,false,false},
+ {106,42,24,44,63,8,false,false},{136,39,19,32,93,6.8f,false,false},
+ {94,39,22,36,56,7.5f,false,false},{100,39,18,27,60,6.5f,false,false},
+ {124,45,25,49,76,9,false,true}
 }};
 inline const Spec& spec(Kind k){return specs[unsigned(k)];}
 inline float topSeat(Spec s){return s.roof-2;}
@@ -51,7 +52,7 @@ template<class Emit> void body(Kind kind,Emit emit){
   b(L/2-1,y,H-4,1,7,3,Mat::Headlight);b(-L/2,y,H-4,1,7,3,Mat::Tail);
  }
  // Cabin floor, dashboard and individual seats, visible from the side or above.
- b(front-4,-W/2+2,8,4,W-4,7,Mat::Dark);
+ b(front-4,-W/2+2,8,4,W-4,std::max(6.f,H-9),Mat::Dark);
  for(float y:{-W*.34f,W*.08f}){
   b(-2,y,8,11,W*.26f,4,Mat::Seat);b(-3,y,12,3,W*.26f,std::min(10.f,topSeat(s)-12),Mat::Seat);
   if(!s.truck){b(back+3,y,8,10,W*.26f,4,Mat::Seat);b(back+1,y,12,3,W*.26f,10,Mat::Seat);}
@@ -124,7 +125,7 @@ template<class Emit> void lids(Kind kind,Emit emit){
 template<class Emit> void wheels(Kind kind,Emit emit){
  auto s=spec(kind);for(float x:{-s.wheelbase/2,s.wheelbase/2}){
   if(kind==Kind::Moto)emit(Wheel{x,0,s.radius,s.radius,5});
-  else for(float y:{-s.width/2,s.width/2})emit(Wheel{x,y,s.radius,s.radius,5});
+  else for(float y:{-s.width/2+2.2f,s.width/2-2.2f})emit(Wheel{x,y,s.radius,s.radius,4.4f});
  }
 }
 template<class Emit> void doors(Kind kind,Emit emit){
