@@ -97,6 +97,27 @@ try {
  },{atlas,strict:Boolean(override)});
  console.log('RIG ATLAS',override?'Adrian candidate':'approved prototype',expected.length,'parts, pixel scale',pixelScale);
  Object.assign(data.images,cards);
+ // Reuse original material atlases from Dot's approved standalone studio.
+ // Extract only known PNG data URLs; do not execute the HTML or depend on network assets.
+ const dotStudio=readFileSync('labs/dot/mercadinho/Studio-Mercadinho-Adrian-3D.html','utf8');
+ const brand=dotStudio.match(/'brand'\s*:\s*'(data:image\/png;base64,[A-Za-z0-9+/=]+)'/)?.[1];
+ const body=dotStudio.match(/const MAT_ADRIAN\s*=\s*'(data:image\/png;base64,[A-Za-z0-9+/=]+)'/)?.[1];
+ if(!brand||!body)throw Error('Dot material atlas missing');
+ const dotTextures=await page.evaluate(async(srcs)=>{
+  const result:Record<string,{png:string,w:number,h:number,tw:number,th:number}>={};
+  for(const [name,src] of Object.entries(srcs)){
+   const im=new Image();im.src=src;await im.decode();
+   if(im.width<128||im.height<128||im.width>2048||im.height>2048)throw Error('Dot texture dimensions '+name);
+   const canvas=document.createElement('canvas');
+   canvas.width=2**Math.ceil(Math.log2(im.width));canvas.height=2**Math.ceil(Math.log2(im.height));
+   canvas.getContext('2d')!.drawImage(im,0,0);
+   result[name]={png:canvas.toDataURL('image/png').split(',')[1],w:im.width,h:im.height,tw:canvas.width,th:canvas.height};
+  }
+  return result;
+ },{market_brand:brand,adrian_mesh_material:body});
+ Object.assign(data.images,dotTextures);
+ console.log('DOT MATERIALS',Object.keys(dotTextures).join(','));
+
  const texKeys=Object.keys(data.images);const idx=(s:string)=>texKeys.indexOf(s);
  if(!data.anims.player?.down_idle?.length||data.vehicles.length<50||data.pedestrians.length<100)throw Error('Incomplete original export');
  const unique=new Map<string,string>(), aliases:string[]=[];
@@ -105,6 +126,7 @@ try {
  console.log('TEXTURE DEDUP',texKeys.length,'logical',unique.size,'unique');
  let h='#pragma once\nnamespace original {\nstruct Tex {int w,h,tw,th;};\nstruct Tile {int tex;float x,y,w,h;};\nstruct Building {const char* id;float x,y,w,h,sort;int roof,closed,inside,upper;};\nstruct Anim {const char* key;int d,s,frame,tex;};\nstruct Vehicle {int id;const char* kind;float x,y,angle,speed,maxSpeed,hp,maxHp;int driver,prev,next,tex,wreck;};\nstruct Ped {int id;const char* kind;float x,y,hp;const char* anim;int block,corner;float speed=55;int mag=12;float reload=1.5f;float homeX=0,homeY=0,homeR=0;int patrol=1;float radius=15;int strafe=1;};\nstruct Prop {const char* kind;float x,y;int tex;float radius=9;};\nstruct Pickup {const char* kind;float x,y;int amount,tex;float bob=0;};\nstruct Node {float x,y;int neighbors[4];};\nstruct Lane {int from,to;float x,y;};\nstruct Facility {int open,close;float sx,sy;bool stairs;};\nstruct Obstacle {int building;float x,y,w,h;};\nstruct SightRect {float x,y,w,h;};\n';
  h+=arr('Tex','textures',texKeys.map(k=>{let t=data.images[k];return '{'+[t.w,t.h,t.tw,t.th].join(',')+'}';}));
+ h+='inline constexpr int marketBrandTexture='+idx('market_brand')+',adrianMeshTexture='+idx('adrian_mesh_material')+';\n';
  h+=arr('Tile','tiles',data.tiles.map((t:any)=>'{'+idx(t.name)+','+rect(t)+'}'));
  h+=arr('Building','buildings',CITY_BUILDINGS.map(b=>{const w=getBuildingWallRect(b);return '{'+[quote(b.id),rect(w),f(getBuildingDepthSortY(b)),idx('roof_'+b.id),idx('closed_'+b.id),idx('inside_'+b.id+'_1'),idx('inside_'+b.id+'_2')].join(',')+'}';}));
  const frames:string[]=[];for(const [key,a] of Object.entries(data.anims))for(const [d,dir] of ['down','up','side'].entries())for(const [s,state] of ['idle','walk','run','shoot'].entries())(a[dir+'_'+state]||[]).forEach((n:string,i:number)=>frames.push('{'+[quote(key),d,s,i,idx(n)].join(',')+'}'));
