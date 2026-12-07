@@ -3,6 +3,7 @@
 #include "vehicle3d.hpp"
 #include "vehicle_access.hpp"
 #include "building_access.hpp"
+#include "polygon2d.hpp"
 #include "vehicle_motion.hpp"
 #include "vertical.hpp"
 #include <algorithm>
@@ -21,11 +22,8 @@ struct Position {float x,y;bool hit;};
 inline Position resolve(float x,float y,float radius,int floorBuilding=-1,float clock=0,int inside=-1,bool doorsEnabled=false){
  bool hit=false;
  auto test=[&](auto r){
-   if(x+radius<=r.x||x-radius>=r.x+r.w||y+radius<=r.y||y-radius>=r.y+r.h)return;
-   float dx=x-std::clamp(x,r.x,r.x+r.w),dy=y-std::clamp(y,r.y,r.y+r.h),ds=dx*dx+dy*dy;
-   if(ds>=radius*radius)return;hit=true;
-   if(ds>.00000001f){float d=std::sqrt(ds);x+=dx/d*(radius-d);y+=dy/d*(radius-d);}
-   else{float l=x-r.x,rr=r.x+r.w-x,t=y-r.y,b=r.y+r.h-y,m=std::min({l,rr,t,b});if(m==l)x=r.x-radius;else if(m==rr)x=r.x+r.w+radius;else if(m==t)y=r.y-radius;else y=r.y+r.h+radius;}
+  auto q=polygon2d::rectangle({x,y},radius,r.x,r.y,r.w,r.h);
+  x=q.center.x;y=q.center.y;hit=hit||q.hit;
  };
  for(int pass=0;pass<2;pass++){
    if(floorBuilding>=0){for(auto r:original::upperSolids)if(r.building==floorBuilding)test(r);}
