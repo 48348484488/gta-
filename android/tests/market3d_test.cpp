@@ -19,5 +19,15 @@ int main(){
  int boxes=0,doors=0;
  exterior([&](Box b){assert(b.w>0&&b.d>0&&b.h>0);++boxes;if(b.material==Material::Door)++doors;});
  assert(boxes==13&&doors==2);
- std::cout<<"Market shell and 34 fixture footprints validated\n";
+ int shell=0;exterior([&](Box){++shell;},false,false);assert(shell==10);
+ int stock=0,interiorBoxes=0;
+ interior([&](Box b){assert(b.w>0&&b.d>0&&b.h>0);assert(b.z+b.h<=height);
+  ++interiorBoxes;
+  if(b.material==Material::Red||b.material==Material::Green||b.material==Material::Blue||b.material==Material::Yellow||b.material==Material::Stock)++stock;
+ });
+ assert(stock>=23*3*16&&interiorBoxes<1800);
+ float leftEdge=0,rightEdge=0;int n=0;
+ slidingDoors(1,[&](Box b){if(n++==0)leftEdge=b.x+b.w;else rightEdge=b.x;});
+ assert(n==2&&rightEdge-leftEdge>=180);
+ std::cout<<"Market shell, fixtures, stock and sliding doors validated\\n";
 }
