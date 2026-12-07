@@ -24,6 +24,7 @@
 #include "urban3d.hpp"
 #include "road3d.hpp"
 #include "npc3d.hpp"
+#include "metric.hpp"
 #include "vehicle3d.hpp"
 #include "vehicle_audio.hpp"
 #include "adrian_mesh.hpp"
@@ -286,21 +287,21 @@ const auto& buildingMeshes3(){
 
     }
     for(auto p:original::blueprintDoors)if(p.building==int(i)&&p.floor==f){
-     box(m.shell,rect(p),z+32,10,building3d::wallMaterial(info.material));
-     box(m.closedDoors,rect(p),z,32,building3d::Mat::Door);
+     box(m.shell,rect(p),z+metric::doorHeight,building3d::wallHeight-metric::doorHeight,building3d::wallMaterial(info.material));
+     box(m.closedDoors,rect(p),z,metric::doorHeight,building3d::Mat::Door);
     }
     // Windows are colored inset panels over the existing wall footprint, not openings in collision.
     for(auto p:original::blueprintWindows)if(p.building==int(i)&&p.floor==f){
-     auto q=rect(p);q.x-=.2f;q.y-=.2f;q.w+=.4f;q.h+=.4f;
+     auto q=rect(p);if(q.w>=q.h){float w=std::min(q.w,metric::m(1.45f));q.x+=(q.w-w)*.5f;q.w=w;}else{float h=std::min(q.h,metric::m(1.45f));q.y+=(q.h-h)*.5f;q.h=h;}q.x-=.2f;q.y-=.2f;q.w+=.4f;q.h+=.4f;
      // Frame and glass sit just proud of the facade, with a sill and mullion.
      bool horizontal=q.w>=q.h;
      auto outer=q;outer.x-=.45f;outer.y-=.45f;outer.w+=.9f;outer.h+=.9f;
-     box(m.shell,outer,z+13.5f,22,building3d::Mat::Stock);
+     box(m.shell,outer,z+metric::windowSill-.8f,metric::windowHeight+1.6f,building3d::Mat::Stock);
      auto pane=q;pane.x-=.7f;pane.y-=.7f;pane.w+=1.4f;pane.h+=1.4f;
-     box(m.shell,pane,z+15,19,building3d::Mat::Glass);
-     auto sill=outer;sill.x-=.5f;sill.y-=.5f;sill.w+=1;sill.h+=1;box(m.shell,sill,z+13,1.3f,building3d::Mat::Shelf);
+     box(m.shell,pane,z+metric::windowSill,metric::windowHeight,building3d::Mat::Glass);
+     auto sill=outer;sill.x-=.5f;sill.y-=.5f;sill.w+=1;sill.h+=1;box(m.shell,sill,z+metric::windowSill-1.3f,1.3f,building3d::Mat::Shelf);
      auto divider=pane;if(horizontal){divider.x+=pane.w*.48f;divider.w=1;}else{divider.y+=pane.h*.48f;divider.h=1;}
-     divider.x-=.12f;divider.y-=.12f;divider.w+=.24f;divider.h+=.24f;box(m.shell,divider,z+15,19,building3d::Mat::Stock);
+     divider.x-=.12f;divider.y-=.12f;divider.w+=.24f;divider.h+=.24f;box(m.shell,divider,z+metric::windowSill,metric::windowHeight,building3d::Mat::Stock);
 
     }
     for(auto p:original::blueprintFurniture)if(p.building==int(i)&&p.floor==f)building3d::furniture(p.kind,rect(p),z+.3f,[&](auto b){appendMarketBox(m.contents,b);});
@@ -311,8 +312,8 @@ const auto& buildingMeshes3(){
      int nx=std::clamp(int(std::ceil(q.w/100)),1,4),ny=std::clamp(int(std::ceil(q.h/100)),1,4);
      for(int iy=0;iy<ny;++iy)for(int ix=0;ix<nx;++ix){
       float x=q.x+q.w*(ix+.5f)/nx,y=q.y+q.h*(iy+.5f)/ny;
-      m.lamps.push_back({x,y,z+39,95,tint});
-      box(m.fixtures,{x-4,y-2,8,4},z+39,1.5f,building3d::Mat::Shelf);
+      m.lamps.push_back({x,y,z+building3d::wallHeight-3,95,tint});
+      box(m.fixtures,{x-4,y-2,8,4},z+building3d::wallHeight-3,1.5f,building3d::Mat::Shelf);
      }
     }
     auto shade=[&](MarketMesh& mesh){for(auto& v:mesh){auto c=buildinglight::evaluate(v.x,v.y,v.z,m.lamps.data(),unsigned(m.lamps.size()));v.r=std::min(1.f,v.r*c.r);v.g=std::min(1.f,v.g*c.g);v.b=std::min(1.f,v.b*c.b);}};
@@ -334,7 +335,7 @@ const auto& animatedDoors3(){
   for(unsigned i=0;i<game.buildingDoors.size();++i){
    auto d=original::doors[i];bool horizontal=d.w>d.h;float span=horizontal?d.w:d.h;
    AnimatedDoor3 item{{},d.x+(horizontal?0:d.w*.5f),d.y+(horizontal?d.h*.5f:0),int(i),horizontal};
-   appendMarketBox(item.panel,{0,-1,0,span,2,31,market3d::Material::Door});
+   appendMarketBox(item.panel,{0,-.45f,0,span,.9f,metric::doorHeight-.5f,market3d::Material::Door});
    appendMarketBox(item.panel,{span-5,-1.8f,14,2,3.6f,2,market3d::Material::Metal});
    result.push_back(std::move(item));
   }return result;
@@ -412,8 +413,8 @@ const auto& vehicleMeshes3(){
     };
     lowWheel(mesh.mid,8);lowWheel(mesh.far,4);
     auto point=[&](float t,float side,float radius){return MarketVertex{radius*std::cos(t),side*w.width/2,radius*std::sin(t),.09f,.10f,.11f,1};};
-    for(int j=0;j<12;++j){
-     float a=2*camera3d::pi*j/12,b=2*camera3d::pi*(j+1)/12;
+    for(int j=0;j<24;++j){
+     float a=2*camera3d::pi*j/24,b=2*camera3d::pi*(j+1)/24;
      auto p=point(a,-1,w.radius),q=point(b,-1,w.radius),r=point(b,1,w.radius),t=point(a,1,w.radius);
      wheelMesh.insert(wheelMesh.end(),{p,q,r,p,r,t});
      for(float side:{-1.f,1.f}){
@@ -722,7 +723,7 @@ void drawNpc3(const port::Ped& p,bool detailed){
  unsigned profile=npc3d::variant(p.p.id,p.p.kind);
  bool fallen=p.hp<=0,aim=p.windup>0&&!fallen;
  bool running=p.moving&&p.state==2;
- float phase=p.phase/(running?8.5f:6.f);
+ float phase=p.phase/(running?4.8f:3.6f);
  float blinkPhase=std::fmod(game.clock+float(std::uint32_t(p.p.id)%29)*.137f,3.7f);
  bool blinking=blinkPhase<.13f;
  bool speaking=p.speechTimer>0&&std::fmod(game.clock*5.f+float(std::uint32_t(p.p.id)%7),1.f)<.55f;
@@ -740,12 +741,17 @@ void drawNpc3(const port::Ped& p,bool detailed){
   }
  }
  glDisable(GL_TEXTURE_2D);
- glPushMatrix();glTranslatef(p.x,p.y,.12f);glRotatef(p.angle*180.f/camera3d::pi,0,0,1);
+ float fall=fallen?npc3d::fallAngle(std::max(0.f,14.f-p.ko)):0.f;
+ if(fallen&&p.p.id%2)fall=-fall;
+ float support=0;
+ if(fallen){float lowest=1e9f;for(auto v:*mesh)lowest=std::min(lowest,npc3d::rotatedHeight({v.x,v.y,v.z},fall));support=-lowest;}
+ glPushMatrix();glTranslatef(p.x,p.y,.12f+support);glRotatef(p.angle*180.f/camera3d::pi,0,0,1);glRotatef(fall,0,1,0);
  drawMarketMesh(*mesh);glPopMatrix();
 }
 void drawPerspective(){
  float darkness=port::night(game.clock);glClearColor(.38f*(1-.82f*darkness),.53f*(1-.78f*darkness),.64f*(1-.65f*darkness),1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
  float near=followCam.nearZ,top=near*followCam.tanHalf,right=top*followCam.aspect;
+ GLfloat haze[]={.38f*(1-.82f*darkness),.53f*(1-.78f*darkness),.64f*(1-.65f*darkness),1};glFogf(GL_FOG_MODE,GL_LINEAR);glFogf(GL_FOG_START,650.f);glFogf(GL_FOG_END,1700.f);glFogfv(GL_FOG_COLOR,haze);glEnable(GL_FOG);
  glMatrixMode(GL_PROJECTION);glLoadIdentity();glFrustumf(-right,right,-top,top,near,followCam.farZ);
  glMatrixMode(GL_MODELVIEW);auto m=followCam.matrix();glLoadMatrixf(m.data());
  glEnable(GL_DEPTH_TEST);glDepthFunc(GL_LEQUAL);glDepthMask(GL_TRUE);glEnable(GL_ALPHA_TEST);glAlphaFunc(GL_GREATER,.5f);
@@ -800,7 +806,7 @@ void drawPerspective(){
  // Display projectile tracers at their actual approximate vertical height.
  glDisable(GL_ALPHA_TEST);glDepthMask(GL_FALSE);
  for(auto b:game.bullets)if(b.floor==game.upper&&nearPlayer(b.x,b.y)){float z=b.z*32*camera3d::characterScale+b.floor*building3d::floorHeight;GLfloat v[]={b.prevX,b.prevY,z,b.x,b.y,z};color(.95f,.8f,.32f);glVertexPointer(3,GL_FLOAT,0,v);glDrawArrays(GL_LINES,0,2);}
- glDisable(GL_DEPTH_TEST);glDepthMask(GL_TRUE);
+ glDisable(GL_DEPTH_TEST);glDisable(GL_FOG);glDepthMask(GL_TRUE);
  // Apply ambient night tint in screen space; local lights are still pending.
  auto tint=lighting::tint(game.clock);if(activeBuilding3()>=0)tint.a*=.28f;if(tint.a>.01f){glMatrixMode(GL_PROJECTION);glLoadIdentity();glOrthof(0,W,H,0,-1,1);glMatrixMode(GL_MODELVIEW);glLoadIdentity();color(tint.r*tint.a,tint.g*tint.a,tint.b*tint.a,tint.a);quad(0,0,W,H);}
  glClearColor(.09f,.12f,.17f,1);
@@ -871,7 +877,7 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_com_urbanpixel_gtanative_MainActiv
  auto result=e->NewFloatArray(12);e->SetFloatArrayRegion(result,0,12,packet);return result;
 }
 extern "C" JNIEXPORT jintArray JNICALL Java_com_urbanpixel_gtanative_MainActivity_nativeStatus(JNIEnv* e,jclass){
- auto&s=game.stats;int hp=0,speed=0;if(game.inCar>=0){auto v=game.cars[game.inCar].v;hp=int(v.hp/std::max(1.f,v.maxHp)*100);speed=int(std::abs(v.speed)*.42f);}
+ auto&s=game.stats;int hp=0,speed=0;if(game.inCar>=0){auto v=game.cars[game.inCar].v;hp=int(v.hp/std::max(1.f,v.maxHp)*100);speed=int(metric::kmh(std::abs(v.speed)));}
  int v[]={s.health,s.armor,s.money,s.wanted,game.seen?1:game.disguised?2:0,s.weapon,s.weapon?s.mag():0,port::weapons[s.weapon].mag,s.reserve,s.reload>0?int(std::clamp(1-s.reload/port::weapons[s.weapon].reload,0.f,1.f)*100):-1,s.hasSmg?1:0,int(port::dayHour(game.clock)*60),game.inCar>=0?1:0,hp,speed,game.upper,int(menu.phase(s.health)),0,game.muted?1:0,int(fps+.5f),game.bestMoney,s.kills,s.respect,s.stolen,-1,0,int(s.elapsed),articulatedMode?1:0};
  jintArray a=e->NewIntArray(sizeof(v)/sizeof(v[0]));e->SetIntArrayRegion(a,0,sizeof(v)/sizeof(v[0]),v);return a;
 }
@@ -901,7 +907,7 @@ extern "C" JNIEXPORT jobjectArray JNICALL Java_com_urbanpixel_gtanative_MainActi
 extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nativeFrame(JNIEnv*,jclass){
  auto now=std::chrono::steady_clock::now();float dt=std::chrono::duration<float>(now-last).count();last=now;perfTime+=dt;perfFrames++;if(perfTime>=1){fps=perfFrames/perfTime;perfFrames=0;perfTime=0;}if(++totalFrames==120)__android_log_print(ANDROID_LOG_INFO,"GTA","RUNTIME_READY fps=%.1f",fps);auto phase=menu.phase(game.stats.health);if(phase==port::Phase::Playing)sim.advance(dt,[&](float tick){
  auto controls=input;controls.fire=controls.fire||firePending;firePending=false;if(game.inCar<0){float c=std::cos(cameraYaw),s=std::sin(cameraYaw),x=controls.x,y=controls.y;controls.x=s*x-c*y;controls.y=-c*x-s*y;game.setAim(cameraYaw);}game.continuousStairs=true;game.step(controls,tick);
- if(game.inCar>=0)animClock.reset(game.walk);else animClock.step(tick,game.moving?game.stance.speed(game.running?245.f:175.f):0.f,game.walk,game.weaponDrawn&&game.stats.weapon!=0);
+ if(game.inCar>=0)animClock.reset(game.walk);else animClock.step(tick,game.moving?metric::movementSpeed(std::hypot(input.x,input.y),game.running,game.stance.bend()):0.f,game.walk,game.weaponDrawn&&game.stats.weapon!=0);
  if(game.stats.health<=0&&articulatedMode&&!ragdoll.active())ragdoll.begin(articulated::pose(game.walk,0,false,0,game.clock,0),{.25f,-.5f,.1f});
  });else if(phase==port::Phase::Title){firePending=false;sim.advance(dt,[&](float tick){game.ambient(tick);});tour+=std::min(dt,.25f);}else if(phase==port::Phase::Defeat&&articulatedMode){firePending=false;if(!ragdoll.active())ragdoll.begin(articulated::pose(game.walk,0,false,0,game.clock,0),{.25f,-.5f,.1f});sim.advance(dt,[&](float tick){ragdoll.step(tick);});}else{sim.reset();firePending=false;}
  if(phase==port::Phase::Playing){telemetryTime+=dt;if(reportedAmmo<0)reportedAmmo=game.stats.pistol;if(game.stats.pistol<reportedAmmo)__android_log_print(ANDROID_LOG_INFO,"GTA","FIRE_OBSERVED ammo=%d",game.stats.pistol);reportedAmmo=game.stats.pistol;}
@@ -911,7 +917,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nat
   auto v=game.cars[game.inCar].v;auto cabin=vehicle3d::cabin(vehicle3d::classify(v.kind));auto pos=game.carWorld(v,{cabin.eyeX,cabin.eyeY});
   cameraYaw=v.angle;followCam.firstPerson(pos.x,pos.y,cabin.eyeZ,v.angle+carLook,cameraPitch,float(W)/H);
  }else{
-  carLook=0;float eye=playerFloor3()+33.f-10.f*game.stance.bend()+game.stance.height()*38.f/1.7155f;
+  carLook=0;float eye=playerFloor3()+metric::eyeHeight-metric::m(.50f)*game.stance.bend()+game.stance.height()*metric::jumpHeight/.48f;
   followCam.firstPerson(game.x,game.y,eye,cameraYaw,cameraPitch,float(W)/H);
  }
  viewX=game.x-900;viewY=game.y-900;viewW=viewH=1800;game.setCamera(viewX,viewY,viewW,viewH);drawPerspective();
