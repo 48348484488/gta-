@@ -23,8 +23,13 @@ struct Follow {
 struct Camera {
  V eye{},right{},up{},forward{},target{};float aspect=1,tanHalf=.46630766f,nearZ=4,farZ=1800;
  void configure(float x,float y,float yaw,float distance,float ratio){
-  aspect=std::max(.1f,ratio);float pitch=pitchDegrees*pi/180,c=std::cos(yaw),s=std::sin(yaw),cp=std::cos(pitch),sp=std::sin(pitch);
+  nearZ=4;aspect=std::max(.1f,ratio);float pitch=pitchDegrees*pi/180,c=std::cos(yaw),s=std::sin(yaw),cp=std::cos(pitch),sp=std::sin(pitch);
   right={c,s,0};forward={s*cp,-c*cp,-sp};up={s*sp,-c*sp,cp};target={x,y,24};eye=target-forward*distance;
+ }
+ void driver(float x,float y,float z,float heading,float ratio){
+  aspect=std::max(.1f,ratio);nearZ=.35f;
+  float c=std::cos(heading),s=std::sin(heading),p=4*pi/180,cp=std::cos(p),sp=std::sin(p);
+  eye={x,y,z};forward={c*cp,s*cp,-sp};right={s,-c,0};up={c*sp,s*sp,cp};target=eye+forward*100;
  }
  std::array<float,16> matrix()const{return {right.x,up.x,-forward.x,0,right.y,up.y,-forward.y,0,right.z,up.z,-forward.z,0,-dot(right,eye),-dot(up,eye),dot(forward,eye),1};}
  bool project(V p,float& nx,float& ny)const{V q=p-eye;float d=dot(q,forward);if(d<nearZ||d>farZ)return false;nx=dot(q,right)/(d*tanHalf*aspect);ny=dot(q,up)/(d*tanHalf);return std::isfinite(nx)&&std::isfinite(ny);}
