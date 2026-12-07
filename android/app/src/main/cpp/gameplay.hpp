@@ -2,6 +2,7 @@
 #include "posture.hpp"
 #include "vehicle3d.hpp"
 #include "vehicle_access.hpp"
+#include "vehicle_motion.hpp"
 #include "vertical.hpp"
 #include <algorithm>
 #include <cmath>
@@ -51,7 +52,7 @@ struct Stats {
  void damage(int d){d=std::max(0,d);int absorb=std::min(armor,int(std::ceil(d*.65)));armor-=absorb;health=std::max(0,health-(d-absorb));}
 };
 inline float night(float clock){float t=std::fmod(std::fmod(clock,1440.f)+1440,1440.f);if(t<432||t>=1296)return 0;if(t<624)return (t-432)/192*.78f;if(t<1104)return .78f+std::min({1.f,(t-624)/72,(1104-t)/72})*.22f;return (1-(t-1104)/192)*.78f;}
-struct Car {original::Vehicle v;bool dead=false;float jam=0,respawn=0;bool explosionHandled=false;bool accessHold=false;float doorLeft=0,doorRight=0,hood=0,trunk=0;bool hoodOpen=false,trunkOpen=false,manualLeft=false,manualRight=false;};
+struct Car {original::Vehicle v;bool dead=false;float jam=0,respawn=0;bool explosionHandled=false;bool accessHold=false;vehiclemotion::State motion;float doorLeft=0,doorRight=0,hood=0,trunk=0;bool hoodOpen=false,trunkOpen=false,manualLeft=false,manualRight=false;};
 struct FloatingText {float x,y,life;std::string text;uint32_t color;};
 struct Explosion {float x,y,life;};
 struct Flash {float x,y,angle,life;};
@@ -476,7 +477,9 @@ struct Game {
  if(access.active())stepCarAccess(dt);
  else if(inCar>=0){stance.reset();moving=running=false;aimLocked=false;drive(cars[inCar],-i.y,i.x,i.fire,dt);angle=aim=cars[inCar].v.angle;x=cars[inCar].v.x;y=cars[inCar].v.y;if(cars[inCar].dead)updateExplosions(0);}
  else{bool wasJumping=stance.jumping();stance.step(dt);float n=std::hypot(i.x,i.y);moving=n>.12f;running=i.run&&moving&&!stance.crouchTarget&&stance.crouch<.001f;if(moving){i.x/=n;i.y/=n;angle=std::atan2(i.y,i.x);if(!aimLocked)aim=angle;float speed=stance.speed(running?245.f:175.f);if(!stance.jumping())stairs(false);auto p=collision(x+i.x*speed*dt,y+i.y*speed*dt,15,false,0,stance.height());walk+=dist(x,y,p.x,p.y);x=p.x;y=p.y;}else if(wasJumping){auto p=collision(x,y,15,false,0,stance.height());x=p.x;y=p.y;}if(i.fire)fire();}
- updateTraffic(dt);collideCars();vehicleImpacts();updateExplosions(dt);if(inCar>=0&&!access.active()){x=cars[inCar].v.x;y=cars[inCar].v.y;}police(dt);
+ updateTraffic(dt);collideCars();vehicleImpacts();updateExplosions(dt);
+ for(int k=0;k<int(cars.size());++k){auto&c=cars[k];auto spec=vehicle3d::spec(vehicle3d::classify(c.v.kind));bool controlled=k==inCar&&!access.active();c.motion.step(c.dead?0.f:c.v.speed,c.v.angle,spec.radius,dt,controlled?i.x:2.f,controlled?std::max(0.f,-i.y):0.f,controlled?std::max(i.fire?1.f:0.f,i.y):0.f);}
+ if(inCar>=0&&!access.active()){x=cars[inCar].v.x;y=cars[inCar].v.y;}police(dt);
  updatePeds(dt);respawnPolice(dt);
  updateBullets(dt);updateExplosions(0);updateFx(dt);updateFloating(dt);
  collectItems();
