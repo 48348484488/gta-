@@ -209,10 +209,13 @@ const auto& buildingMeshes3(){
     std::vector<building3d::Rect> rooms;
     for(auto p:original::blueprintRooms)if(p.building==int(i)&&p.floor==f)rooms.push_back(rect(p));
     auto box=[&](MarketMesh& mesh,building3d::Rect q,float base,float h,building3d::Mat mat){building3d::box(q,base,h,mat,[&](auto b){appendMarketBox(mesh,b);});};
+    building3d::Rect hole{};
+    for(auto p:original::blueprintStairs)if(p.building==int(i)&&p.floor==0)hole={p.x,p.y,p.w,std::max(1.f,p.h-3)};
     for(auto q:building3d::partition(rooms)){
-     box(m.shell,q,z-.1f,.3f,building3d::floorMaterial(info.flooring));
-     box(m.cutaway,q,z-.1f,.3f,building3d::floorMaterial(info.flooring));
-     box(m.roof,q,z+building3d::wallHeight,building3d::slab,building3d::Mat::Roof);
+     auto floors=f==1&&building3d::valid(hole)?building3d::subtract(q,hole):std::vector<building3d::Rect>{q};
+     auto ceilings=f==0&&info.floors==2&&building3d::valid(hole)?building3d::subtract(q,hole):std::vector<building3d::Rect>{q};
+     for(auto cell:floors){box(m.shell,cell,z-.1f,.3f,building3d::floorMaterial(info.flooring));box(m.cutaway,cell,z-.1f,.3f,building3d::floorMaterial(info.flooring));}
+     for(auto cell:ceilings)box(m.roof,cell,z+building3d::wallHeight,building3d::slab,building3d::Mat::Roof);
     }
     for(auto p:original::blueprintWalls)if(p.building==int(i)&&p.floor==f){
      box(m.shell,rect(p),z,building3d::wallHeight,building3d::wallMaterial(info.material));
