@@ -18,6 +18,7 @@ public class MainActivity extends Activity {
  static {System.loadLibrary("gtanative");}
  static native void nativeInit(int road,int roof,int player);
  static native void nativeRig(int[] ids);
+ static native void nativeLoadAdrian(android.content.res.AssetManager assets);
  static native void nativeSize(int w,int h);
  static native void nativeInput(float x,float y,boolean run,boolean jump,boolean fire);
  static native void nativeFrame();
@@ -66,7 +67,7 @@ public class MainActivity extends Activity {
   super.onCreate(saved);bestSaved=getPreferences(MODE_PRIVATE).getInt("vice_pixel_best_money",500);audio.init(this);getWindow().getDecorView().setSystemUiVisibility(5894);
   gl=new GLSurfaceView(this);gl.setEGLContextClientVersion(1);gl.setEGLConfigChooser(8,8,8,8,16,0);gl.setPreserveEGLContextOnPause(true);
   gl.setRenderer(new GLSurfaceView.Renderer(){
-   public void onSurfaceCreated(GL10 g,EGLConfig c){nativeInit(0,0,0);nativeRig(rigTextures(g));}
+   public void onSurfaceCreated(GL10 g,EGLConfig c){nativeInit(0,0,0);nativeRig(rigTextures(g));nativeLoadAdrian(getAssets());}
    public void onSurfaceChanged(GL10 g,int w,int h){nativeSize(w,h);}
    public void onDrawFrame(GL10 g){
     nativeBest(bestSaved);nativeFrame();int[] state=nativeStatus();audio.setMuted(state[18]!=0);
