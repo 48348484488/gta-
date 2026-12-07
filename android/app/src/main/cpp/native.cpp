@@ -235,18 +235,40 @@ const auto& buildingMeshes3(){
  return result;
 }
 int activeBuilding3(){return game.playerBuilding();}
-float playerFloor3(){return activeBuilding3()>=0?game.upper*building3d::floorHeight:0.f;}
+float playerFloor3(){return activeBuilding3()>=0?game.floorElevation():0.f;}
+struct AnimatedDoor3 {MarketMesh panel;float x,y;int index;bool horizontal;};
+const auto& animatedDoors3(){
+ static const auto doors=[](){
+  std::vector<AnimatedDoor3> result;
+  for(unsigned i=0;i<game.buildingDoors.size();++i){
+   auto d=original::doors[i];bool horizontal=d.w>d.h;float span=horizontal?d.w:d.h;
+   AnimatedDoor3 item{{},d.x+(horizontal?0:d.w*.5f),d.y+(horizontal?d.h*.5f:0),int(i),horizontal};
+   appendMarketBox(item.panel,{0,-1,0,span,2,31,market3d::Material::Door});
+   appendMarketBox(item.panel,{span-5,-1.8f,14,2,3.6f,2,market3d::Material::Metal});
+   result.push_back(std::move(item));
+  }return result;
+ }();return doors;
+}
+void drawBuildingDoors3(int i,bool interior){
+ if(interior&&game.upper&&!game.stairTravel.active())return;
+ for(const auto& d:animatedDoors3()){
+  if(original::doors[d.index].building!=i)continue;
+  glPushMatrix();glTranslatef(d.x,d.y,0);glRotatef((d.horizontal?0.f:90.f)+game.buildingDoors[d.index].opening*95.f,0,0,1);drawMarketMesh(d.panel);glPopMatrix();
+ }
+}
 void drawBuilding3(int i,int active){
  auto& g=buildingMeshes3()[i];auto info=original::blueprintInfo[i];
  if(i==active){
   int f=std::clamp(game.upper,0,info.floors-1);
   for(int lower=0;lower<f;++lower){drawMarketMesh(g.floors[lower].shell);drawMarketMesh(g.floors[lower].roof);}
   drawMarketMesh(g.floors[f].cutaway);drawMarketMesh(g.floors[f].contents);
+  if(game.stairTravel.active()&&info.floors>1&&f==0&&game.floorElevation()>24.f){drawMarketMesh(g.floors[1].cutaway);drawMarketMesh(g.floors[1].contents);}
  }else for(int f=0;f<info.floors;++f){
   auto& m=g.floors[f];drawMarketMesh(m.shell);
   if(f==info.floors-1)drawMarketMesh(m.roof);
-  if(!port::buildingOpen(i,port::dayHour(game.clock)))drawMarketMesh(m.closedDoors);
+
  }
+ drawBuildingDoors3(i,i==active);
 }
 bool driverView=false;
 struct VehicleMesh3 {
@@ -583,13 +605,13 @@ extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nat
  if(a==13){clear();ragdoll.reset();rigLogged=false;startOutdoor();menu.start();logStart();return;}
  if(a==14){clear();game.reset();menu.returnTitle();return;}
  if(a==15||a==5){clear();ragdoll.reset();rigLogged=false;startOutdoor();menu.start();logStart();return;}
- if(a==10){game.muted=!game.muted;return;}if(a==11){showMap=!showMap;return;}if(a==12){articulatedMode=!articulatedMode;rigDirection.reset();game.stance.reset();rigLogged=false;__android_log_print(ANDROID_LOG_INFO,"GTA","ART_MODE %d",int(articulatedMode));return;}if(a==16){showRig=!showRig;return;}if(a==19){perspectiveMode=!perspectiveMode;cameraLogged=false;return;}if(a==23){cameraYaw=std::remainder(cameraYaw+camera3d::pi/4,2*camera3d::pi);cameraLogged=false;return;}if(a==24){cameraYaw=std::remainder(game.angle+camera3d::pi/2,2*camera3d::pi);return;}
+ if(a==10){game.muted=!game.muted;return;}if(a==11){showMap=!showMap;return;}if(a==12){articulatedMode=!articulatedMode;rigDirection.reset();game.stance.reset();rigLogged=false;__android_log_print(ANDROID_LOG_INFO,"GTA","ART_MODE %d",int(articulatedMode));return;}if(a==16){showRig=!showRig;return;}if(a==19){if(game.stairTravel.active())return;perspectiveMode=!perspectiveMode;cameraLogged=false;return;}if(a==23){cameraYaw=std::remainder(cameraYaw+camera3d::pi/4,2*camera3d::pi);cameraLogged=false;return;}if(a==24){cameraYaw=std::remainder(game.angle+camera3d::pi/2,2*camera3d::pi);return;}
  if(a==0){clear();menu.toggle(game.stats.health);__android_log_print(ANDROID_LOG_INFO,"GTA","PHASE_CHANGE %d elapsed=%.2f",int(menu.phase(game.stats.health)),game.stats.elapsed);return;}
  if(p!=port::Phase::Playing)return;
- if(a==17||a==18){if(articulatedMode&&game.inCar<0){bool ok=a==17?game.stance.jump():game.stance.toggleCrouch();if(ok)__android_log_print(ANDROID_LOG_INFO,"GTA","POSTURE action=%d crouch=%d",a,int(game.stance.crouchTarget));}return;}
+ if(a==17||a==18){if(articulatedMode&&game.inCar<0&&!game.stairTravel.active()){bool ok=a==17?game.stance.jump():game.stance.toggleCrouch();if(ok)__android_log_print(ANDROID_LOG_INFO,"GTA","POSTURE action=%d crouch=%d",a,int(game.stance.crouchTarget));}return;}
  if(a>=20&&a<=22){game.select(a-20);return;}
  if(a==25){if(game.inCar>=0&&!game.access.active())driverView=!driverView;return;}if(a>=26&&a<=28){game.toggleCarPart(a-26);return;}
- if(a==1){if(perspectiveMode)game.requestCarAccess();else if(!game.access.active())game.carToggle();if(game.inCar>=0)game.stance.reset();__android_log_print(ANDROID_LOG_INFO,"GTA","CAR_STATE inCar=%d stolen=%d wanted=%d",game.inCar,game.stats.stolen,game.stats.wanted);}else if(a==2){if(game.inCar<0&&game.stats.startReload()){game.sound(11);game.floating(game.x,game.y-26,"RECARREGANDO...",0xfffbbf24);}}else if(a==3)game.select((game.stats.weapon+1)%(game.stats.hasSmg?3:2));else if(a==4)game.clock+=720;else if(a==6)zoom=zoom>1.6f?1.48f:2.0f;else if(a==7)game.interact();
+ if(a==1){if(perspectiveMode)game.requestCarAccess();else if(!game.access.active())game.carToggle();if(game.inCar>=0)game.stance.reset();__android_log_print(ANDROID_LOG_INFO,"GTA","CAR_STATE inCar=%d stolen=%d wanted=%d",game.inCar,game.stats.stolen,game.stats.wanted);}else if(a==2){if(game.inCar<0&&game.stats.startReload()){game.sound(11);game.floating(game.x,game.y-26,"RECARREGANDO...",0xfffbbf24);}}else if(a==3)game.select((game.stats.weapon+1)%(game.stats.hasSmg?3:2));else if(a==4)game.clock+=720;else if(a==6)zoom=zoom>1.6f?1.48f:2.0f;else if(a==7){game.continuousStairs=perspectiveMode;game.interact();}
 }
 extern "C" JNIEXPORT jintArray JNICALL Java_com_urbanpixel_gtanative_MainActivity_nativeSounds(JNIEnv*e,jclass){jintArray a=e->NewIntArray(game.sounds.size());if(!game.sounds.empty())e->SetIntArrayRegion(a,0,game.sounds.size(),game.sounds.data());game.sounds.clear();return a;}
 extern "C" JNIEXPORT jfloatArray JNICALL Java_com_urbanpixel_gtanative_MainActivity_nativeEngineMix(JNIEnv* e,jclass){
@@ -644,7 +666,7 @@ extern "C" JNIEXPORT jobjectArray JNICALL Java_com_urbanpixel_gtanative_MainActi
 }
 extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nativeFrame(JNIEnv*,jclass){
  auto now=std::chrono::steady_clock::now();float dt=std::chrono::duration<float>(now-last).count();last=now;perfTime+=dt;perfFrames++;if(perfTime>=1){fps=perfFrames/perfTime;perfFrames=0;perfTime=0;}if(++totalFrames==120)__android_log_print(ANDROID_LOG_INFO,"GTA","RUNTIME_READY fps=%.1f",fps);auto phase=menu.phase(game.stats.health);if(phase==port::Phase::Playing)sim.advance(dt,[&](float tick){
- auto controls=input;controls.fire=controls.fire||firePending;firePending=false;if(perspectiveActive&&game.inCar<0){float c=std::cos(followState.yaw),s=std::sin(followState.yaw),x=controls.x,y=controls.y;controls.x=c*x-s*y;controls.y=s*x+c*y;}game.step(controls,tick);
+ auto controls=input;controls.fire=controls.fire||firePending;firePending=false;if(perspectiveActive&&game.inCar<0){float c=std::cos(followState.yaw),s=std::sin(followState.yaw),x=controls.x,y=controls.y;controls.x=c*x-s*y;controls.y=s*x+c*y;}game.continuousStairs=perspectiveMode;game.step(controls,tick);
  if(game.inCar>=0)animClock.reset(game.walk);else animClock.step(tick,game.moving?game.stance.speed(game.running?245.f:175.f):0.f,game.walk,game.weaponDrawn&&game.stats.weapon!=0);
  if(game.stats.health<=0&&articulatedMode&&!ragdoll.active())ragdoll.begin(articulated::pose(game.walk,0,false,0,game.clock,0),{.25f,-.5f,.1f});
  });else if(phase==port::Phase::Title){firePending=false;sim.advance(dt,[&](float tick){game.ambient(tick);});tour+=std::min(dt,.25f);}else if(phase==port::Phase::Defeat&&articulatedMode){firePending=false;if(!ragdoll.active())ragdoll.begin(articulated::pose(game.walk,0,false,0,game.clock,0),{.25f,-.5f,.1f});sim.advance(dt,[&](float tick){ragdoll.step(tick);});}else{sim.reset();firePending=false;}
