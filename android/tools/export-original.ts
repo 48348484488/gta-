@@ -3,7 +3,7 @@ import { chromium } from 'playwright';
 import { mkdirSync,writeFileSync,readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { buildAdrianMesh } from './adrian-mesh.mjs';
-import { CITY_BUILDINGS, getBuildingWallRect, getBuildingDepthSortY, ROAD_NODES, getLaneTargetPoint, WEAPON_SPECS, createInitialPlayerStats, getDayNightState, applyDamageToPlayer, startPlayerReload,finishPlayerReload, getBuildingOpenHours, isBuildingOpenAtHour, getBuildingStairs, extractSecondFloorObstacles, CITY_DOORWAYS, CITY_SOLID_RECTS, getIntersectionSignalPhase, getPrecinctSpawnPoint, getPrecinctRoadNodes, CITY_NAV_GRID, NAV_CELL, NAV_COLS, NAV_ROWS, getDesiredCitizenRoutineTarget, buildCornerCrosswalkTransition, ROAD_WIDTH, getCharacterDepthSortY, LANE_OFFSET, getSidewalkCorner, stepOffscreenRoadVehicle, stepOffscreenPedestrian, separatePedestrianPair, getBuildingRoomRects, getBuildingContainingPoint, stepVehiclePhysics, findSafeVehicleExit, resolveCityPropCollisions, PARTICLE_COLORS, createParticlePool, spawnBurst, stepParticles } from '../../src/gameLogic';
+import { CITY_BUILDINGS, getBuildingBlueprint, getBuildingFloorKind, getBuildingWallMaterial, getBuildingWallRect, getBuildingDepthSortY, ROAD_NODES, getLaneTargetPoint, WEAPON_SPECS, createInitialPlayerStats, getDayNightState, applyDamageToPlayer, startPlayerReload,finishPlayerReload, getBuildingOpenHours, isBuildingOpenAtHour, getBuildingStairs, extractSecondFloorObstacles, CITY_DOORWAYS, CITY_SOLID_RECTS, getIntersectionSignalPhase, getPrecinctSpawnPoint, getPrecinctRoadNodes, CITY_NAV_GRID, NAV_CELL, NAV_COLS, NAV_ROWS, getDesiredCitizenRoutineTarget, buildCornerCrosswalkTransition, ROAD_WIDTH, getCharacterDepthSortY, LANE_OFFSET, getSidewalkCorner, stepOffscreenRoadVehicle, stepOffscreenPedestrian, separatePedestrianPair, getBuildingRoomRects, getBuildingContainingPoint, stepVehiclePhysics, findSafeVehicleExit, resolveCityPropCollisions, PARTICLE_COLORS, createParticlePool, spawnBurst, stepParticles } from '../../src/gameLogic';
 const out=resolve('android/app/src/main/assets'),gen=resolve('android/app/src/main/cpp/generated');
 mkdirSync(out,{recursive:true});mkdirSync(gen,{recursive:true});
 const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
@@ -167,6 +167,23 @@ try {
  h+='inline constexpr float laneOffset='+f(LANE_OFFSET)+';\n';
  h+=arr('Obstacle','rooms',CITY_BUILDINGS.flatMap((b,i)=>getBuildingRoomRects(b,1).map(r=>'{'+i+','+rect(r)+'}')));
  h+=arr('bool','openInterior',CITY_BUILDINGS.map(b=>b.openInterior?'true':'false'));
+ // The 3D renderer consumes the same blueprint as collision and the legacy 2D art.
+ h+='struct BlueprintPart {int building,floor;const char* kind;float x,y,w,h;};\n';
+ h+='struct BlueprintInfo {const char* kind;const char* material;const char* flooring;int floors;};\n';
+ const plans=CITY_BUILDINGS.flatMap((b,i)=>{
+  const first=getBuildingBlueprint(b,1);
+  return [first,...(first.hasSecondFloor?[getBuildingBlueprint(b,2)]:[])].map(p=>({b,i,p}));
+ });
+ h+=arr('BlueprintInfo','blueprintInfo',CITY_BUILDINGS.map(b=>'{'+[quote(b.kind),quote(getBuildingWallMaterial(b)),quote(getBuildingFloorKind(b)),getBuildingBlueprint(b,1).hasSecondFloor?2:1].join(',')+'}'));
+ const part=(i:number,floor:number,kind:string,r:{x:number,y:number,w:number,h:number})=>'{'+[i,floor-1,quote(kind),rect(r)].join(',')+'}';
+ h+=arr('BlueprintPart','blueprintRooms',plans.flatMap(({i,p})=>p.roomRects.map(r=>part(i,p.floor,'room',r))));
+ h+=arr('BlueprintPart','blueprintWalls',plans.flatMap(({i,p})=>p.wallRects.map(r=>part(i,p.floor,'wall',r))));
+ h+=arr('BlueprintPart','blueprintDoors',plans.flatMap(({i,p})=>p.doorways.map(r=>part(i,p.floor,r.side,r))));
+ h+=arr('BlueprintPart','blueprintWindows',plans.flatMap(({i,p})=>p.windows.map(r=>part(i,p.floor,r.side,r))));
+ h+=arr('BlueprintPart','blueprintFurniture',plans.flatMap(({i,p})=>p.furniture.map(r=>part(i,p.floor,r.kind,{x:r.x-r.w*.5,y:r.y-r.h*.5,w:r.w,h:r.h}))));
+ h+=arr('BlueprintPart','blueprintStairs',plans.flatMap(({i,p})=>p.stairs?[part(i,p.floor,p.stairs.direction,p.stairs)]:[]));
+ console.log('3D BLUEPRINTS',CITY_BUILDINGS.length,'buildings',plans.length,'floors',plans.reduce((n,x)=>n+x.p.furniture.length,0),'furniture pieces');
+
  h+='struct Color {float r,g,b;};\n';
  h+=arr('Color','particleColors',PARTICLE_COLORS.map(c=>'{'+[1,3,5].map(i=>f(parseInt(c.slice(i,i+2),16)/255)).join(',')+'}'));
  h+='struct Shutter {int building;float x,y,w,h;bool house;};\n';
