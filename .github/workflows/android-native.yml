@@ -30,7 +30,7 @@ jobs:
         run: |
           mkdir -p android-validation
           set -o pipefail
-          for suite in rigvisual vertical billboard camera market3d; do
+          for suite in rigvisual vertical billboard camera market3d adrian_mesh; do
             g++ -std=c++17 -O2 -Wall -Wextra android/tests/${suite}_test.cpp -o /tmp/${suite}_test
             /tmp/${suite}_test | tee android-validation/${suite}-test.txt
           done
@@ -58,6 +58,7 @@ jobs:
             bun android/tools/export-original.ts
           fi
           python3 android/tools/export-audio.py
+          /tmp/adrian_mesh_test android/app/src/main/assets/adrian_mesh.bin | tee android-validation/adrian-mesh-original.txt
       - name: Full articulated render integration test
         run: |
           set -o pipefail
