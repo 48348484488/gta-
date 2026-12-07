@@ -14,3 +14,30 @@ for i,(a,b,d,kind,peak) in enumerate(tones):
     with wave.open(str(out/f'tone_{i}.wav'),'wb') as f:
         f.setparams((1,2,rate,0,'NONE','not compressed'));f.writeframes(b''.join(samples))
 print('Generated',len(tones),'original synth tones')
+
+# Seamless procedural engine loops: four combustion timbres, idle and loaded.
+# All oscillators use integer cycles over the loop, including band-limited noise.
+import random
+rate=22050
+duration=2
+length=rate*duration
+profiles=[(64,4,.48),(52,8,.68),(38,6,.75),(92,2,.38)]
+for family,(base,cyl,rough) in enumerate(profiles):
+    for loaded in (0,1):
+        rng=random.Random(1701+family*17+loaded)
+        noise=[(rng.randint(17,260),rng.uniform(0,2*math.pi),rng.uniform(.4,1)) for _ in range(18)]
+        fundamental=base*(1.5 if loaded else 1)
+        cycles=round(fundamental*duration)
+        result=[]
+        for k in range(length):
+            t=k/length
+            theta=2*math.pi*cycles*t
+            pulse=sum(math.sin(theta*h+(.18*h))*(.68**(h-1))/math.sqrt(h) for h in range(1,9))
+            firing=math.sin(2*math.pi*round(cycles/cyl)*t)*.25
+            texture=sum(math.sin(2*math.pi*n*t+p)*a for n,p,a in noise)/len(noise)
+            intake=math.sin(2*math.pi*cycles*2*t+rough*math.sin(2*math.pi*7*t))
+            val=math.tanh(pulse*(.62+.20*loaded)+rough*(.18*firing+.35*texture)+(.06+.13*loaded)*intake)
+            result.append(round(val*32767*.30))
+        with wave.open(str(out/f'engine_{family}_{loaded}.wav'),'wb') as f:
+            f.setparams((1,2,rate,0,'NONE','not compressed'));f.writeframes(struct.pack('<'+'h'*len(result),*result))
+print('Generated 8 seamless procedural engine loops (4 families, idle/load)')
