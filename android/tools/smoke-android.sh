@@ -46,6 +46,7 @@ tap_button() {
 wait_log 'RUNTIME_READY' 100
 wait_log 'TEXTURES_READY .*missing=0' 5
 wait_log 'AUDIO_READY 13' 15
+wait_log 'ENGINE_AUDIO_READY 8' 15
 adb exec-out screencap -p > android-smoke/title.png
 tap_button 'Jogar Agora'
 wait_log 'GAMEPLAY_START' 40
