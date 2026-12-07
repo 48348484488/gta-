@@ -15,6 +15,7 @@
 #include "animation_clock.hpp"
 #include "lighting.hpp"
 #include "camera3d.hpp"
+#include "market3d.hpp"
 #include <android/log.h>
 namespace {
 port::Game game;const port::TrafficGeometry trafficArt;port::Input input;port::FixedClock sim;int W=1,H=1;bool started=false;port::Menu menu;float tour=0;float zoom=1.48f,viewX=0,viewY=0,viewW=1,viewH=1,fps=0,perfTime=0;int perfFrames=0,totalFrames=0;bool showMap=true,showRig=false,articulatedMode=true,rigLogged=false,firePending=false;float telemetryTime=0;int reportedAmmo=-1;skeleton::Ragdoll ragdoll;animation::Clock animClock;rigvisual::Direction rigDirection;camera3d::Camera followCam;camera3d::Follow followState;bool perspectiveMode=true,perspectiveActive=false,cameraLogged=false;float cameraYaw=camera3d::pi;std::vector<GLuint> tex;auto last=std::chrono::steady_clock::now();
@@ -90,6 +91,35 @@ void box3(float x,float y,float w,float h,float z,int roof){
  color(.32f,.35f,.38f);worldQuad({WorldV{x,y+h,z},{x,y,z},{x,y,0},{x,y+h,0}});
  color(1,1,1);floor3(x,y,w,h,z,roof);
 }
+// Single opaque vertex batch for the market exterior; original map collision is unchanged.
+void marketExterior3(const original::Building& b){
+ struct Vertex {GLfloat x,y,z,r,g,blue,a;};
+ static const auto mesh=[](){
+  std::vector<Vertex> v;
+  market3d::exterior([&](market3d::Box box){
+   using M=market3d::Material;
+   std::array<float,3> rgb{.67f,.67f,.61f};
+   switch(box.material){
+    case M::Trim:rgb={.10f,.42f,.29f};break;
+    case M::Glass:rgb={.32f,.55f,.58f};break;
+    case M::Door:rgb={.26f,.43f,.46f};break;
+    case M::Roof:rgb={.43f,.45f,.45f};break;
+    default:break;
+   }
+   float x=box.x,y=box.y,z=box.z,X=x+box.w,Y=y+box.d,Z=z+box.h;
+   std::array<WorldV,8> p={WorldV{x,y,z},{X,y,z},{X,Y,z},{x,Y,z},{x,y,Z},{X,y,Z},{X,Y,Z},{x,Y,Z}};
+   const int faces[5][4]={{0,1,5,4},{1,2,6,5},{2,3,7,6},{3,0,4,7},{4,5,6,7}};
+   const float light[]={.8f,.9f,1.f,.83f,1.f};
+   for(int i=0;i<5;i++)for(int k:{0,1,2,0,2,3}){auto q=p[faces[i][k]];v.push_back({q.x,q.y,q.z,rgb[0]*light[i],rgb[1]*light[i],rgb[2]*light[i],1});}
+  });
+  return v;
+ }();
+ market3d::Transform t{b.x,b.y,b.w,b.h};
+ glPushMatrix();glTranslatef(t.px(0),t.py(0),0);glScalef(t.sx(),t.sy(),t.scale());
+ glEnableClientState(GL_COLOR_ARRAY);glVertexPointer(3,GL_FLOAT,sizeof(Vertex),&mesh[0].x);
+ glColorPointer(4,GL_FLOAT,sizeof(Vertex),&mesh[0].r);glDrawArrays(GL_TRIANGLES,0,GLsizei(mesh.size()));
+ glDisableClientState(GL_COLOR_ARRAY);glPopMatrix();color(1,1,1);
+}
 bool player3(const skeleton::Pose& p,float heading,bool armed){
  float relative=heading-followState.yaw,day=1-port::night(game.clock);
  auto cs=articulated::cards(p,relative,armed,rigDirection.choose(relative),day,(port::dayHour(game.clock)-6)*rigvisual::pi/12);
@@ -151,7 +181,7 @@ void drawPerspective(){
  auto nearPlayer=[&](float x,float y,float r=0){return std::abs(x-game.x)<900+r&&std::abs(y-game.y)<900+r;};
  color(.18f,.24f,.22f);floor3(0,0,city::width,city::height,-.5f);
  color(1,1,1);for(auto t:original::tiles)if(nearPlayer(t.x,t.y,std::max(t.w,t.h)))floor3(t.x,t.y,t.w,t.h,0,t.tex);
- for(auto b:original::buildings)if(nearPlayer(b.x,b.y,std::max(b.w,b.h)))box3(b.x,b.y,b.w,b.h,std::clamp(std::min(b.w,b.h)*.32f,20.f,70.f),b.roof);
+ for(auto b:original::buildings)if(nearPlayer(b.x,b.y,std::max(b.w,b.h))){if(port::eq(b.id,"shop-0c"))marketExterior3(b);else box3(b.x,b.y,b.w,b.h,std::clamp(std::min(b.w,b.h)*.32f,20.f,70.f),b.roof);}
  for(auto p:game.props)if(!p.broken&&nearPlayer(p.p.x,p.p.y)){bool tree=port::eq(p.p.kind,"palm"),lamp=port::eq(p.p.kind,"lamp");color(1,1,1);upright3(p.p.x,p.p.y,tree?40:28,tree?52:lamp?36:22,p.p.tex);}
  for(auto c:game.cars)if(nearPlayer(c.v.x,c.v.y)){auto v=c.v;float cs=std::cos(v.angle),sn=std::sin(v.angle);auto pt=[&](float x,float y){return WorldV{v.x+cs*y-sn*x,v.y+sn*y+cs*x,6};};color(1,1,1);worldQuad({pt(-26,40),pt(26,40),pt(26,-40),pt(-26,-40)},c.dead&&v.wreck>=0?v.wreck:v.tex);}
  for(auto& i:game.items)if(!i.taken&&nearPlayer(i.p.x,i.p.y)){color(1,1,1);upright3(i.p.x,i.p.y,20,20,i.p.tex,false,3+std::sin(game.clock*4.2f+i.p.bob)*2);}
