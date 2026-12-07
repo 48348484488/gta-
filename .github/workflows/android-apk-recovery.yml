@@ -1,19 +1,27 @@
-name: GTA ARM64 APK recovery
+name: GTA ARM64 APK - Windows PC
 on:
   push:
     branches: [integration/gta-3d-assets]
   workflow_dispatch:
+permissions:
+  contents: read
 concurrency:
-  group: gta-arm64-${{ github.ref }}
-  cancel-in-progress: true
+  group: gta-windows-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
   apk:
-    runs-on: ubuntu-22.04
-    timeout-minutes: 35
+    if: github.ref == 'refs/heads/integration/gta-3d-assets'
+    runs-on: [self-hosted, Windows, X64, gta-build]
+    timeout-minutes: 90
     steps:
-      - name: Runner diagnostic
-        run: uname -a && df -h && free -h
+      - name: Confirm local runner
+        shell: powershell
+        run: |
+          Write-Host "Runner: $env:RUNNER_NAME"
+          Get-PSDrive -PSProvider FileSystem
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: oven-sh/setup-bun@v2
       - uses: actions/setup-node@v4
         with:
@@ -22,6 +30,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
@@ -29,22 +40,25 @@ jobs:
         with:
           packages: 'platform-tools'
       - name: Android toolchain
-        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.2.12479018' 'cmake;3.22.1'
-      - name: Browser runtime prerequisites
+        shell: powershell
         run: |
-          bun install --frozen-lockfile
-          bun add --no-save playwright@1.56.1
-          bunx playwright install-deps chromium
-      - name: Build signed debug APK
-        run: bash android/tools/build-arm64.sh
+          & sdkmanager.bat 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.2.12479018' 'cmake;3.22.1'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build and verify APK
+        shell: powershell
+        run: '& ./android/tools/build-arm64-windows.ps1'
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: GTA-3D-arm64-debug
           path: android-dist/
           if-no-files-found: error
+          retention-days: 3
       - uses: actions/upload-artifact@v4
         if: always()
+        continue-on-error: true
         with:
           name: GTA-build-diagnostics
           path: android-validation/
           if-no-files-found: ignore
+          retention-days: 3
