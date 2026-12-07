@@ -1,19 +1,20 @@
 #pragma once
 #include <algorithm>
 #include <cmath>
+#include "metric.hpp"
 namespace buildingaccess {
 struct Point{float x=0,y=0;};
-inline constexpr float levelHeight=44.f;
+inline constexpr float levelHeight=metric::storey;
 struct Stair {
  int building=-1,from=0;
- float elapsed=0,duration=1.8f;
+ float elapsed=0,duration=4.35f;
  Point start{},entry{},exit{};
  bool active()const{return building>=0;}
  void begin(int id,int floor,Point p,Point low,Point high){
   building=id;from=floor;elapsed=0;start=p;entry=floor?high:low;exit=floor?low:high;
-  duration=.35f+1.45f;
+  duration=.35f+4.f;
  }
- float progress()const{return std::clamp((elapsed-.35f)/1.45f,0.f,1.f);}
+ float progress()const{return std::clamp((elapsed-.35f)/(duration-.35f),0.f,1.f);}
  float elevation()const{return levelHeight*(from?1-progress():progress());}
  Point position()const{
   auto mix=[](Point a,Point b,float t){return Point{a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t};};
