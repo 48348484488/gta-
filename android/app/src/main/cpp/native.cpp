@@ -292,7 +292,16 @@ bool drawAdrianMesh(float heading,bool armed,float reload,const skeleton::Pose* 
  if(driving){const auto& car=game.cars[game.inCar].v;auto spec=vehicle3d::spec(vehicle3d::classify(car.kind));auto pos=game.carWorld(car,{2,spec.width*.22f});px=pos.x;py=pos.y;heading=car.angle;armed=false;}
  const float motion=driving?0.f:std::clamp(animClock.speed/175.f,0.f,1.f);
  adrianmesh::Actions action;
- action.crouch=std::max(game.stance.bend(),seated*.7f);action.tuck=game.stance.tuck();
+ action.crouch=game.stance.bend();action.tuck=game.stance.tuck();
+ action.drive=seated;
+ int seatCar=game.access.active()?game.access.car:game.inCar;
+ float seatedScale=1.f;
+ if(seatCar>=0&&seatCar<int(game.cars.size())){
+  const auto& car=game.cars[seatCar];auto spec=vehicle3d::spec(vehicle3d::classify(car.v.kind));
+  action.steer=car.motion.steer;
+  // Preserve the standing scale outside; fit seated height to the roof clearance.
+  seatedScale=std::clamp((spec.roof-9.f)/(134.f*(38.f/171.55f)),.42f,1.f);
+ }
  action.aim=armed?animClock.aim:0.f;
  action.longgun=game.stats.weapon==2;
  action.recoil=armed?std::clamp(game.cooldown/port::weapons[game.stats.weapon].cooldown,0.f,1.f):0.f;
@@ -321,7 +330,7 @@ bool drawAdrianMesh(float heading,bool armed,float reload,const skeleton::Pose* 
  glPushMatrix();glTranslatef(px,py,ground+.12f+seated*7.f+(fallen?0.f:game.stance.height()*38.f/1.7155f));
  glRotatef(heading*180.f/camera3d::pi,0,0,1);
  constexpr float modelScale=38.f/171.55f;
- glScalef(modelScale,modelScale,modelScale*(1-.54f*seated));
+ glScalef(modelScale,modelScale,modelScale*(1+(seatedScale-1)*seated));
  auto m=original::textures[id];
  glMatrixMode(GL_TEXTURE);glPushMatrix();glLoadIdentity();glScalef(float(m.w)/m.tw,float(m.h)/m.th,1);glMatrixMode(GL_MODELVIEW);
  glEnable(GL_TEXTURE_2D);glBindTexture(GL_TEXTURE_2D,tex[id]);
@@ -348,7 +357,7 @@ bool drawAdrianMesh(float heading,bool armed,float reload,const skeleton::Pose* 
  static unsigned loggedActions=0;
  unsigned mode=(action.crouch>.2f?1u:0u)|(action.tuck>.1f?2u:0u)|(action.aim>.5f?4u:0u)|(action.recoil>.2f?8u:0u)|(action.reload>.2f?16u:0u);
  if(mode&~loggedActions){loggedActions|=mode;__android_log_print(ANDROID_LOG_INFO,"GTA","ADRIAN_3D_ACTIONS mask=%u",loggedActions);}
- if(!adrianLogged){adrianLogged=true;__android_log_print(ANDROID_LOG_INFO,"GTA","ADRIAN_MESH_RENDER vertices=%u triangles=%u frames=24",count,count/3);}
+ if(!adrianLogged){adrianLogged=true;__android_log_print(ANDROID_LOG_INFO,"GTA","ADRIAN_MESH_RENDER vertices=%u triangles=%u frames=%u",count,count/3,adrianmesh::frameCount);}
  return true;
 }
 bool player3(const skeleton::Pose& p,float heading,bool armed){
