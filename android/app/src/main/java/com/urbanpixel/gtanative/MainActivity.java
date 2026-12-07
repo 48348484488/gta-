@@ -95,6 +95,8 @@ public class MainActivity extends Activity {
   for(int k=0;k<3;k++){LinearLayout row=new LinearLayout(this);row.addView(k==0?hold("Correr",0):k==1?action("Carro",1):action("Usar",7),new LinearLayout.LayoutParams(dp(76),dp(36)));row.addView(k==0?hold("Atirar",2):k==1?action("Arma",3):action("Recarga",2),new LinearLayout.LayoutParams(dp(76),dp(36)));buttons.addView(row);}
   LinearLayout postureRow=new LinearLayout(this);postureRow.addView(action("Pular",17),new LinearLayout.LayoutParams(dp(76),dp(36)));postureRow.addView(action("Agachar",18),new LinearLayout.LayoutParams(dp(76),dp(36)));buttons.addView(postureRow);
   LinearLayout cameraRow=new LinearLayout(this);cameraRow.addView(action("Câmera",19),new LinearLayout.LayoutParams(dp(76),dp(36)));cameraRow.addView(action("Girar",23),new LinearLayout.LayoutParams(dp(76),dp(36)));buttons.addView(cameraRow);
+  LinearLayout vehicleRow=new LinearLayout(this);vehicleRow.addView(action("Cabine",25),new LinearLayout.LayoutParams(dp(76),dp(36)));vehicleRow.addView(action("Porta",28),new LinearLayout.LayoutParams(dp(76),dp(36)));buttons.addView(vehicleRow);
+  LinearLayout panelsRow=new LinearLayout(this);panelsRow.addView(action("Capô",26),new LinearLayout.LayoutParams(dp(76),dp(36)));panelsRow.addView(action("Bagageiro",27),new LinearLayout.LayoutParams(dp(76),dp(36)));buttons.addView(panelsRow);
   FrameLayout.LayoutParams bp=new FrameLayout.LayoutParams(dp(156),-2,Gravity.RIGHT|Gravity.BOTTOM);bp.setMargins(0,0,dp(10),dp(10));root.addView(buttons,bp);
   LinearLayout top=new LinearLayout(this);topControls=top;top.addView(action("Pausa",0));top.addView(action("Dia/noite",4));top.addView(action("Zoom",6));top.addView(action("Reiniciar",5));top.addView(action("Som",10));top.addView(action("Mapa",11));
   FrameLayout.LayoutParams tp=new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER_HORIZONTAL|Gravity.TOP);tp.topMargin=dp(12);root.addView(top,tp);
@@ -117,6 +119,10 @@ public class MainActivity extends Activity {
    case KeyEvent.KEYCODE_J:if(down)gl.queueEvent(()->nativeToggle(17));return true;
    case KeyEvent.KEYCODE_C:if(down)gl.queueEvent(()->nativeToggle(18));return true;
    case KeyEvent.KEYCODE_SPACE:case KeyEvent.KEYCODE_BUTTON_R2:fire=down;break;
+   case KeyEvent.KEYCODE_B:if(down)gl.queueEvent(()->nativeToggle(25));return true;
+   case KeyEvent.KEYCODE_H:if(down)gl.queueEvent(()->nativeToggle(26));return true;
+   case KeyEvent.KEYCODE_T:if(down)gl.queueEvent(()->nativeToggle(27));return true;
+   case KeyEvent.KEYCODE_G:if(down)gl.queueEvent(()->nativeToggle(28));return true;
    case KeyEvent.KEYCODE_F:if(down)gl.queueEvent(()->nativeToggle(1));return true;
    case KeyEvent.KEYCODE_E:if(down)gl.queueEvent(()->nativeToggle(7));return true;
    case KeyEvent.KEYCODE_R:if(down)gl.queueEvent(()->nativeToggle(2));return true;
