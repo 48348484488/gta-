@@ -38,6 +38,9 @@ for family,(base,cyl,rough) in enumerate(profiles):
             intake=math.sin(2*math.pi*cycles*2*t+rough*math.sin(2*math.pi*7*t))
             val=math.tanh(pulse*(.62+.20*loaded)+rough*(.18*firing+.35*texture)+(.06+.13*loaded)*intake)
             result.append(round(val*32767*.30))
+        peak=max(map(abs,result))
+        assert 0<peak<32767 and len(result)==44100
+        assert abs(result[0]-result[-1])<=max(abs(a-b) for a,b in zip(result,result[1:])), 'Engine loop seam discontinuity'
         with wave.open(str(out/f'engine_{family}_{loaded}.wav'),'wb') as f:
             f.setparams((1,2,rate,0,'NONE','not compressed'));f.writeframes(struct.pack('<'+'h'*len(result),*result))
 print('Generated 8 seamless procedural engine loops (4 families, idle/load)')
