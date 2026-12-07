@@ -38,8 +38,8 @@ public class MainActivity extends Activity {
    BitmapFactory.Options o=new BitmapFactory.Options();o.inScaled=false;
    Bitmap b=BitmapFactory.decodeStream(s,null,o);if(b==null)return 0;
    int[] id=new int[1];g.glGenTextures(1,id,0);g.glBindTexture(GL10.GL_TEXTURE_2D,id[0]);
-   g.glTexParameterf(GL10.GL_TEXTURE_2D,GL10.GL_TEXTURE_MIN_FILTER,GL10.GL_NEAREST);
-   g.glTexParameterf(GL10.GL_TEXTURE_2D,GL10.GL_TEXTURE_MAG_FILTER,GL10.GL_NEAREST);
+   g.glTexParameterf(GL10.GL_TEXTURE_2D,GL10.GL_TEXTURE_MIN_FILTER,GL10.GL_LINEAR);
+   g.glTexParameterf(GL10.GL_TEXTURE_2D,GL10.GL_TEXTURE_MAG_FILTER,GL10.GL_LINEAR);
    g.glTexParameterf(GL10.GL_TEXTURE_2D,GL10.GL_TEXTURE_WRAP_S,GL10.GL_CLAMP_TO_EDGE);
    g.glTexParameterf(GL10.GL_TEXTURE_2D,GL10.GL_TEXTURE_WRAP_T,GL10.GL_CLAMP_TO_EDGE);
    GLUtils.texImage2D(GL10.GL_TEXTURE_2D,0,b,0);b.recycle();return id[0];
@@ -48,7 +48,7 @@ public class MainActivity extends Activity {
  int[] rigTextures(GL10 g){
   ArrayList<Integer> list=new ArrayList<>();java.util.HashMap<String,Integer> cache=new java.util.HashMap<>();
   try(BufferedReader reader=new BufferedReader(new InputStreamReader(getAssets().open("original_names.txt")))){
-   String line;while((line=reader.readLine())!=null){Integer id=cache.get(line);if(id==null){id=texture(g,line);cache.put(line,id);}list.add(id);}android.util.Log.i("GTA","Textures: "+list.size()+" logical / "+cache.size()+" unique");
+   String line;while((line=reader.readLine())!=null){Integer id=cache.get(line);if(id==null){id=(line.startsWith("arch_")||line.equals("market_brand"))?texture(g,line):0;cache.put(line,id);}list.add(id);}android.util.Log.i("GTA","Textures: "+list.size()+" logical / "+cache.size()+" unique");
   }catch(Exception e){android.util.Log.e("GTA","Original sprite atlas",e);}
   int[] ids=new int[list.size()];for(int i=0;i<ids.length;i++)ids[i]=list.get(i);
   return ids;
@@ -86,26 +86,38 @@ public class MainActivity extends Activity {
     }
    }
   });
-  FrameLayout root=new FrameLayout(this);root.addView(gl);
+  FrameLayout root=new FrameLayout(this);root.setMotionEventSplittingEnabled(true);root.addView(gl);
   hud=new NativeHud(this);root.addView(hud,new FrameLayout.LayoutParams(-1,-1));
   View pad=new View(this);pad.setContentDescription("Joystick");joystick=pad;android.graphics.drawable.GradientDrawable circle=new android.graphics.drawable.GradientDrawable();circle.setShape(1);circle.setColor(0x66334455);circle.setStroke(dp(2),0x99ffffff);pad.setBackground(circle);
   FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(dp(112),dp(112),Gravity.BOTTOM|Gravity.LEFT);p.setMargins(dp(18),0,0,dp(18));root.addView(pad,p);
-  pad.setOnTouchListener((v,e)->{int a=e.getActionMasked();if(a==MotionEvent.ACTION_UP||a==MotionEvent.ACTION_CANCEL){x=y=0;}else{
+  pad.setOnTouchListener((v,e)->{int a=e.getActionMasked();if(a==MotionEvent.ACTION_UP||a==MotionEvent.ACTION_CANCEL){x=y=0;run=false;}else{
    x=Math.max(-1,Math.min(1,(e.getX()-v.getWidth()/2f)/(v.getWidth()/2f)));
    y=Math.max(-1,Math.min(1,(e.getY()-v.getHeight()/2f)/(v.getHeight()/2f)));
+   run=Math.hypot(x,y)>.91;
   }send();return true;});
   LinearLayout buttons=new LinearLayout(this);gameControls=buttons;buttons.setOrientation(LinearLayout.VERTICAL);
-  for(int k=0;k<3;k++){LinearLayout row=new LinearLayout(this);row.addView(k==0?hold("Correr",0):k==1?action("Carro",1):action("Usar",7),new LinearLayout.LayoutParams(dp(76),dp(36)));row.addView(k==0?hold("Atirar",2):k==1?action("Arma",3):action("Recarga",2),new LinearLayout.LayoutParams(dp(76),dp(36)));buttons.addView(row);}
-  LinearLayout postureRow=new LinearLayout(this);postureRow.addView(action("Pular",17),new LinearLayout.LayoutParams(dp(76),dp(36)));postureRow.addView(action("Agachar",18),new LinearLayout.LayoutParams(dp(76),dp(36)));buttons.addView(postureRow);
-  LinearLayout cameraRow=new LinearLayout(this);cameraRow.addView(action("Câmera",19),new LinearLayout.LayoutParams(dp(76),dp(36)));cameraRow.addView(action("Girar",23),new LinearLayout.LayoutParams(dp(76),dp(36)));buttons.addView(cameraRow);
-  LinearLayout vehicleRow=new LinearLayout(this);vehicleRow.addView(action("Cabine",25),new LinearLayout.LayoutParams(dp(76),dp(36)));vehicleRow.addView(action("Porta",28),new LinearLayout.LayoutParams(dp(76),dp(36)));buttons.addView(vehicleRow);
-  LinearLayout panelsRow=new LinearLayout(this);panelsRow.addView(action("Capô",26),new LinearLayout.LayoutParams(dp(76),dp(36)));panelsRow.addView(action("Bagageiro",27),new LinearLayout.LayoutParams(dp(76),dp(36)));buttons.addView(panelsRow);
-  FrameLayout.LayoutParams bp=new FrameLayout.LayoutParams(dp(156),-2,Gravity.RIGHT|Gravity.BOTTOM);bp.setMargins(0,0,dp(10),dp(10));root.addView(buttons,bp);
-  LinearLayout top=new LinearLayout(this);topControls=top;top.addView(action("Pausa",0));top.addView(action("Dia/noite",4));top.addView(action("Zoom",6));top.addView(action("Reiniciar",5));top.addView(action("Som",10));top.addView(action("Mapa",11));
-  FrameLayout.LayoutParams tp=new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER_HORIZONTAL|Gravity.TOP);tp.topMargin=dp(12);root.addView(top,tp);
-  gl.setOnTouchListener((v,e)->{if(e.getActionMasked()==MotionEvent.ACTION_DOWN||e.getActionMasked()==MotionEvent.ACTION_MOVE){float ax=e.getX()-v.getWidth()/2f,ay=e.getY()-v.getHeight()/2f;gl.queueEvent(()->nativeAim(ax,ay));return true;}if(e.getActionMasked()==MotionEvent.ACTION_UP||e.getActionMasked()==MotionEvent.ACTION_CANCEL)gl.queueEvent(()->nativeReleaseAim());return true;});
+  LinearLayout row=new LinearLayout(this);
+  row.addView(action("Usar",29),new LinearLayout.LayoutParams(dp(74),dp(48)));
+  row.addView(action("Pular",17),new LinearLayout.LayoutParams(dp(66),dp(48)));buttons.addView(row);
+  LinearLayout combat=new LinearLayout(this);combat.addView(hold("Atirar",2),new LinearLayout.LayoutParams(dp(74),dp(54)));
+  Button extra=new Button(this);styleButton(extra,"⋯");extra.setContentDescription("Mais ações");
+  extra.setOnClickListener(v->{PopupMenu m=new PopupMenu(this,extra);String[] names={"Arma","Recarga","Agachar","Porta","Capô","Bagageiro"};int[] codes={3,2,18,28,26,27};for(int i=0;i<names.length;i++)m.getMenu().add(0,i,i,names[i]);m.setOnMenuItemClickListener(item->{int code=codes[item.getItemId()];gl.queueEvent(()->nativeToggle(code));return true;});m.show();});
+  combat.addView(extra,new LinearLayout.LayoutParams(dp(66),dp(54)));buttons.addView(combat);
+  FrameLayout.LayoutParams bp=new FrameLayout.LayoutParams(-2,-2,Gravity.RIGHT|Gravity.BOTTOM);bp.setMargins(0,0,dp(14),dp(14));root.addView(buttons,bp);
+  LinearLayout top=new LinearLayout(this);topControls=top;top.addView(action("Ⅱ",0));
+  FrameLayout.LayoutParams tp=new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER_HORIZONTAL|Gravity.TOP);tp.topMargin=dp(8);root.addView(top,tp);
+  gl.setOnTouchListener(new View.OnTouchListener(){
+   float lastX,lastY;int pointer=-1;
+   public boolean onTouch(View v,MotionEvent e){
+    int a=e.getActionMasked(),index=e.getActionIndex();
+    if(a==MotionEvent.ACTION_DOWN){pointer=e.getPointerId(index);lastX=e.getX(index);lastY=e.getY(index);return true;}
+    if(a==MotionEvent.ACTION_MOVE&&pointer>=0){int i=e.findPointerIndex(pointer);if(i<0)return true;float nx=e.getX(i),ny=e.getY(i),dx=nx-lastX,dy=ny-lastY;lastX=nx;lastY=ny;gl.queueEvent(()->nativeAim(dx,dy));return true;}
+    if(a==MotionEvent.ACTION_UP||a==MotionEvent.ACTION_CANCEL||(a==MotionEvent.ACTION_POINTER_UP&&e.getPointerId(index)==pointer)){pointer=-1;return true;}
+    return true;
+   }
+  });
   LinearLayout title=new LinearLayout(this);title.addView(action("Jogar Agora",13));titleControls=title;FrameLayout.LayoutParams titleP=new FrameLayout.LayoutParams(-2,-2,Gravity.LEFT|Gravity.BOTTOM);titleP.setMargins(dp(32),0,0,dp(50));root.addView(title,titleP);
-  LinearLayout pause=new LinearLayout(this);pause.addView(action("Continuar",0));pause.addView(action("Reiniciar",15));pause.addView(action("Visual 2D/3D",12));pause.addView(action("Voltar ao Menu",14));pauseControls=pause;FrameLayout.LayoutParams modalP=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);modalP.bottomMargin=dp(40);root.addView(pause,modalP);
+  LinearLayout pause=new LinearLayout(this);pause.addView(action("Continuar",0));pause.addView(action("Reiniciar",15));pause.addView(action("Som",10));pause.addView(action("Mapa",11));pause.addView(action("Voltar ao Menu",14));pauseControls=pause;FrameLayout.LayoutParams modalP=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);modalP.bottomMargin=dp(40);root.addView(pause,modalP);
   LinearLayout end=new LinearLayout(this);end.addView(action("Jogar Novamente",15));end.addView(action("Menu",14));endControls=end;FrameLayout.LayoutParams endP=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);endP.bottomMargin=dp(40);root.addView(end,endP);
   gameControls.setVisibility(View.GONE);joystick.setVisibility(View.GONE);topControls.setVisibility(View.GONE);pauseControls.setVisibility(View.GONE);endControls.setVisibility(View.GONE);
   setContentView(root);root.setFocusableInTouchMode(true);root.requestFocus();
@@ -117,12 +129,9 @@ public class MainActivity extends Activity {
    case KeyEvent.KEYCODE_A: case KeyEvent.KEYCODE_DPAD_LEFT:x=down?-1:(x<0?0:x);break;
    case KeyEvent.KEYCODE_D: case KeyEvent.KEYCODE_DPAD_RIGHT:x=down?1:(x>0?0:x);break;
    case KeyEvent.KEYCODE_SHIFT_LEFT:run=down;break;
-   case KeyEvent.KEYCODE_V:if(down)gl.queueEvent(()->nativeToggle(19));return true;
-   case KeyEvent.KEYCODE_Q:if(down)gl.queueEvent(()->nativeToggle(23));return true;
    case KeyEvent.KEYCODE_J:if(down)gl.queueEvent(()->nativeToggle(17));return true;
    case KeyEvent.KEYCODE_C:if(down)gl.queueEvent(()->nativeToggle(18));return true;
    case KeyEvent.KEYCODE_SPACE:case KeyEvent.KEYCODE_BUTTON_R2:fire=down;break;
-   case KeyEvent.KEYCODE_B:if(down)gl.queueEvent(()->nativeToggle(25));return true;
    case KeyEvent.KEYCODE_H:if(down)gl.queueEvent(()->nativeToggle(26));return true;
    case KeyEvent.KEYCODE_T:if(down)gl.queueEvent(()->nativeToggle(27));return true;
    case KeyEvent.KEYCODE_G:if(down)gl.queueEvent(()->nativeToggle(28));return true;
