@@ -74,6 +74,25 @@ template<class Emit> void body(Kind kind,Emit emit){
  if(kind==Kind::Police||kind==Kind::Swat||kind==Kind::Ambulance)b(-4,-W*.30f,top,8,W*.60f,3,Mat::Signal);
  if(kind==Kind::Taxi)b(-3,-5,top,6,10,3,Mat::Signal);
 }
+// Cabin fixtures use the same driver-side seat position as vehicle_access.
+struct Cabin {float wheelX,wheelY,wheelZ,wheelRadius,eyeX,eyeY,eyeZ;};
+inline Cabin cabin(Kind k){
+ auto s=spec(k);
+ if(k==Kind::Moto)return {11,0,23,5,-4,0,35};
+ return {s.length*.22f-8,s.width*.22f,std::min(s.roof-5,s.hood+3.5f),4.5f,-1,s.width*.22f,s.roof-3.5f};
+}
+template<class Emit> void cabinDetails(Kind k,Emit emit){
+ if(k==Kind::Moto)return;
+ auto s=spec(k);auto c=cabin(k);float front=s.length*.22f;
+ auto b=[&](float x,float y,float z,float w,float d,float h,Mat m){emit(Box{x,y,z,w,d,h,m});};
+ // Center console, gear selector, vents, instrument cluster and steering column.
+ b(-5,-2.5f,9,front-3,5,3,Mat::Dark);
+ b(4,-.9f,12,2,1.8f,3,Mat::Metal);b(3.5f,-1.4f,15,3,2.8f,1.5f,Mat::Dark);
+ b(front-5,-s.width*.32f,s.hood-1,1,s.width*.22f,1.5f,Mat::Metal);
+ b(front-6,c.wheelY-5,s.hood,2,10,2.5f,Mat::Dark);
+ b(c.wheelX,c.wheelY-1,c.wheelZ-1,front-c.wheelX-2,2,2,Mat::Metal);
+ b(front-3,-s.width*.36f,10,1,s.width*.25f,1,Mat::Metal);
+}
 struct Lid {float x,y,z,length,width;int direction;};
 template<class Emit> void lids(Kind kind,Emit emit){
  if(kind==Kind::Moto)return;
