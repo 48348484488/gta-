@@ -16,6 +16,9 @@
 #include "lighting.hpp"
 #include "camera3d.hpp"
 #include "market3d.hpp"
+#include "adrian_mesh.hpp"
+#include <android/asset_manager.h>
+#include <android/asset_manager_jni.h>
 #include <android/log.h>
 namespace {
 port::Game game;const port::TrafficGeometry trafficArt;port::Input input;port::FixedClock sim;int W=1,H=1;bool started=false;port::Menu menu;float tour=0;float zoom=1.48f,viewX=0,viewY=0,viewW=1,viewH=1,fps=0,perfTime=0;int perfFrames=0,totalFrames=0;bool showMap=true,showRig=false,articulatedMode=true,rigLogged=false,firePending=false;float telemetryTime=0;int reportedAmmo=-1;skeleton::Ragdoll ragdoll;animation::Clock animClock;rigvisual::Direction rigDirection;camera3d::Camera followCam;camera3d::Follow followState;bool perspectiveMode=true,perspectiveActive=false,cameraLogged=false;float cameraYaw=camera3d::pi;std::vector<GLuint> tex;auto last=std::chrono::steady_clock::now();
@@ -187,6 +190,45 @@ void marketExterior3(const original::Building& b){
  for(int i=0;i<2;++i){glPushMatrix();glTranslatef((i?89.f:-89.f)*marketOpening,0,0);drawMarketMesh(doors[i]);glPopMatrix();}
  glPopMatrix();color(1,1,1);
 }
+adrianmesh::Cache adrianCache;
+bool adrianLogged=false;
+bool drawAdrianMesh(float heading){
+ int id=original::adrianMeshTexture;
+ if(!adrianCache.count()||id<0||id>=int(tex.size())||!tex[id])return false;
+ const float motion=std::clamp(animClock.speed/175.f,0.f,1.f);
+ auto v=adrianCache.sample(animClock.phase,motion);
+ if(!v)return false;
+ const auto count=adrianCache.count();
+ static std::vector<GLubyte> colors;colors.resize(std::size_t(count)*4);
+ const float hit=game.hitFlash>0?.65f:1.f;
+ for(unsigned i=0;i<count;++i){
+  float light=std::clamp(v[i].light,0.f,1.f);
+  colors[4*i]=GLubyte(light*255);colors[4*i+1]=colors[4*i+2]=GLubyte(light*hit*255);colors[4*i+3]=255;
+ }
+ // Ground shadow and opaque solid mesh. Coordinates use forward/side/up.
+ const float ground=marketInteriorActive()?.28f:.15f;
+ GLfloat shadow[3*18]={game.x,game.y,ground};
+ for(int i=0;i<=16;++i){float a=2*camera3d::pi*i/16;shadow[3*(i+1)]=game.x+6*std::cos(a);shadow[3*(i+1)+1]=game.y+4.5f*std::sin(a);shadow[3*(i+1)+2]=ground;}
+ glDisable(GL_ALPHA_TEST);glDepthMask(GL_FALSE);color(0,0,0,.28f);
+ glVertexPointer(3,GL_FLOAT,0,shadow);glDrawArrays(GL_TRIANGLE_FAN,0,18);
+ glDepthMask(GL_TRUE);glEnable(GL_ALPHA_TEST);
+ glPushMatrix();glTranslatef(game.x,game.y,ground+.12f);
+ glRotatef(heading*180.f/camera3d::pi,0,0,1);
+ constexpr float modelScale=38.f/171.55f;
+ glScalef(modelScale,modelScale,modelScale);
+ auto m=original::textures[id];
+ glMatrixMode(GL_TEXTURE);glPushMatrix();glLoadIdentity();glScalef(float(m.w)/m.tw,float(m.h)/m.th,1);glMatrixMode(GL_MODELVIEW);
+ glEnable(GL_TEXTURE_2D);glBindTexture(GL_TEXTURE_2D,tex[id]);
+ glEnableClientState(GL_TEXTURE_COORD_ARRAY);glEnableClientState(GL_COLOR_ARRAY);
+ glVertexPointer(3,GL_FLOAT,sizeof(adrianmesh::Vertex),&v[0].x);
+ glTexCoordPointer(2,GL_FLOAT,sizeof(adrianmesh::Vertex),&v[0].u);
+ glColorPointer(4,GL_UNSIGNED_BYTE,0,colors.data());
+ glDrawArrays(GL_TRIANGLES,0,GLsizei(count));
+ glDisableClientState(GL_COLOR_ARRAY);glDisableClientState(GL_TEXTURE_COORD_ARRAY);glDisable(GL_TEXTURE_2D);
+ glMatrixMode(GL_TEXTURE);glPopMatrix();glMatrixMode(GL_MODELVIEW);glPopMatrix();color(1,1,1);
+ if(!adrianLogged){adrianLogged=true;__android_log_print(ANDROID_LOG_INFO,"GTA","ADRIAN_MESH_RENDER vertices=%u triangles=%u frames=17",count,count/3);}
+ return true;
+}
 bool player3(const skeleton::Pose& p,float heading,bool armed){
  float relative=heading-followState.yaw,day=1-port::night(game.clock);
  auto cs=articulated::cards(p,relative,armed,rigDirection.choose(relative),day,(port::dayHour(game.clock)-6)*rigvisual::pi/12);
@@ -274,7 +316,8 @@ void drawPerspective(){
  float reload=armed&&game.stats.reload>0?port::reloadProgress(game.stats.reload,port::weapons[game.stats.weapon].reload):-1.f;
  auto p=ragdoll.active()?ragdoll.pose():articulated::pose(game.walk,animClock.speed,armed,0,game.clock,shoot?game.cooldown/port::weapons[game.stats.weapon].cooldown:0,reload,animClock.phase,animClock.aim);
  if(!ragdoll.active()){articulated::refinePose(p,animClock.aim,reload);posture::apply(p,game.stance,armed);}
- if(!articulatedMode||!player3(p,heading,armed&&!ragdoll.active())){color(1,1,1);upright3(game.x,game.y,38,38,anim("player",heading-followState.yaw,game.moving?1:0,game.walk/18));}
+ bool meshRendered=articulatedMode&&!armed&&!ragdoll.active()&&!game.stance.jumping()&&game.stance.crouch<.001f&&!game.stance.crouchTarget&&drawAdrianMesh(heading);
+ if(!meshRendered&&(!articulatedMode||!player3(p,heading,armed&&!ragdoll.active()))){color(1,1,1);upright3(game.x,game.y,38,38,anim("player",heading-followState.yaw,game.moving?1:0,game.walk/18));}
  }}
  // Display projectile tracers at their actual approximate vertical height.
  glDisable(GL_ALPHA_TEST);glDepthMask(GL_FALSE);
@@ -290,6 +333,17 @@ bool visible(float x,float y,float cx,float cy,float vw,float vh){return x>=cx-1
 }
 extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nativeInit(JNIEnv*,jclass,jint,jint,jint){last=std::chrono::steady_clock::now();lighting::clear();totalFrames=0;if(!started){game.reset();menu.returnTitle();started=true;}glDisable(GL_DEPTH_TEST);glEnableClientState(GL_VERTEX_ARRAY);glEnable(GL_BLEND);glBlendFunc(GL_ONE,GL_ONE_MINUS_SRC_ALPHA);glClearColor(.09f,.12f,.17f,1);}
 extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nativeRig(JNIEnv*e,jclass,jintArray a){std::vector<jint> v(e->GetArrayLength(a));e->GetIntArrayRegion(a,0,v.size(),v.data());tex.assign(v.begin(),v.end());int missing=0;for(auto t:tex)if(!t)missing++;__android_log_print(ANDROID_LOG_INFO,"GTA","TEXTURES_READY %zu missing=%d",tex.size(),missing);}
+extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nativeLoadAdrian(JNIEnv* e,jclass,jobject assets){
+ if(adrianCache.count())return;
+ auto* manager=AAssetManager_fromJava(e,assets);
+ if(!manager){__android_log_print(ANDROID_LOG_WARN,"GTA","ADRIAN_MESH_FALLBACK no asset manager");return;}
+ auto* asset=AAssetManager_open(manager,"adrian_mesh.bin",AASSET_MODE_BUFFER);
+ if(!asset){__android_log_print(ANDROID_LOG_WARN,"GTA","ADRIAN_MESH_FALLBACK no mesh asset");return;}
+ auto length=AAsset_getLength(asset);
+ bool ok=length>0&&length<=21*1024*1024&&adrianCache.load(AAsset_getBuffer(asset),std::size_t(length));
+ AAsset_close(asset);
+ __android_log_print(ok?ANDROID_LOG_INFO:ANDROID_LOG_WARN,"GTA","%s vertices=%u",ok?"ADRIAN_MESH_READY":"ADRIAN_MESH_FALLBACK",adrianCache.count());
+}
 extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nativeSize(JNIEnv*,jclass,jint w,jint h){W=std::max(1,int(w));H=std::max(1,int(h));glViewport(0,0,W,H);}
 extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nativeInput(JNIEnv*,jclass,jfloat x,jfloat y,jboolean r,jboolean,jboolean f){if(f&&!input.fire)firePending=true;input={x,y,bool(r),bool(f)};}
 extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nativeAim(JNIEnv*,jclass,jfloat x,jfloat y){float wx=viewX+(x/W+.5f)*viewW,wy=viewY+(y/H+.5f)*viewH;if(perspectiveActive){camera3d::V p;if(!followCam.ground(2*x/W,-2*y/H,p))return;wx=p.x;wy=p.y;}game.setAim(std::atan2(wy-game.y,wx-game.x));}
