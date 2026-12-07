@@ -1038,6 +1038,20 @@ export function getBuildingDoorwaysAndWalls(
     }
   }
 
+  // Native 3D scale: 20 world units per metre. Narrow residential and
+  // ordinary storefront doors before the perimeter is split, so the visual
+  // doorway and collision gap always share the same measured dimensions.
+  if (floor === 1 && b.id !== 'shop-0c') {
+    const residential = b.kind === 'house' || b.kind === 'safehouse';
+    for (const d of doorways) {
+      const horizontal = d.side === 'north' || d.side === 'south';
+      const width = horizontal ? d.w : d.h;
+      const target = Math.min(width, residential ? 18 : width >= 75 ? 64 : 28);
+      if (horizontal) { d.x = d.cx - target / 2; d.w = target; }
+      else { d.y = d.cy - target / 2; d.h = target; }
+    }
+  }
+
   const wallRects: SolidObstacleRect[] = [];
   const pushHorizWall = (x0: number, x1: number, wy: number, side: 'north' | 'south') => {
     const cuts = doorways
