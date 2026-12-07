@@ -2,6 +2,7 @@
 #include <array>
 #include <algorithm>
 #include <string_view>
+#include <cmath>
 namespace vehicle3d {
 // Local coordinates: +X forward, +Y left, Z up. World units match the old
 // vehicle footprint; the exterior is a first-pass low-poly model, not a scan.
@@ -92,6 +93,26 @@ template<class Emit> void cabinDetails(Kind k,Emit emit){
  b(front-6,c.wheelY-5,s.hood,2,10,2.5f,Mat::Dark);
  b(c.wheelX,c.wheelY-1,c.wheelZ-1,front-c.wheelX-2,2,2,Mat::Metal);
  b(front-3,-s.width*.36f,10,1,s.width*.25f,1,Mat::Metal);
+}
+// Distance levels are deterministic and always preserve the active vehicle.
+enum class Detail {Near,Mid,Far};
+inline Detail detail(float distance,bool interactive){
+ if(interactive||distance<180)return Detail::Near;
+ return distance<420?Detail::Mid:Detail::Far;
+}
+template<class Emit> void simplified(Kind k,Detail lod,Emit emit){
+ auto s=spec(k);float L=s.length,W=s.width,H=s.hood;
+ auto b=[&](float x,float y,float z,float w,float d,float h,Mat m){emit(Box{x,y,z,w,d,h,m});};
+ if(k==Kind::Moto){b(-L*.36f,-W*.23f,8,L*.72f,W*.46f,8,Mat::Body);b(-L*.23f,-W*.28f,15,L*.35f,W*.56f,3,Mat::Seat);return;}
+ b(-L/2,-W/2,5,L,W,H-5,Mat::Body);
+ if(!s.open)b(-L*.23f,-W*.42f,H,L*.45f,W*.84f,s.roof-H,Mat::Glass);
+ if(!s.open)b(-L*.23f,-W*.42f,s.roof-1,L*.45f,W*.84f,1,Mat::Body);
+ if(s.open)b(-L*.2f,-W*.3f,H,L*.25f,W*.6f,3,Mat::Seat);
+ if(lod==Detail::Mid){
+  for(float y:{-W/2+2,W/2-8}){b(L/2-.6f,y,H-4,.6f,6,2.5f,Mat::Headlight);b(-L/2,y,H-4,.6f,6,2.5f,Mat::Tail);}
+ }
+ if(k==Kind::Police||k==Kind::Swat||k==Kind::Ambulance)b(-3,-W*.25f,s.roof,6,W*.5f,2,Mat::Signal);
+ if(k==Kind::Taxi)b(-3,-4,s.roof,6,8,2,Mat::Signal);
 }
 struct Lid {float x,y,z,length,width;int direction;};
 template<class Emit> void lids(Kind kind,Emit emit){
