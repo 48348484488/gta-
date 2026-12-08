@@ -360,7 +360,7 @@ void drawBuilding3(int i,int active){
  }
  drawBuildingDoors3(i,false);
 }
-bool driverView=false;
+bool driverView=false,labMode=false;unsigned labView=0;
 struct VehicleMesh3 {
  MarketMesh body,steering,pedal,needle,mid,far;
  std::array<MarketMesh,4> wheels;
@@ -767,7 +767,8 @@ void drawFirstPersonBody3(){
  float motion=game.moving?std::clamp(std::hypot(input.x,input.y),0.f,1.f):0.f;
  const auto* vertices=adrianCache.sample(game.walk/metric::m(1.45f)*2*camera3d::pi,motion,action);
  if(!vertices)return;
- static MarketMesh body;body.clear();body.reserve(adrianCache.count());
+ struct BodyVertex {float x,y,z,r,g,b,a,u,v;};static std::vector<BodyVertex> body;body.clear();body.reserve(adrianCache.count());
+ int textureId=original::adrianMeshTexture;bool textured=textureId>=0&&textureId<int(tex.size())&&tex[textureId];
  constexpr float palette[8][3]={{.72f,.49f,.35f},{.72f,.49f,.35f},{.30f,.40f,.49f},{.18f,.24f,.31f},{.22f,.21f,.19f},{.27f,.32f,.35f},{.16f,.13f,.10f},{.12f,.12f,.12f}};
  constexpr float scale=metric::unitsPerMeter/100.f;
  for(unsigned i=0;i+2<adrianCache.count();i+=3){
@@ -775,13 +776,19 @@ void drawFirstPersonBody3(){
   for(unsigned j=i;j<i+3;++j){auto v=vertices[j];
    unsigned mat=unsigned(std::clamp(int(v.u*4),0,3)+4*std::clamp(int(v.v*2),0,1));
    float light=std::clamp(v.light,.48f,1.f);
-   body.push_back({v.x*scale,v.y*scale,v.z*scale,palette[mat][0]*light,palette[mat][1]*light,palette[mat][2]*light,1});
+   body.push_back({v.x*scale,v.y*scale,v.z*scale,(textured?1.f:palette[mat][0])*light,(textured?1.f:palette[mat][1])*light,(textured?1.f:palette[mat][2])*light,1,v.u,v.v});
   }
  }
  glDisable(GL_TEXTURE_2D);glPushMatrix();
  glTranslatef(game.x,game.y,playerFloor3()+.12f+game.stance.height()*metric::jumpHeight/.48f);
  glRotatef(cameraYaw*180.f/camera3d::pi,0,0,1);
- drawMarketMesh(body);
+ if(!body.empty()){
+  glEnableClientState(GL_COLOR_ARRAY);glVertexPointer(3,GL_FLOAT,sizeof(BodyVertex),&body[0].x);glColorPointer(4,GL_FLOAT,sizeof(BodyVertex),&body[0].r);
+  if(textured){auto t=original::textures[textureId];glMatrixMode(GL_TEXTURE);glPushMatrix();glLoadIdentity();glScalef(float(t.w)/t.tw,float(t.h)/t.th,1);glMatrixMode(GL_MODELVIEW);glEnable(GL_TEXTURE_2D);glBindTexture(GL_TEXTURE_2D,tex[textureId]);glEnableClientState(GL_TEXTURE_COORD_ARRAY);glTexCoordPointer(2,GL_FLOAT,sizeof(BodyVertex),&body[0].u);}
+  glDrawArrays(GL_TRIANGLES,0,GLsizei(body.size()));
+  if(textured){glDisableClientState(GL_TEXTURE_COORD_ARRAY);glDisable(GL_TEXTURE_2D);glMatrixMode(GL_TEXTURE);glPopMatrix();glMatrixMode(GL_MODELVIEW);}
+  glDisableClientState(GL_COLOR_ARRAY);
+ }
  if(armed){
   using M=market3d::Material;
   static const auto pistol=[](){MarketMesh m;appendMarketBox(m,{0,-.35f,0,3.5f,.7f,.65f,M::Dark});appendMarketBox(m,{.3f,-.38f,-1.6f,.9f,.76f,1.6f,M::Metal});return m;}();
@@ -789,6 +796,26 @@ void drawFirstPersonBody3(){
   glPushMatrix();glTranslatef(metric::m(.47f)-action.recoil,metric::m(.07f),metric::m(1.27f)-action.crouch*metric::m(.32f));drawMarketMesh(action.longgun?smg:pistol);glPopMatrix();
  }
  glPopMatrix();
+}
+void drawVisualLab3(){
+ // Four inspection angles, one small controlled scene. Same mesh/material paths
+ // as the main game, so improvements here are directly reusable in the city.
+ static const int house=[](){for(unsigned i=0;i<std::size(original::buildings);++i)if(port::eq(original::blueprintInfo[i].kind,"house"))return int(i);return 0;}();
+ static const auto street=[](){
+  ArchitectureBatches m;auto surface=[&](int id,building3d::Rect q,float z,market3d::Material material){MarketMesh v;appendMarketBox(v,{q.x,q.y,z,q.w,q.h,.2f,material});texturedArchitecture(m[id],v);};
+  surface(7,{-420,-130,840,260},-.2f,market3d::Material::Dark);
+  surface(8,{-420,-210,840,80},0,market3d::Material::Tile);
+  surface(8,{-420,130,840,80},0,market3d::Material::Tile);
+  return m;
+ }();
+ drawArchitecture(street);
+ color(.28f,.36f,.23f);floor3(-500,210,1000,340,-.4f);floor3(-500,-550,1000,340,-.4f);
+ color(.86f,.84f,.65f);for(int x=-400;x<400;x+=52)floor3(x,-1,29,2,.07f);
+ auto b=original::buildings[house];glPushMatrix();glTranslatef(80-b.x-b.w*.5f,150-b.y,0);drawBuilding3(house,-1);glPopMatrix();
+ if(!game.cars.empty()){auto car=game.cars.front();car.v.x=-14;car.v.y=36;car.v.angle=.12f;car.v.speed=0;car.dead=false;drawVehicle3(car,vehicle3d::Detail::Near);drawVehicleGlass3(car);}
+ if(!game.peds.empty()){auto p=game.peds.front();p.x=44;p.y=35;p.angle=-camera3d::pi/2;p.hp=100;p.moving=false;p.state=0;drawNpc3(p,true);}
+ for(float x:{-170.f,215.f}){glPushMatrix();glTranslatef(x,145,.12f);drawMarketMesh(streetMeshes3()[unsigned(urban3d::Kind::Palm)]);glPopMatrix();}
+ glDisable(GL_DEPTH_TEST);glDisable(GL_FOG);glDepthMask(GL_TRUE);
 }
 void drawPerspective(){
  float darkness=port::night(game.clock);glClearColor(.38f*(1-.82f*darkness),.53f*(1-.78f*darkness),.64f*(1-.65f*darkness),1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
@@ -798,6 +825,7 @@ void drawPerspective(){
  glMatrixMode(GL_MODELVIEW);auto m=followCam.matrix();glLoadMatrixf(m.data());
  auto sunlight=WorldV{-.55f,-.32f,.77f};modern::r.sunDir={camera3d::dot(followCam.right,sunlight),camera3d::dot(followCam.up,sunlight),-camera3d::dot(followCam.forward,sunlight)};modern::r.daylight=1.f-darkness;
  glEnable(GL_DEPTH_TEST);glDepthFunc(GL_LEQUAL);glDepthMask(GL_TRUE);glEnable(GL_ALPHA_TEST);glAlphaFunc(GL_GREATER,.5f);
+ if(labMode){drawVisualLab3();return;}
  auto nearPlayer=[&](float x,float y,float r=0){return std::abs(x-game.x)<900+r&&std::abs(y-game.y)<900+r;};
  color(.18f,.24f,.22f);floor3(0,0,city::width,city::height,-.5f);
  color(.26f,.34f,.23f);floor3(0,0,city::width,city::height,0);
@@ -886,9 +914,11 @@ extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nat
  auto p=menu.phase(game.stats.health);
  auto clear=[](){input={};firePending=false;game.releaseAim();sim.reset();};
  auto logStart=[](){driverView=false;followState.reset();cameraYaw=game.angle;cameraPitch=carLook=0;cameraLogged=false;rigDirection.reset();animClock.reset(game.walk);telemetryTime=0;reportedAmmo=game.stats.pistol;__android_log_print(ANDROID_LOG_INFO,"GTA","GAMEPLAY_START x=%.2f y=%.2f ammo=%d",game.x,game.y,game.stats.pistol);};
- if(a==13){clear();ragdoll.reset();rigLogged=false;startOutdoor();menu.start();logStart();return;}
- if(a==14){clear();game.reset();menu.returnTitle();return;}
- if(a==15||a==5){clear();ragdoll.reset();rigLogged=false;startOutdoor();menu.start();logStart();return;}
+ if(a==30){clear();game.reset();menu.start();labMode=true;labView=0;cameraPitch=0;cameraYaw=camera3d::pi/2;__android_log_print(ANDROID_LOG_INFO,"GTA","VISUAL_LAB_STARTED");return;}
+ if(labMode&&a==29){labView=(labView+1)%4;cameraPitch=0;cameraYaw=camera3d::pi/2;return;}
+ if(a==13){labMode=false;clear();ragdoll.reset();rigLogged=false;startOutdoor();menu.start();logStart();return;}
+ if(a==14){labMode=false;clear();game.reset();menu.returnTitle();return;}
+ if(a==15||a==5){labMode=false;clear();ragdoll.reset();rigLogged=false;startOutdoor();menu.start();logStart();return;}
  if(a==10){game.muted=!game.muted;return;}if(a==11){showMap=!showMap;return;}if(a==12||a==16||a==19||a==23||a==24||a==25||a==6)return;
  if(a==0){clear();menu.toggle(game.stats.health);__android_log_print(ANDROID_LOG_INFO,"GTA","PHASE_CHANGE %d elapsed=%.2f",int(menu.phase(game.stats.health)),game.stats.elapsed);return;}
  if(p!=port::Phase::Playing)return;
@@ -922,7 +952,7 @@ extern "C" JNIEXPORT jfloatArray JNICALL Java_com_urbanpixel_gtanative_MainActiv
 }
 extern "C" JNIEXPORT jintArray JNICALL Java_com_urbanpixel_gtanative_MainActivity_nativeStatus(JNIEnv* e,jclass){
  auto&s=game.stats;int hp=0,speed=0;if(game.inCar>=0){auto v=game.cars[game.inCar].v;hp=int(v.hp/std::max(1.f,v.maxHp)*100);speed=int(metric::kmh(std::abs(v.speed)));}
- int v[]={s.health,s.armor,s.money,s.wanted,game.seen?1:game.disguised?2:0,s.weapon,s.weapon?s.mag():0,port::weapons[s.weapon].mag,s.reserve,s.reload>0?int(std::clamp(1-s.reload/port::weapons[s.weapon].reload,0.f,1.f)*100):-1,s.hasSmg?1:0,int(port::dayHour(game.clock)*60),game.inCar>=0?1:0,hp,speed,game.upper,int(menu.phase(s.health)),0,game.muted?1:0,int(fps+.5f),game.bestMoney,s.kills,s.respect,s.stolen,-1,0,int(s.elapsed),articulatedMode?1:0};
+ int v[]={s.health,s.armor,s.money,s.wanted,game.seen?1:game.disguised?2:0,s.weapon,s.weapon?s.mag():0,port::weapons[s.weapon].mag,s.reserve,s.reload>0?int(std::clamp(1-s.reload/port::weapons[s.weapon].reload,0.f,1.f)*100):-1,s.hasSmg?1:0,int(port::dayHour(game.clock)*60),game.inCar>=0?1:0,hp,speed,game.upper,int(menu.phase(s.health)),0,game.muted?1:0,int(fps+.5f),game.bestMoney,s.kills,s.respect,s.stolen,-1,0,int(s.elapsed),articulatedMode?1:0,labMode?1:0};
  jintArray a=e->NewIntArray(sizeof(v)/sizeof(v[0]));e->SetIntArrayRegion(a,0,sizeof(v)/sizeof(v[0]),v);return a;
 }
 extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nativeBest(JNIEnv*,jclass,jint best){game.bestMoney=std::max(game.bestMoney,int(best));}
@@ -949,7 +979,7 @@ extern "C" JNIEXPORT jobjectArray JNICALL Java_com_urbanpixel_gtanative_MainActi
  for(int i=0;i<int(labels.size());i++){auto st=e->NewStringUTF(labels[i].c_str());e->SetObjectArrayElement(arr,i,st);e->DeleteLocalRef(st);}return arr;
 }
 extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nativeFrame(JNIEnv*,jclass){
- auto now=std::chrono::steady_clock::now();float dt=std::chrono::duration<float>(now-last).count();last=now;perfTime+=dt;perfFrames++;if(perfTime>=1){fps=perfFrames/perfTime;perfFrames=0;perfTime=0;}if(++totalFrames==120)__android_log_print(ANDROID_LOG_INFO,"GTA","RUNTIME_READY fps=%.1f",fps);auto phase=menu.phase(game.stats.health);if(phase==port::Phase::Playing)sim.advance(dt,[&](float tick){
+ auto now=std::chrono::steady_clock::now();float dt=std::chrono::duration<float>(now-last).count();last=now;perfTime+=dt;perfFrames++;if(perfTime>=1){fps=perfFrames/perfTime;perfFrames=0;perfTime=0;}if(++totalFrames==120)__android_log_print(ANDROID_LOG_INFO,"GTA","RUNTIME_READY fps=%.1f",fps);auto phase=menu.phase(game.stats.health);if(phase==port::Phase::Playing&&!labMode)sim.advance(dt,[&](float tick){
  auto controls=input;controls.fire=controls.fire||firePending;firePending=false;if(game.inCar<0){float c=std::cos(cameraYaw),s=std::sin(cameraYaw),x=controls.x,y=controls.y;controls.x=s*x-c*y;controls.y=-c*x-s*y;game.setAim(cameraYaw);}game.continuousStairs=true;game.step(controls,tick);
  if(game.inCar>=0)animClock.reset(game.walk);else animClock.step(tick,game.moving?metric::movementSpeed(std::hypot(input.x,input.y),game.running,game.stance.bend()):0.f,game.walk,game.weaponDrawn&&game.stats.weapon!=0);
  if(game.stats.health<=0&&articulatedMode&&!ragdoll.active())ragdoll.begin(articulated::pose(game.walk,0,false,0,game.clock,0),{.25f,-.5f,.1f});
@@ -957,6 +987,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nat
  if(phase==port::Phase::Playing){telemetryTime+=dt;if(reportedAmmo<0)reportedAmmo=game.stats.pistol;if(game.stats.pistol<reportedAmmo)__android_log_print(ANDROID_LOG_INFO,"GTA","FIRE_OBSERVED ammo=%d",game.stats.pistol);reportedAmmo=game.stats.pistol;}
  updateMarketDoor(dt);
  perspectiveActive=true;driverView=game.inCar>=0&&!game.access.active();
+ if(labMode){constexpr float positions[4][3]={{0,-100,33},{-65,-20,33},{35,-5,33},{90,110,33}};auto p=positions[labView];followCam.firstPerson(p[0],p[1],p[2],cameraYaw,cameraPitch,float(W)/H);drawPerspective();return;}
  if(driverView){
   auto v=game.cars[game.inCar].v;auto cabin=vehicle3d::cabin(vehicle3d::classify(v.kind));auto pos=game.carWorld(v,{cabin.eyeX,cabin.eyeY});
   cameraYaw=v.angle;followCam.firstPerson(pos.x,pos.y,cabin.eyeZ,v.angle+carLook,cameraPitch,float(W)/H);
