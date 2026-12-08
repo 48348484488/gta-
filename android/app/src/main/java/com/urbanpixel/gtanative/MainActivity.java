@@ -5,6 +5,7 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.opengl.GLSurfaceView;
 import android.opengl.GLUtils;
+import android.opengl.GLES30;
 import android.view.*;
 import android.widget.*;
 import javax.microedition.khronos.egl.EGLConfig;
@@ -37,18 +38,18 @@ public class MainActivity extends Activity {
   try(InputStream s=getAssets().open(name+".png")){
    BitmapFactory.Options o=new BitmapFactory.Options();o.inScaled=false;
    Bitmap b=BitmapFactory.decodeStream(s,null,o);if(b==null)return 0;
-   int[] id=new int[1];g.glGenTextures(1,id,0);g.glBindTexture(GL10.GL_TEXTURE_2D,id[0]);
-   g.glTexParameterf(GL10.GL_TEXTURE_2D,GL10.GL_TEXTURE_MIN_FILTER,GL10.GL_LINEAR);
-   g.glTexParameterf(GL10.GL_TEXTURE_2D,GL10.GL_TEXTURE_MAG_FILTER,GL10.GL_LINEAR);
-   g.glTexParameterf(GL10.GL_TEXTURE_2D,GL10.GL_TEXTURE_WRAP_S,GL10.GL_CLAMP_TO_EDGE);
-   g.glTexParameterf(GL10.GL_TEXTURE_2D,GL10.GL_TEXTURE_WRAP_T,GL10.GL_CLAMP_TO_EDGE);
-   GLUtils.texImage2D(GL10.GL_TEXTURE_2D,0,b,0);b.recycle();return id[0];
+   int[] id=new int[1];GLES30.glGenTextures(1,id,0);GLES30.glBindTexture(GL10.GL_TEXTURE_2D,id[0]);
+   GLES30.glTexParameterf(GL10.GL_TEXTURE_2D,GL10.GL_TEXTURE_MIN_FILTER,GLES30.GL_LINEAR_MIPMAP_LINEAR);
+   GLES30.glTexParameterf(GL10.GL_TEXTURE_2D,GL10.GL_TEXTURE_MAG_FILTER,GL10.GL_LINEAR);
+   GLES30.glTexParameterf(GL10.GL_TEXTURE_2D,GL10.GL_TEXTURE_WRAP_S,GL10.GL_CLAMP_TO_EDGE);
+   GLES30.glTexParameterf(GL10.GL_TEXTURE_2D,GL10.GL_TEXTURE_WRAP_T,GL10.GL_CLAMP_TO_EDGE);
+   GLUtils.texImage2D(GL10.GL_TEXTURE_2D,0,b,0);GLES30.glGenerateMipmap(GL10.GL_TEXTURE_2D);b.recycle();return id[0];
   }catch(Exception e){android.util.Log.e("GTA","Texture "+name,e);return 0;}
  }
  int[] rigTextures(GL10 g){
   ArrayList<Integer> list=new ArrayList<>();java.util.HashMap<String,Integer> cache=new java.util.HashMap<>();
   try(BufferedReader reader=new BufferedReader(new InputStreamReader(getAssets().open("original_names.txt")))){
-   String line;while((line=reader.readLine())!=null){Integer id=cache.get(line);if(id==null){id=(line.startsWith("arch_")||line.equals("market_brand"))?texture(g,line):0;cache.put(line,id);}list.add(id);}android.util.Log.i("GTA","Textures: "+list.size()+" logical / "+cache.size()+" unique");
+   String line;while((line=reader.readLine())!=null){Integer id=cache.get(line);if(id==null){id=(line.startsWith("arch_")||line.equals("market_brand")||line.equals("adrian_mesh_material"))?texture(g,line):0;cache.put(line,id);}list.add(id);}android.util.Log.i("GTA","Textures: "+list.size()+" logical / "+cache.size()+" unique");
   }catch(Exception e){android.util.Log.e("GTA","Original sprite atlas",e);}
   int[] ids=new int[list.size()];for(int i=0;i<ids.length;i++)ids[i]=list.get(i);
   return ids;
@@ -67,7 +68,7 @@ public class MainActivity extends Activity {
  }
  @Override public void onCreate(Bundle saved){
   super.onCreate(saved);bestSaved=getPreferences(MODE_PRIVATE).getInt("vice_pixel_best_money",500);audio.init(this);getWindow().getDecorView().setSystemUiVisibility(5894);
-  gl=new GLSurfaceView(this);gl.setEGLContextClientVersion(1);gl.setEGLConfigChooser(8,8,8,8,16,0);gl.setPreserveEGLContextOnPause(true);
+  gl=new GLSurfaceView(this);gl.setEGLContextClientVersion(3);gl.setEGLConfigChooser(8,8,8,8,24,0);gl.setPreserveEGLContextOnPause(true);
   gl.setRenderer(new GLSurfaceView.Renderer(){
    public void onSurfaceCreated(GL10 g,EGLConfig c){nativeInit(0,0,0);nativeRig(rigTextures(g));nativeLoadAdrian(getAssets());}
    public void onSurfaceChanged(GL10 g,int w,int h){nativeSize(w,h);}
