@@ -1,5 +1,6 @@
 #include <jni.h>
 #include "renderer_es3.hpp"
+#include "world_light.hpp"
 #include <chrono>
 #include <cstdio>
 #include <vector>
@@ -184,7 +185,7 @@ float marketOpening=0;
 void updateMarketDoor(float dt){
  int id=marketIndex();if(id<0)return;auto b=original::buildings[id];
  bool near=game.inCar<0&&std::abs(game.x-b.x-b.w*.5f)<32&&std::abs(game.y-b.y-b.h)<72;
- bool opens=near&&(port::buildingOpen(id,port::dayHour(game.clock))||marketInteriorActive());
+ bool opens=near&&(game.continuousStairs||port::buildingOpen(id,port::dayHour(game.clock))||marketInteriorActive());
  marketOpening=std::clamp(marketOpening+(opens?1.f:-1.f)*std::clamp(dt,0.f,.1f)*6.f,0.f,1.f);
 }
 void marketExterior3(const original::Building& b){
@@ -818,12 +819,17 @@ void drawVisualLab3(){
  glDisable(GL_DEPTH_TEST);glDisable(GL_FOG);glDepthMask(GL_TRUE);
 }
 void drawPerspective(){
- float darkness=port::night(game.clock);glClearColor(.38f*(1-.82f*darkness),.53f*(1-.78f*darkness),.64f*(1-.65f*darkness),1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+ float darkness=port::night(game.clock),hour=port::dayHour(game.clock);
+ auto atmosphere=worldlight::at(hour,darkness);
+ glClearColor(atmosphere.sky[0],atmosphere.sky[1],atmosphere.sky[2],1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
  float near=followCam.nearZ,top=near*followCam.tanHalf,right=top*followCam.aspect;
- GLfloat haze[]={.38f*(1-.82f*darkness),.53f*(1-.78f*darkness),.64f*(1-.65f*darkness),1};glFogf(GL_FOG_MODE,GL_LINEAR);glFogf(GL_FOG_START,650.f);glFogf(GL_FOG_END,1700.f);glFogfv(GL_FOG_COLOR,haze);glEnable(GL_FOG);
+ GLfloat haze[]={atmosphere.sky[0],atmosphere.sky[1],atmosphere.sky[2],1};glFogf(GL_FOG_MODE,GL_LINEAR);glFogf(GL_FOG_START,650.f);glFogf(GL_FOG_END,1700.f);glFogfv(GL_FOG_COLOR,haze);glEnable(GL_FOG);
  glMatrixMode(GL_PROJECTION);glLoadIdentity();glFrustumf(-right,right,-top,top,near,followCam.farZ);
  glMatrixMode(GL_MODELVIEW);auto m=followCam.matrix();glLoadMatrixf(m.data());
- auto sunlight=WorldV{-.55f,-.32f,.77f};modern::r.sunDir={camera3d::dot(followCam.right,sunlight),camera3d::dot(followCam.up,sunlight),-camera3d::dot(followCam.forward,sunlight)};modern::r.daylight=1.f-darkness;
+ auto sunlight=WorldV{atmosphere.sun[0],atmosphere.sun[1],atmosphere.sun[2]};
+ auto eyeDirection=[&](WorldV v){return std::array<float,3>{camera3d::dot(followCam.right,v),camera3d::dot(followCam.up,v),-camera3d::dot(followCam.forward,v)};};
+ modern::r.sunDir=eyeDirection(sunlight);modern::r.upDir=eyeDirection({0,0,1});modern::r.sunTintColor=atmosphere.tint;modern::r.daylight=atmosphere.daylight;
+ modern::r.interiorAmbient=!labMode&&activeBuilding3()>=0?.48f:0.f;
  glEnable(GL_DEPTH_TEST);glDepthFunc(GL_LEQUAL);glDepthMask(GL_TRUE);glEnable(GL_ALPHA_TEST);glAlphaFunc(GL_GREATER,.5f);
  if(labMode){drawVisualLab3();return;}
  auto nearPlayer=[&](float x,float y,float r=0){return std::abs(x-game.x)<900+r&&std::abs(y-game.y)<900+r;};
@@ -843,6 +849,18 @@ void drawPerspective(){
    glPushMatrix();glTranslatef(p.p.x,p.p.y,.08f);drawMarketMesh(streetMeshes3()[unsigned(kind)]);glPopMatrix();
   }
  }
+ // Soft contact shadows ground nearby vehicles without an extra shadow-map pass.
+ glDisable(GL_ALPHA_TEST);glDepthMask(GL_FALSE);glDisable(GL_TEXTURE_2D);
+ for(const auto& c:game.cars){
+  float distance=port::dist(c.v.x,c.v.y,game.x,game.y);if(distance>350)continue;
+  auto spec=vehicle3d::spec(vehicle3d::classify(c.v.kind));
+  float cs=std::cos(c.v.angle),sn=std::sin(c.v.angle),alpha=.32f*std::clamp((350-distance)/90.f,0.f,1.f);
+  GLfloat vertices[54]{c.v.x,c.v.y,.075f},colors[72]{0,0,0,alpha};
+  for(int j=0;j<=16;++j){float angle=j*2*camera3d::pi/16,dx=std::cos(angle)*spec.length*.58f,dy=std::sin(angle)*spec.width*.72f;
+   int k=j+1;vertices[k*3]=c.v.x+cs*dx-sn*dy;vertices[k*3+1]=c.v.y+sn*dx+cs*dy;vertices[k*3+2]=.075f;}
+  glEnableClientState(GL_COLOR_ARRAY);glColorPointer(4,GL_FLOAT,0,colors);glVertexPointer(3,GL_FLOAT,0,vertices);glDrawArrays(GL_TRIANGLE_FAN,0,18);glDisableClientState(GL_COLOR_ARRAY);
+ }
+ glDepthMask(GL_TRUE);glEnable(GL_ALPHA_TEST);color(1,1,1);
  int vehicleNear=0,vehicleMid=0,vehicleFar=0;
  for(const auto& c:game.cars)if(nearPlayer(c.v.x,c.v.y)){
   if(!c.dead){
@@ -879,8 +897,7 @@ void drawPerspective(){
  glDisable(GL_ALPHA_TEST);glDepthMask(GL_FALSE);
  for(auto b:game.bullets)if(b.floor==game.upper&&nearPlayer(b.x,b.y)){float z=b.z*metric::unitsPerMeter+b.floor*building3d::floorHeight;GLfloat v[]={b.prevX,b.prevY,z,b.x,b.y,z};color(.95f,.8f,.32f);glVertexPointer(3,GL_FLOAT,0,v);glDrawArrays(GL_LINES,0,2);}
  glDisable(GL_DEPTH_TEST);glDisable(GL_FOG);glDepthMask(GL_TRUE);
- // Apply ambient night tint in screen space; local lights are still pending.
- auto tint=lighting::tint(game.clock);if(activeBuilding3()>=0)tint.a*=.28f;if(tint.a>.01f){glMatrixMode(GL_PROJECTION);glLoadIdentity();glOrthof(0,W,H,0,-1,1);glMatrixMode(GL_MODELVIEW);glLoadIdentity();color(tint.r*tint.a,tint.g*tint.a,tint.b*tint.a,tint.a);quad(0,0,W,H);}
+ // Night illumination is now handled in the world shader rather than a second full-screen darkening pass.
  glClearColor(.09f,.12f,.17f,1);
  if(!cameraLogged){cameraLogged=true;__android_log_print(ANDROID_LOG_INFO,"GTA","CAMERA_FIRST_PERSON fov=70 solid_world=1");}
 }

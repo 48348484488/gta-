@@ -42,6 +42,9 @@ python3 android/tools/export-audio.py
 for f in android/app/src/main/cpp/generated/{city,original,fixtures}.hpp android/app/src/main/assets/{original_names.txt,adrian_mesh.bin}; do
   [[ -s "$f" ]] || { echo "Missing export: $f" >&2; exit 1; }
 done
+echo '=== 3D door and daylight regression ==='
+g++ -std=c++17 -O2 android/tests/free_roam_realism_test.cpp -o /tmp/gta-realism-test
+/tmp/gta-realism-test | tee android-validation/realism-test.txt
 echo '=== Compile ARM64 APK ==='
 gradle -p android :app:assembleDebug --no-daemon --stacktrace
 apk=android/app/build/outputs/apk/debug/app-debug.apk

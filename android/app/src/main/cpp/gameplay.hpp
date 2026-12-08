@@ -121,7 +121,8 @@ struct Game {
   return {{px,py,hit},broken};
  }
  Position collision(float px,float py,float r,bool vehicle=false,float speed=0,float feet=0){
-  int room=playerBuilding();auto pos=resolve(px,py,r,upper&&room>=0&&!vehicle?room:-1,clock,room,true);
+  int room=playerBuilding();const bool scheduleLocks=!continuousStairs||vehicle;
+  auto pos=resolve(px,py,r,upper&&room>=0&&!vehicle?room:-1,clock,room,scheduleLocks);
   if(continuousStairs&&!upper&&!vehicle)for(unsigned i=0;i<buildingDoors.size();++i){
    auto d=original::doors[i];if(d.building<0||eq(original::buildings[d.building].id,"shop-0c")||buildingDoors[i].passable())continue;
    float dx=pos.x-std::clamp(pos.x,d.x,d.x+d.w),dy=pos.y-std::clamp(pos.y,d.y,d.y+d.h);
@@ -135,7 +136,7 @@ struct Game {
     auto spec=vehicle3d::spec(vehicle3d::classify(c.v.kind));auto shape=metric::vehicleCapsule(spec.length,spec.width);
     float fx=std::cos(c.v.angle),fy=std::sin(c.v.angle),along=std::clamp((pos.x-c.v.x)*fx+(pos.y-c.v.y)*fy,-shape.offset,shape.offset);
     float dx=pos.x-c.v.x-fx*along,dy=pos.y-c.v.y-fy*along,d=std::hypot(dx,dy),minimum=r+shape.radius;
-    if(d<minimum){float nx=d>.001f?dx/d:-fy,ny=d>.001f?dy/d:fx;auto safe=resolve(pos.x+nx*(minimum-d),pos.y+ny*(minimum-d),r,-1,clock,room,true);pos={safe.x,safe.y,true};}
+    if(d<minimum){float nx=d>.001f?dx/d:-fy,ny=d>.001f?dy/d:fx;auto safe=resolve(pos.x+nx*(minimum-d),pos.y+ny*(minimum-d),r,-1,clock,room,scheduleLocks);pos={safe.x,safe.y,true};}
    }
   }return pos;
  }
@@ -164,7 +165,8 @@ struct Game {
  }
  void updateBuildingDoors(float dt){
   for(unsigned i=0;i<buildingDoors.size();++i){auto r=original::doors[i];if(r.building<0)continue;
-   bool allowed=buildingOpen(r.building,dayHour(clock))||playerBuilding()==r.building;
+   // The 3D free-roam mode allows exploration regardless of business hours.
+   bool allowed=continuousStairs||buildingOpen(r.building,dayHour(clock))||playerBuilding()==r.building;
    bool near=!upper&&!stairTravel.active()&&inCar<0&&dist(x,y,r.x+r.w*.5f,r.y+r.h*.5f)<45;
    buildingDoors[i].update(dt,allowed,near);
   }
@@ -172,8 +174,8 @@ struct Game {
  bool requestBuildingDoor(){
   if(upper||inCar>=0||stairTravel.active())return false;
   float best=46;int pick=-1;
-  for(unsigned i=0;i<buildingDoors.size();++i){auto r=original::doors[i];float d=dist(x,y,r.x+r.w*.5f,r.y+r.h*.5f);if(d<best){best=d;pick=int(i);}}
-  if(pick<0)return false;auto r=original::doors[pick];if(!buildingOpen(r.building,dayHour(clock))&&playerBuilding()!=r.building){notify("Estabelecimento fechado");return true;}
+  for(unsigned i=0;i<buildingDoors.size();++i){auto r=original::doors[i];if(r.building<0)continue;float d=dist(x,y,r.x+r.w*.5f,r.y+r.h*.5f);if(d<best){best=d;pick=int(i);}}
+  if(pick<0)return false;auto r=original::doors[pick];if(!continuousStairs&&!buildingOpen(r.building,dayHour(clock))&&playerBuilding()!=r.building){notify("Estabelecimento fechado");return true;}
   buildingDoors[pick].requested=true;return true;
  }
 

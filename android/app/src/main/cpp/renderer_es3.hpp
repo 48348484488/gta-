@@ -44,7 +44,8 @@ in vec4 baseColor;
 in vec2 texcoord;
 uniform sampler2D albedo;
 uniform bool textured,alphaTest,world;
-uniform vec3 sunDirection,skyColor;
+uniform vec3 sunDirection,skyColor,worldUp,sunColor;
+uniform float interiorAmbient;
 uniform vec2 fogRange;
 uniform float daylight;
 out vec4 outColor;
@@ -58,11 +59,13 @@ void main(){
   if(dot(n,-eyePosition)<0.0)n=-n;
   vec3 l=normalize(sunDirection),v=normalize(-eyePosition),h=normalize(l+v);
   float diffuse=max(dot(n,l),0.0);
-  float sky=0.56+0.44*max(n.y,0.0);
-  vec3 light=vec3(0.48,0.56,0.67)*sky+vec3(1.0,0.90,0.72)*diffuse*0.68;
-  float spec=pow(max(dot(n,h),0.0),24.0)*diffuse*0.075;
+  float sky=0.55+0.45*max(dot(n,normalize(worldUp)),0.0);
+  vec3 ambient=mix(vec3(0.15,0.20,0.32),vec3(0.54,0.62,0.71),daylight)*sky;
+  ambient=max(ambient,vec3(interiorAmbient));
+  vec3 light=ambient+sunColor*diffuse*0.72*daylight;
+  float spec=pow(max(dot(n,h),0.0),32.0)*diffuse*0.04;
   vec3 linear=pow(clamp(c.rgb,0.0,1.0),vec3(2.2));
-  linear=linear*(light*(0.35+0.65*daylight))+spec*daylight;
+  linear=linear*light+spec*daylight;
   c.rgb=pow(max(linear,vec3(0)),vec3(1.0/2.2));
  }
  if(world){float f=smoothstep(fogRange.x,fogRange.y,length(eyePosition));c.rgb=mix(c.rgb,skyColor*c.a,f);}
@@ -71,14 +74,15 @@ void main(){
 )GLSL";
 struct Renderer{
  GLuint program=0,vao=0,vbo=0;
- GLint mv=-1,proj=-1,tm=-1,tex=-1,alpha=-1,world=-1,sun=-1,sky=-1,fog=-1,day=-1;
+ GLint mv=-1,proj=-1,tm=-1,tex=-1,alpha=-1,world=-1,sun=-1,sky=-1,fog=-1,day=-1,up=-1,sunTint=-1,insideLight=-1;
  Mat model=identity(),projection=identity(),texture=identity();
  std::vector<Mat> modelStack,projectionStack,textureStack;
  GLenum mode=GL_MODELVIEW;
  Attribute pos,col,uv;
  std::array<float,4> color{1,1,1,1};
  std::array<float,3> sunDir{.5f,.8f,.3f},skyColor{.5f,.65f,.8f};
- float fogStart=650,fogEnd=1700,daylight=1;
+ std::array<float,3> upDir{0,1,0},sunTintColor{1,.9f,.76f};
+ float fogStart=650,fogEnd=1700,daylight=1,interiorAmbient=0;
  bool textured=false,alphaTest=false,fogEnabled=false;
  std::vector<Vertex> staging;
  Mat& matrix(){return mode==GL_PROJECTION?projection:mode==GL_TEXTURE?texture:model;}
@@ -93,7 +97,7 @@ struct Renderer{
   program=glCreateProgram();glAttachShader(program,vs);glAttachShader(program,fs);glLinkProgram(program);glDeleteShader(vs);glDeleteShader(fs);GLint ok=0;glGetProgramiv(program,GL_LINK_STATUS,&ok);
   if(!ok){char log[4096]{};glGetProgramInfoLog(program,sizeof(log),nullptr,log);std::fprintf(stderr,"GTA link: %s\n",log);glDeleteProgram(program);program=0;return false;}
   glUseProgram(program);auto u=[&](const char* n){return glGetUniformLocation(program,n);};
-  mv=u("modelView");proj=u("projection");tm=u("textureMatrix");tex=u("textured");alpha=u("alphaTest");world=u("world");sun=u("sunDirection");sky=u("skyColor");fog=u("fogRange");day=u("daylight");glUniform1i(u("albedo"),0);
+  mv=u("modelView");proj=u("projection");tm=u("textureMatrix");tex=u("textured");alpha=u("alphaTest");world=u("world");sun=u("sunDirection");sky=u("skyColor");fog=u("fogRange");day=u("daylight");up=u("worldUp");sunTint=u("sunColor");insideLight=u("interiorAmbient");glUniform1i(u("albedo"),0);
   glGenVertexArrays(1,&vao);glGenBuffers(1,&vbo);glBindVertexArray(vao);glBindBuffer(GL_ARRAY_BUFFER,vbo);
   for(int i=0;i<3;++i)glEnableVertexAttribArray(i);
   glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,sizeof(Vertex),(void*)0);
@@ -114,7 +118,7 @@ struct Renderer{
   glUseProgram(program);glBindVertexArray(vao);glBindBuffer(GL_ARRAY_BUFFER,vbo);
   glBufferData(GL_ARRAY_BUFFER,staging.size()*sizeof(Vertex),staging.data(),GL_STREAM_DRAW);
   glUniformMatrix4fv(mv,1,GL_FALSE,model.data());glUniformMatrix4fv(proj,1,GL_FALSE,projection.data());glUniformMatrix4fv(tm,1,GL_FALSE,texture.data());
-  glUniform1i(tex,textured);glUniform1i(alpha,alphaTest);glUniform1i(world,fogEnabled);glUniform3fv(sun,1,sunDir.data());glUniform3fv(sky,1,skyColor.data());glUniform2f(fog,fogStart,fogEnd);glUniform1f(day,daylight);
+  glUniform1i(tex,textured);glUniform1i(alpha,alphaTest);glUniform1i(world,fogEnabled);glUniform3fv(sun,1,sunDir.data());glUniform3fv(sky,1,skyColor.data());glUniform2f(fog,fogStart,fogEnd);glUniform1f(day,daylight);glUniform3fv(up,1,upDir.data());glUniform3fv(sunTint,1,sunTintColor.data());glUniform1f(insideLight,interiorAmbient);
   glDrawArrays(primitive,0,count);
  }
 };
