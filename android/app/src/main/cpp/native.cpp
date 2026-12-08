@@ -1,5 +1,5 @@
 #include <jni.h>
-#include <GLES/gl.h>
+#include "renderer_es3.hpp"
 #include <chrono>
 #include <cstdio>
 #include <vector>
@@ -796,6 +796,7 @@ void drawPerspective(){
  GLfloat haze[]={.38f*(1-.82f*darkness),.53f*(1-.78f*darkness),.64f*(1-.65f*darkness),1};glFogf(GL_FOG_MODE,GL_LINEAR);glFogf(GL_FOG_START,650.f);glFogf(GL_FOG_END,1700.f);glFogfv(GL_FOG_COLOR,haze);glEnable(GL_FOG);
  glMatrixMode(GL_PROJECTION);glLoadIdentity();glFrustumf(-right,right,-top,top,near,followCam.farZ);
  glMatrixMode(GL_MODELVIEW);auto m=followCam.matrix();glLoadMatrixf(m.data());
+ auto sunlight=WorldV{-.55f,-.32f,.77f};modern::r.sunDir={camera3d::dot(followCam.right,sunlight),camera3d::dot(followCam.up,sunlight),-camera3d::dot(followCam.forward,sunlight)};modern::r.daylight=1.f-darkness;
  glEnable(GL_DEPTH_TEST);glDepthFunc(GL_LEQUAL);glDepthMask(GL_TRUE);glEnable(GL_ALPHA_TEST);glAlphaFunc(GL_GREATER,.5f);
  auto nearPlayer=[&](float x,float y,float r=0){return std::abs(x-game.x)<900+r&&std::abs(y-game.y)<900+r;};
  color(.18f,.24f,.22f);floor3(0,0,city::width,city::height,-.5f);
@@ -858,7 +859,7 @@ void drawPerspective(){
 struct Draw {float y;int kind,i;};
 bool visible(float x,float y,float cx,float cy,float vw,float vh){return x>=cx-110&&y>=cy-110&&x<=cx+vw+110&&y<=cy+vh+110;}
 }
-extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nativeInit(JNIEnv*,jclass,jint,jint,jint){last=std::chrono::steady_clock::now();lighting::clear();totalFrames=0;if(!started){game.reset();menu.returnTitle();started=true;}glDisable(GL_DEPTH_TEST);glEnableClientState(GL_VERTEX_ARRAY);glEnable(GL_BLEND);glBlendFunc(GL_ONE,GL_ONE_MINUS_SRC_ALPHA);glClearColor(.09f,.12f,.17f,1);}
+extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nativeInit(JNIEnv*,jclass,jint,jint,jint){last=std::chrono::steady_clock::now();bool ok=modern::r.init();__android_log_print(ok?ANDROID_LOG_INFO:ANDROID_LOG_ERROR,"GTA","GLES3_RENDERER ready=%d version=%s",int(ok),reinterpret_cast<const char*>(glGetString(GL_VERSION)));lighting::clear();totalFrames=0;if(!started){game.reset();menu.returnTitle();started=true;}glDisable(GL_DEPTH_TEST);glEnableClientState(GL_VERTEX_ARRAY);glEnable(GL_BLEND);glBlendFunc(GL_ONE,GL_ONE_MINUS_SRC_ALPHA);glClearColor(.09f,.12f,.17f,1);}
 extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nativeRig(JNIEnv*e,jclass,jintArray a){std::vector<jint> v(e->GetArrayLength(a));e->GetIntArrayRegion(a,0,v.size(),v.data());tex.assign(v.begin(),v.end());int missing=0;for(auto t:tex)if(!t)missing++;__android_log_print(ANDROID_LOG_INFO,"GTA","TEXTURES_READY %zu missing=%d",tex.size(),missing);}
 extern "C" JNIEXPORT void JNICALL Java_com_urbanpixel_gtanative_MainActivity_nativeLoadAdrian(JNIEnv* e,jclass,jobject assets){
  if(adrianCache.count())return;
