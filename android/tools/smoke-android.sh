@@ -46,12 +46,14 @@ tap_button() {
 wait_log 'RUNTIME_READY' 100
 wait_log 'TEXTURES_READY .*missing=0' 5
 wait_log 'AUDIO_READY 13' 15
+wait_log 'ENGINE_AUDIO_READY 8' 15
 adb exec-out screencap -p > android-smoke/title.png
 tap_button 'Jogar Agora'
 wait_log 'GAMEPLAY_START' 40
 wait_log 'PLAY_STATE' 25
 expected_rig="${EXPECTED_RIG:-approved-prototype}"
-wait_log "ARTICULATED_RENDER cards=.*shadow_triangles=720 rig=${expected_rig}" 20
+wait_log 'ADRIAN_MESH_READY vertices=7932' 20
+wait_log 'ADRIAN_MESH_RENDER vertices=7932 triangles=2644 frames=27' 20
 adb exec-out screencap -p > android-smoke/free-roam.png
 wait_log 'CAMERA_3D pitch=22 fov=50 scale=0.76' 20
 adb exec-out screencap -p > android-smoke/perspective.png
@@ -61,6 +63,7 @@ sleep 2
 adb exec-out screencap -p > android-smoke/orbit.png
 tap_button 'Agachar'
 wait_log 'POSTURE action=18 crouch=1' 20
+wait_log 'ADRIAN_3D_ACTIONS mask=1' 20
 sleep 1
 adb exec-out screencap -p > android-smoke/crouch.png
 tap_button 'Agachar'
@@ -68,6 +71,7 @@ wait_log 'POSTURE action=18 crouch=0' 20
 sleep 1
 tap_button 'Pular'
 wait_log 'POSTURE action=17 crouch=0' 20
+wait_log 'ADRIAN_3D_ACTIONS mask=3' 20
 sleep 2
 coords=$(button_bounds 'Atirar')
 read -r x y x1 y1 x2 y2 <<< "$coords"
@@ -88,6 +92,8 @@ start=re.findall(r'GAMEPLAY_START x=([\d.]+) y=([\d.]+) ammo=(\d+)',s)
 end=re.findall(r'PLAY_STATE x=([\d.]+) y=([\d.]+) ammo=(\d+)',s)
 assert start and end, 'No gameplay telemetry'
 assert 'UI_ACTION 13' in s and 'UI_HOLD 2' in s and 'FIRE_OBSERVED' in s
+masks=[int(v) for v in re.findall(r'ADRIAN_3D_ACTIONS mask=(\d+)',s)]
+assert masks and (masks[-1] & 15)==15, '3D crouch, jump, aim and recoil not all observed'
 dx=float(end[-1][0])-float(start[-1][0]);dy=float(end[-1][1])-float(start[-1][1])
 assert dx*dx+dy*dy>25, 'Joystick did not move player'
 print('Touch start, shooting and movement verified:',dx,dy)

@@ -11,6 +11,9 @@ on:
         type: choice
         options: [adrian-v10, adrian, prototype]
         default: adrian-v10
+concurrency:
+  group: native-full-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -30,7 +33,7 @@ jobs:
         run: |
           mkdir -p android-validation
           set -o pipefail
-          for suite in rigvisual vertical billboard camera; do
+          for suite in rigvisual vertical billboard camera market3d adrian_mesh adrian_ragdoll vehicle3d vehicle_access vehicle_motion vehicle_audio building3d building_access architecture urban3d road3d npc3d; do
             g++ -std=c++17 -O2 -Wall -Wextra android/tests/${suite}_test.cpp -o /tmp/${suite}_test
             /tmp/${suite}_test | tee android-validation/${suite}-test.txt
           done
@@ -58,6 +61,7 @@ jobs:
             bun android/tools/export-original.ts
           fi
           python3 android/tools/export-audio.py
+          /tmp/adrian_mesh_test android/app/src/main/assets/adrian_mesh.bin | tee android-validation/adrian-mesh-original.txt
       - name: Full articulated render integration test
         run: |
           set -o pipefail

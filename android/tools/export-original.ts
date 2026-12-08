@@ -1,8 +1,9 @@
 // Build-time only: use the original game's own pixel pipeline; Android runtime is C++.
 import { chromium } from 'playwright';
-import { mkdirSync,writeFileSync,readFileSync } from 'node:fs';
+import { mkdirSync,writeFileSync,readFileSync,existsSync,unlinkSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { CITY_BUILDINGS, getBuildingWallRect, getBuildingDepthSortY, ROAD_NODES, getLaneTargetPoint, WEAPON_SPECS, createInitialPlayerStats, getDayNightState, applyDamageToPlayer, startPlayerReload,finishPlayerReload, getBuildingOpenHours, isBuildingOpenAtHour, getBuildingStairs, extractSecondFloorObstacles, CITY_DOORWAYS, CITY_SOLID_RECTS, getIntersectionSignalPhase, getPrecinctSpawnPoint, getPrecinctRoadNodes, CITY_NAV_GRID, NAV_CELL, NAV_COLS, NAV_ROWS, getDesiredCitizenRoutineTarget, buildCornerCrosswalkTransition, ROAD_WIDTH, getCharacterDepthSortY, LANE_OFFSET, getSidewalkCorner, stepOffscreenRoadVehicle, stepOffscreenPedestrian, separatePedestrianPair, getBuildingRoomRects, getBuildingContainingPoint, stepVehiclePhysics, findSafeVehicleExit, resolveCityPropCollisions, PARTICLE_COLORS, createParticlePool, spawnBurst, stepParticles } from '../../src/gameLogic';
+import { buildAdrianMesh } from './adrian-mesh.mjs';
+import { CITY_BUILDINGS, getBuildingBlueprint, getHouseArchetype, getBuildingFloorKind, getBuildingWallMaterial, getBuildingWallRect, getBuildingDepthSortY, ROAD_NODES, getLaneTargetPoint, WEAPON_SPECS, createInitialPlayerStats, getDayNightState, applyDamageToPlayer, startPlayerReload,finishPlayerReload, getBuildingOpenHours, isBuildingOpenAtHour, getBuildingStairs, extractSecondFloorObstacles, CITY_DOORWAYS, CITY_SOLID_RECTS, getIntersectionSignalPhase, getPrecinctSpawnPoint, getPrecinctRoadNodes, CITY_NAV_GRID, NAV_CELL, NAV_COLS, NAV_ROWS, getDesiredCitizenRoutineTarget, buildCornerCrosswalkTransition, ROAD_WIDTH, getCharacterDepthSortY, LANE_OFFSET, getSidewalkCorner, stepOffscreenRoadVehicle, stepOffscreenPedestrian, separatePedestrianPair, getBuildingRoomRects, getBuildingContainingPoint, stepVehiclePhysics, findSafeVehicleExit, resolveCityPropCollisions, PARTICLE_COLORS, createParticlePool, spawnBurst, stepParticles } from '../../src/gameLogic';
 const out=resolve('android/app/src/main/assets'),gen=resolve('android/app/src/main/cpp/generated');
 mkdirSync(out,{recursive:true});mkdirSync(gen,{recursive:true});
 const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
@@ -97,14 +98,80 @@ try {
  },{atlas,strict:Boolean(override)});
  console.log('RIG ATLAS',override?'Adrian candidate':'approved prototype',expected.length,'parts, pixel scale',pixelScale);
  Object.assign(data.images,cards);
+ // Reuse original material atlases from Dot's approved standalone studio.
+ // Extract only known PNG data URLs; do not execute the HTML or depend on network assets.
+ const dotStudio=readFileSync('labs/dot/mercadinho/Studio-Mercadinho-Adrian-3D.html','utf8');
+ const brand=dotStudio.match(/'brand'\s*:\s*'(data:image\/png;base64,[A-Za-z0-9+/=]+)'/)?.[1];
+ const body=dotStudio.match(/const MAT_ADRIAN\s*=\s*'(data:image\/png;base64,[A-Za-z0-9+/=]+)'/)?.[1];
+ if(!brand||!body)throw Error('Dot material atlas missing');
+ const dotTextures=await page.evaluate(async(srcs)=>{
+  const result:Record<string,{png:string,w:number,h:number,tw:number,th:number}>={};
+  for(const [name,src] of Object.entries(srcs)){
+   const im=new Image();im.src=src;await im.decode();
+   if(im.width<128||im.height<128||im.width>2048||im.height>2048)throw Error('Dot texture dimensions '+name);
+   const canvas=document.createElement('canvas');
+   canvas.width=2**Math.ceil(Math.log2(im.width));canvas.height=2**Math.ceil(Math.log2(im.height));
+   canvas.getContext('2d')!.drawImage(im,0,0);
+   result[name]={png:canvas.toDataURL('image/png').split(',')[1],w:im.width,h:im.height,tw:canvas.width,th:canvas.height};
+  }
+  return result;
+ },{market_brand:brand,adrian_mesh_material:body});
+ Object.assign(data.images,dotTextures);
+ const adrianMesh=buildAdrianMesh();
+ writeFileSync(out+'/adrian_mesh.bin',adrianMesh);
+ console.log('ADRIAN MESH',adrianMesh.readUInt32LE(8),'frames',adrianMesh.readUInt32LE(12),'vertices',adrianMesh.length,'bytes');
+ console.log('DOT MATERIALS',Object.keys(dotTextures).join(','));
+
+ // Seamless 128px surface maps, generated at build time (no external assets).
+ const architectureTextures=await page.evaluate(()=>{
+  const images:Record<string,{png:string,w:number,h:number,tw:number,th:number}>={};
+  for(const name of ['brick','plaster','stone','metal','wood','tile','roof','asphalt','concrete']){
+   const n=128,c=document.createElement('canvas');c.width=c.height=n;
+   const ctx=c.getContext('2d')!,im=ctx.createImageData(n,n);
+   for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+    const a=2*Math.PI*x/n,b=2*Math.PI*y/n;
+    const grain=7*Math.sin(29*a+11*b)+4*Math.sin(43*a-37*b)+3*Math.sin(57*a+61*b);
+    let shade=230+grain;
+    if(name==='brick'){const row=Math.floor(y/16),xx=(x+(row%2)*16)%32;shade=(y%16<2||xx<2?145:231+9*Math.sin(row*1.7+Math.floor((x+(row%2)*16)/32)*2.4))+grain*.55;}
+    else if(name==='wood')shade=222+13*Math.sin(12*a+1.8*Math.sin(3*b))+8*Math.sin(34*a+2*Math.sin(b))-(x%32<2?54:0)+grain*.45;
+    else if(name==='tile')shade=(x%32<2||y%32<2?143:238)+grain*.35;
+    else if(name==='stone')shade=225+18*Math.sin(2*a+3*b+Math.sin(4*a))+grain*.5;
+    else if(name==='metal')shade=223+11*Math.sin(16*b)+grain*.3;
+    else if(name==='asphalt')shade=195+grain*1.6+12*Math.sin(17*a+19*b)*Math.cos(31*a-23*b);
+    else if(name==='concrete')shade=(x%64<2||y%64<2?172:235)+grain*.7;
+    else if(name==='roof')shade=(y%16<2||x%16<1?155:211+22*Math.sin(2*Math.PI*(x%16)/16))+grain*.45;
+    const k=(y*n+x)*4;im.data[k]=im.data[k+1]=im.data[k+2]=Math.max(0,Math.min(255,Math.round(shade)));im.data[k+3]=255;
+   }
+   ctx.putImageData(im,0,0);images['arch_'+name]={png:c.toDataURL('image/png').split(',')[1],w:n,h:n,tw:n,th:n};
+  }
+  return images;
+ });
+ Object.assign(data.images,architectureTextures);
  const texKeys=Object.keys(data.images);const idx=(s:string)=>texKeys.indexOf(s);
  if(!data.anims.player?.down_idle?.length||data.vehicles.length<50||data.pedestrians.length<100)throw Error('Incomplete original export');
+ // Delete old generated sprite PNGs on repeat builds, not unrelated assets.
+ const previous=out+'/original_names.txt';
+ if(existsSync(previous))for(const name of readFileSync(previous,'utf8').split(/\r?\n/)){
+  if(/^[A-Za-z0-9_-]+$/.test(name)&&!name.startsWith('arch_')&&name!=='market_brand'&&name!=='adrian_mesh_material'){
+   const p=out+'/'+name+'.png';if(existsSync(p))unlinkSync(p);
+  }
+ }
+ if(existsSync(out+'/hud_rico.png'))unlinkSync(out+'/hud_rico.png');
  const unique=new Map<string,string>(), aliases:string[]=[];
- for(const name of texKeys){const t=data.images[name],key=t.w+':'+t.h+':'+t.png;let canonical=unique.get(key);if(!canonical){canonical=name;unique.set(key,name);writeFileSync(out+'/'+name+'.png',Buffer.from(t.png,'base64'));}aliases.push(canonical);}
+ // Keep logical texture IDs stable for legacy generated metadata, but do not
+ // package legacy pixel sprites. Only physical 3D surface maps are emitted.
+ for(const name of texKeys){
+  if(!name.startsWith('arch_')&&name!=='market_brand'&&name!=='adrian_mesh_material'){aliases.push('__unused_legacy_texture__');continue;}
+  const t=data.images[name];
+  writeFileSync(out+'/'+name+'.png',Buffer.from(t.png,'base64'));
+  unique.set(name,name);aliases.push(name);
+ }
  writeFileSync(out+'/original_names.txt',aliases.join('\n')+'\n');
  console.log('TEXTURE DEDUP',texKeys.length,'logical',unique.size,'unique');
  let h='#pragma once\nnamespace original {\nstruct Tex {int w,h,tw,th;};\nstruct Tile {int tex;float x,y,w,h;};\nstruct Building {const char* id;float x,y,w,h,sort;int roof,closed,inside,upper;};\nstruct Anim {const char* key;int d,s,frame,tex;};\nstruct Vehicle {int id;const char* kind;float x,y,angle,speed,maxSpeed,hp,maxHp;int driver,prev,next,tex,wreck;};\nstruct Ped {int id;const char* kind;float x,y,hp;const char* anim;int block,corner;float speed=55;int mag=12;float reload=1.5f;float homeX=0,homeY=0,homeR=0;int patrol=1;float radius=15;int strafe=1;};\nstruct Prop {const char* kind;float x,y;int tex;float radius=9;};\nstruct Pickup {const char* kind;float x,y;int amount,tex;float bob=0;};\nstruct Node {float x,y;int neighbors[4];};\nstruct Lane {int from,to;float x,y;};\nstruct Facility {int open,close;float sx,sy;bool stairs;};\nstruct Obstacle {int building;float x,y,w,h;};\nstruct SightRect {float x,y,w,h;};\n';
  h+=arr('Tex','textures',texKeys.map(k=>{let t=data.images[k];return '{'+[t.w,t.h,t.tw,t.th].join(',')+'}';}));
+ h+='inline constexpr int marketBrandTexture='+idx('market_brand')+',adrianMeshTexture='+idx('adrian_mesh_material')+';\n';
+ h+=arr('int','architectureTextures',['brick','plaster','stone','metal','wood','tile','roof','asphalt','concrete'].map(k=>String(idx('arch_'+k))));
  h+=arr('Tile','tiles',data.tiles.map((t:any)=>'{'+idx(t.name)+','+rect(t)+'}'));
  h+=arr('Building','buildings',CITY_BUILDINGS.map(b=>{const w=getBuildingWallRect(b);return '{'+[quote(b.id),rect(w),f(getBuildingDepthSortY(b)),idx('roof_'+b.id),idx('closed_'+b.id),idx('inside_'+b.id+'_1'),idx('inside_'+b.id+'_2')].join(',')+'}';}));
  const frames:string[]=[];for(const [key,a] of Object.entries(data.anims))for(const [d,dir] of ['down','up','side'].entries())for(const [s,state] of ['idle','walk','run','shoot'].entries())(a[dir+'_'+state]||[]).forEach((n:string,i:number)=>frames.push('{'+[quote(key),d,s,i,idx(n)].join(',')+'}'));
@@ -126,7 +193,7 @@ try {
  h+=arr('SightRect','sight',CITY_SOLID_RECTS.filter(r=>r.isWall||r.blocksBullets).map(r=>'{'+rect(r)+'}'));
  h+='inline constexpr float roadHalf='+f(ROAD_WIDTH/2)+',characterSortOffset='+f(getCharacterDepthSortY(0))+';\n';
  h+=arr('int','signalStagger',ROAD_NODES.map(n=>String((n.row+n.col)%2*6)));
- const rico=data.images[data.anims.player.down_idle[0]];writeFileSync(out+'/hud_rico.png',Buffer.from(rico.png,'base64'));
+ // No pixel-art HUD portrait in the first-person build.
  const precinct=getPrecinctSpawnPoint();
  h+='inline constexpr float precinctX='+f(precinct.x)+',precinctY='+f(precinct.y)+';\n';
  h+=arr('Lane','precinctLanes',getPrecinctRoadNodes().map(n=>{const p=getLaneTargetPoint(n.prevNodeIndex,n.targetNodeIndex);return '{'+[n.prevNodeIndex,n.targetNodeIndex,f(p.x),f(p.y)].join(',')+'}';}));
@@ -141,6 +208,23 @@ try {
  h+='inline constexpr float laneOffset='+f(LANE_OFFSET)+';\n';
  h+=arr('Obstacle','rooms',CITY_BUILDINGS.flatMap((b,i)=>getBuildingRoomRects(b,1).map(r=>'{'+i+','+rect(r)+'}')));
  h+=arr('bool','openInterior',CITY_BUILDINGS.map(b=>b.openInterior?'true':'false'));
+ // The 3D renderer consumes the same blueprint as collision and the legacy 2D art.
+ h+='struct BlueprintPart {int building,floor;const char* kind;float x,y,w,h;};\n';
+ h+='struct BlueprintInfo {const char* kind;const char* material;const char* flooring;const char* archetype;const char* accent;const char* roofColor;int floors;};\n';
+ const plans=CITY_BUILDINGS.flatMap((b,i)=>{
+  const first=getBuildingBlueprint(b,1);
+  return [first,...(first.hasSecondFloor?[getBuildingBlueprint(b,2)]:[])].map(p=>({b,i,p}));
+ });
+ h+=arr('BlueprintInfo','blueprintInfo',CITY_BUILDINGS.map(b=>'{'+[quote(b.kind),quote(getBuildingWallMaterial(b)),quote(getBuildingFloorKind(b)),quote(getHouseArchetype(b)??''),quote(b.accent),quote(b.roofColor??(b.kind==='house'||b.kind==='safehouse'?'#885044':'#56616a')),getBuildingBlueprint(b,1).hasSecondFloor?2:1].join(',')+'}'));
+ const part=(i:number,floor:number,kind:string,r:{x:number,y:number,w:number,h:number})=>'{'+[i,floor-1,quote(kind),rect(r)].join(',')+'}';
+ h+=arr('BlueprintPart','blueprintRooms',plans.flatMap(({i,p})=>p.roomRects.map(r=>part(i,p.floor,'room',r))));
+ h+=arr('BlueprintPart','blueprintWalls',plans.flatMap(({i,p})=>p.wallRects.map(r=>part(i,p.floor,'wall',r))));
+ h+=arr('BlueprintPart','blueprintDoors',plans.flatMap(({i,p})=>p.doorways.map(r=>part(i,p.floor,r.side,r))));
+ h+=arr('BlueprintPart','blueprintWindows',plans.flatMap(({i,p})=>p.windows.map(r=>part(i,p.floor,r.side,r))));
+ h+=arr('BlueprintPart','blueprintFurniture',plans.flatMap(({i,p})=>p.furniture.map(r=>part(i,p.floor,r.kind,{x:r.x-r.w*.5,y:r.y-r.h*.5,w:r.w,h:r.h}))));
+ h+=arr('BlueprintPart','blueprintStairs',plans.flatMap(({i,p})=>p.stairs?[part(i,p.floor,p.stairs.direction,p.stairs)]:[]));
+ console.log('3D BLUEPRINTS',CITY_BUILDINGS.length,'buildings',plans.length,'floors',plans.reduce((n,x)=>n+x.p.furniture.length,0),'furniture pieces');
+
  h+='struct Color {float r,g,b;};\n';
  h+=arr('Color','particleColors',PARTICLE_COLORS.map(c=>'{'+[1,3,5].map(i=>f(parseInt(c.slice(i,i+2),16)/255)).join(',')+'}'));
  h+='struct Shutter {int building;float x,y,w,h;bool house;};\n';

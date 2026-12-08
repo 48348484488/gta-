@@ -265,6 +265,8 @@ export const CITY_BUILDINGS: CityBuilding[] = [
     kind: 'store',
     name: 'Mercadinho',
     accent: '#10b981',
+    openInterior: true,
+    doors: [{ side: 'south', centerOffset: 0, width: 208 * 184 / 910 }],
   },
 
   // =========================================================================
@@ -1036,6 +1038,20 @@ export function getBuildingDoorwaysAndWalls(
     }
   }
 
+  // Native 3D scale: 20 world units per metre. Narrow residential and
+  // ordinary storefront doors before the perimeter is split, so the visual
+  // doorway and collision gap always share the same measured dimensions.
+  if (floor === 1 && b.id !== 'shop-0c') {
+    const residential = b.kind === 'house' || b.kind === 'safehouse';
+    for (const d of doorways) {
+      const horizontal = d.side === 'north' || d.side === 'south';
+      const width = horizontal ? d.w : d.h;
+      const target = Math.min(width, residential ? 18 : width >= 75 ? 64 : 28);
+      if (horizontal) { d.x = d.cx - target / 2; d.w = target; }
+      else { d.y = d.cy - target / 2; d.h = target; }
+    }
+  }
+
   const wallRects: SolidObstacleRect[] = [];
   const pushHorizWall = (x0: number, x1: number, wy: number, side: 'north' | 'south') => {
     const cuts = doorways
@@ -1449,6 +1465,28 @@ export function getBuildingFurniture(b: CityBuilding, floor: 1 | 2 = 1): Interio
       { kind: 'bed', x: inX + 28, y: inY + 28, w: 48, h: 44, solid: true },
       { kind: 'desk', x: inX + 88, y: inY + 20, w: 44, h: 26, solid: true },
     ];
+  }
+
+  // Same centimeter-space footprint as native market3d.hpp. Export-city
+  // uses these rectangles for pedestrian, vehicle and world collision.
+  if (b.id === 'shop-0c') {
+    const items: InteriorFurnitureSpec[] = [];
+    const add = (kind: InteriorFurnitureSpec['kind'], x: number, y: number, w: number, h: number) => {
+      items.push({ kind, x: wall.x + (x + w/2 + 455) * wall.w/910,
+        y: wall.y + (y + h/2 + 525) * wall.h/1050,
+        w: w * wall.w/910, h: h * wall.h/1050, solid: true });
+    };
+    const rack = (x: number, y: number) => add('retailShelf', x-22, y-60, 44, 120);
+    for (let j=0; j<4; ++j) for (const x of [-174,-128,124,170]) rack(x,-224+128*j);
+    for (let j=0; j<4; ++j) rack(-428,-232+128*j);
+    for (let j=0; j<3; ++j) rack(424,-226+128*j);
+    for (const y of [288,412]) add('counter',-429,y,185,71);
+    for (const x of [-406,-201]) add('displayCase',x,-508,170,70);
+    for (let j=0; j<3; ++j) add('displayCase',36+87*j,-509,78,60);
+    for (let j=0; j<2; ++j) add('displayCase',299+76*j,-509,70,60);
+    add('displayCase',204,229,156,88);
+    add('displayCase',211,361,156,88);
+    return items;
   }
 
   if (b.furniture && b.furniture.length > 0) return b.furniture;
