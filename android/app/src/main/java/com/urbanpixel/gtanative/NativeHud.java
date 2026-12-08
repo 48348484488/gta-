@@ -23,6 +23,9 @@ final class NativeHud extends View {
   label(c,"Explore a cidade em primeira pessoa.",36,H*.52f,15,0xffe2e8f0,false);
   c.restore();return;
  }
+ if(s[16]==0&&s.length>28&&s[28]==1){
+  label(c,"LABORATÓRIO 3D",14,27,16,0xffffffff,true);label(c,"Usar: próxima vista · arraste para olhar",14,46,12,0xffe2e8f0,false);label(c,"Powered by Poly Haven · CC0",14,64,10,0xffcbd5e1,false);c.restore();return;
+ }
  if(s[16]==0){
   // Compact health, armor, ammo and cash; no portrait, tutorial panels or pixel assets.
   panel(c,12,10,136,38);label(c,"VIDA",20,22,10,0xffe2e8f0,true);bar(c,55,15,80,s[0],0xffef4444);
