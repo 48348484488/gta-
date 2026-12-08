@@ -37,6 +37,7 @@ python3 -m venv /tmp/gta-build-rig-venv
 /tmp/gta-build-rig-venv/bin/python -m pip install Pillow==11.3.0
 /tmp/gta-build-rig-venv/bin/python android/adrian-assets/build-v10.py
 ADRIAN_ATLAS=android/adrian-assets/atlas-v10.json ADRIAN_PIXEL_SCALE=1 bun android/tools/export-original.ts
+/tmp/gta-build-rig-venv/bin/python android/tools/import-materials.py
 python3 android/tools/export-audio.py
 for f in android/app/src/main/cpp/generated/{city,original,fixtures}.hpp android/app/src/main/assets/{original_names.txt,adrian_mesh.bin}; do
   [[ -s "$f" ]] || { echo "Missing export: $f" >&2; exit 1; }
