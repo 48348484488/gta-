@@ -152,7 +152,7 @@ try {
  // Delete old generated sprite PNGs on repeat builds, not unrelated assets.
  const previous=out+'/original_names.txt';
  if(existsSync(previous))for(const name of readFileSync(previous,'utf8').split(/\r?\n/)){
-  if(/^[A-Za-z0-9_-]+$/.test(name)&&!name.startsWith('arch_')&&name!=='market_brand'){
+  if(/^[A-Za-z0-9_-]+$/.test(name)&&!name.startsWith('arch_')&&name!=='market_brand'&&name!=='adrian_mesh_material'){
    const p=out+'/'+name+'.png';if(existsSync(p))unlinkSync(p);
   }
  }
@@ -161,7 +161,7 @@ try {
  // Keep logical texture IDs stable for legacy generated metadata, but do not
  // package legacy pixel sprites. Only physical 3D surface maps are emitted.
  for(const name of texKeys){
-  if(!name.startsWith('arch_')&&name!=='market_brand'){aliases.push('__unused_legacy_texture__');continue;}
+  if(!name.startsWith('arch_')&&name!=='market_brand'&&name!=='adrian_mesh_material'){aliases.push('__unused_legacy_texture__');continue;}
   const t=data.images[name];
   writeFileSync(out+'/'+name+'.png',Buffer.from(t.png,'base64'));
   unique.set(name,name);aliases.push(name);
