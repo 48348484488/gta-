@@ -117,7 +117,7 @@ public class MainActivity extends Activity {
     return true;
    }
   });
-  LinearLayout title=new LinearLayout(this);title.addView(action("Jogar Agora",13));titleControls=title;FrameLayout.LayoutParams titleP=new FrameLayout.LayoutParams(-2,-2,Gravity.LEFT|Gravity.BOTTOM);titleP.setMargins(dp(32),0,0,dp(50));root.addView(title,titleP);
+  LinearLayout title=new LinearLayout(this);title.addView(action("Jogar Agora",13));title.addView(action("Laboratório 3D",30));titleControls=title;FrameLayout.LayoutParams titleP=new FrameLayout.LayoutParams(-2,-2,Gravity.LEFT|Gravity.BOTTOM);titleP.setMargins(dp(32),0,0,dp(50));root.addView(title,titleP);
   LinearLayout pause=new LinearLayout(this);pause.addView(action("Continuar",0));pause.addView(action("Reiniciar",15));pause.addView(action("Som",10));pause.addView(action("Mapa",11));pause.addView(action("Voltar ao Menu",14));pauseControls=pause;FrameLayout.LayoutParams modalP=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);modalP.bottomMargin=dp(40);root.addView(pause,modalP);
   LinearLayout end=new LinearLayout(this);end.addView(action("Jogar Novamente",15));end.addView(action("Menu",14));endControls=end;FrameLayout.LayoutParams endP=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);endP.bottomMargin=dp(40);root.addView(end,endP);
   gameControls.setVisibility(View.GONE);joystick.setVisibility(View.GONE);topControls.setVisibility(View.GONE);pauseControls.setVisibility(View.GONE);endControls.setVisibility(View.GONE);
