@@ -51,6 +51,8 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
     private int width,height,frames;
     private SurfaceView renderSurface;
     private int requestedW,requestedH;
+    private long simulationNs,reflectionNs,renderNs;
+    private int profileFrames;
     private void resizeRenderBuffer(){
         if(renderSurface==null)return;
         int w=renderSurface.getWidth(),h=renderSurface.getHeight();if(w<=0||h<=0)return;
@@ -130,7 +132,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
         getWindow().getDecorView().setSystemUiVisibility(5894);
         FrameLayout root=new FrameLayout(this);
         SurfaceView surface=new SurfaceView(this);renderSurface=surface;
-        surface.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->resizeRenderBuffer());
+        surface.addOnLayoutChangeListener((v,l,t,r,bottom,ol,ot,or,ob)->resizeRenderBuffer());
         root.addView(surface,new FrameLayout.LayoutParams(-1,-1));
         status=new TextView(this);status.setTextColor(Color.WHITE);status.setBackgroundColor(0x99000000);
         status.setPadding(12,8,12,8);status.setText("Filament | carregando...");
@@ -318,10 +320,13 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
         double c=Math.cos(pitch);
         camera.lookAt(eye[0],eye[1],eye[2],eye[0]+Math.sin(yaw)*c,eye[1]+Math.sin(pitch),eye[2]-Math.cos(yaw)*c,0,1,0);
         float seconds=(now-start)/1000f;
+        long simulationStart=System.nanoTime();
         int visible=world.updateVisibility(seconds,(float)eye[0],(float)eye[2],quality.tier());
         if(visible>=0&&metricWindows==0)android.util.Log.i("ValeFilament","VISIBLE_SECTORS "+visible);
         world.updateWind(seconds,applyClimate(seconds));
+        long reflectionStart=System.nanoTime();simulationNs+=reflectionStart-simulationStart;
         if(reflection!=null)reflection.render(renderer,camera,fog,seconds,(float)eye[0],(float)eye[1],(float)eye[2],yaw,pitch,reflectionAllowed&&FilamentQuality.reflections(quality.tier()));
+        long renderStart=System.nanoTime();reflectionNs+=renderStart-reflectionStart;
         if(renderer.beginFrame(swap,nanos)){
             renderer.render(view);renderer.endFrame();frames++;submittedFrames++;
             if(!firstFrameComplete){
@@ -330,6 +335,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
                 resetMetrics();cpuStart=System.nanoTime();
             }
         }else skipped++;
+        renderNs+=System.nanoTime()-renderStart;profileFrames++;
         long cpu=System.nanoTime()-cpuStart;cpuTotalNs+=cpu;cpuMaxNs=Math.max(cpuMaxNs,cpu);
         now=SystemClock.elapsedRealtime();
         if(now-windowStart>=2000){
@@ -341,6 +347,8 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
                 (Runtime.getRuntime().totalMemory()-Runtime.getRuntime().freeMemory())/1048576.0));
             if(++metricWindows%5==0){android.os.Debug.MemoryInfo mem=new android.os.Debug.MemoryInfo();android.os.Debug.getMemoryInfo(mem);
                 android.util.Log.i("ValeFilament","MEMORY totalPssKiB="+mem.getTotalPss()+" nativePssKiB="+mem.nativePss);}
+            android.util.Log.i("ValeFilament",String.format(java.util.Locale.US,"STAGE_CPU_MS simulation=%.2f reflection=%.2f renderer=%.2f callbacks=%d",simulationNs/1e6/Math.max(1,profileFrames),reflectionNs/1e6/Math.max(1,profileFrames),renderNs/1e6/Math.max(1,profileFrames),profileFrames));
+            simulationNs=reflectionNs=renderNs=0;profileFrames=0;
             if(quality.sample(fps,heat))applyQuality();
             resetMetrics();
         }

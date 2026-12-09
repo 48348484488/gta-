@@ -200,6 +200,13 @@ for i in range(mesh_count):
             err=float(np.max(np.abs(recon-expected)))
             assert err<1e-4,err
             wind_error=max(wind_error,err);wind_vertices+=int(np.count_nonzero(flex))
+            if mobile_chunks:
+                # One target instead of five on mobile. Keep the bend envelope and a spatially varied gust.
+                # Desktop retains exact five-term decomposition.
+                delta=np.zeros((len(unique),3),dtype="<f4")
+                delta[:,0]=flex*(.72+.28*np.sin(px))
+                delta[:,2]=flex*.30*np.sin(pz)
+                targets=[delta]
             primitive["targets"]=[{"POSITION":accessor(delta,"VEC3",bounds=True)} for delta in targets]
             morph_bytes+=sum(delta.nbytes for delta in targets)
         else:
@@ -210,7 +217,7 @@ for i in range(mesh_count):
         if not primitives:continue
         name="cabin-door" if i==5 else "cascade" if i==4 else "world"+str(i)+("-wind" if animated else "-static")+cell
         mesh={"name":name,"primitives":primitives}
-        if animated:mesh["weights"]=[0.]*5
+        if animated:mesh["weights"]=[0.]*(1 if mobile_chunks else 5)
         mi=len(doc["meshes"]);doc["meshes"].append(mesh)
         ni=len(doc["nodes"]);doc["nodes"].append({"name":name,"mesh":mi});doc["scenes"][0]["nodes"].append(ni)
 while len(blob)%4:blob.append(0)
@@ -218,5 +225,5 @@ doc["buffers"]=[{"byteLength":len(blob)}]
 j=json.dumps(doc,separators=(",",":")).encode();j+=b" "*((-len(j))%4)
 out.write_bytes(struct.pack("<III",0x46546c67,2,12+8+len(j)+8+len(blob))+struct.pack("<I4s",len(j),b"JSON")+j+struct.pack("<I4s",len(blob),b"BIN\0")+blob)
 assert count==sum((root/("mesh%d.bin"%i)).stat().st_size//84 for i in range(mesh_count))
-report={"triangles":count,"degenerate_triangles":degenerate,"bytes":out.stat().st_size,"materials":len(doc["materials"]),"source_vertices":source_total,"unique_vertices":unique_total,"wind_vertices":wind_vertices,"wind_max_error_m":wind_error,"morph_payload_bytes":morph_bytes,"static_triangles_without_morphs":static_triangles,"compact_wind":compact_wind,"mobile_chunks":mobile_chunks,"renderable_nodes":len(doc["nodes"]),"limitations":["static geometry only","approximate vertex colors","procedural leaf alpha approximated with texture; wind uses position morphs, normals remain static","no water, weather, gameplay or lighting parity"]}
+report={"triangles":count,"degenerate_triangles":degenerate,"bytes":out.stat().st_size,"materials":len(doc["materials"]),"source_vertices":source_total,"unique_vertices":unique_total,"wind_vertices":wind_vertices,"desktop_wind_decomposition_error_m":wind_error,"mobile_wind_approximation":mobile_chunks,"morph_payload_bytes":morph_bytes,"static_triangles_without_morphs":static_triangles,"compact_wind":compact_wind,"mobile_chunks":mobile_chunks,"renderable_nodes":len(doc["nodes"]),"limitations":["static geometry only","approximate vertex colors","procedural leaf alpha approximated with texture; wind uses position morphs, normals remain static","no water, weather, gameplay or lighting parity"]}
 out.with_suffix(".json").write_text(json.dumps(report,indent=2));print(json.dumps(report))

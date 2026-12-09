@@ -16,8 +16,11 @@ public final class ValeFilamentWorld implements AutoCloseable {
     private final ResourceLoader resources;
     private FilamentAsset asset;
     private int[] windInstances=new int[0];
+    private int[] simpleWindInstances=new int[0];
+    private final java.util.HashMap<Integer,Sector> windSectors=new java.util.HashMap<>();
+    private final float[] simpleWeights=new float[1];
     private final java.util.ArrayList<Sector> sectors=new java.util.ArrayList<>();
-    private static final class Sector{int instance,kind;float x,z;boolean visible=true;Sector(int i,int k,float x,float z){instance=i;kind=k;this.x=x;this.z=z;}}
+    private static final class Sector{int instance,kind;float x,z;boolean visible=true,casts=true;Sector(int i,int k,float x,float z){instance=i;kind=k;this.x=x;this.z=z;}}
     private float lastCull=-1,lastWind=-1;
     private int lastTier=-1;
     public int updateVisibility(float seconds,float x,float z,int tier){
@@ -27,7 +30,8 @@ public final class ValeFilamentWorld implements AutoCloseable {
         for(Sector s:sectors){float dist=(float)Math.hypot(x-s.x,z-s.z);float limit=s.kind==3?(tier==1?40:tier==2?56:85):(tier==1?85:tier==2?120:210);
             boolean show=dist<limit+23;
             if(show!=s.visible){rm.setLayerMask(s.instance,255,show?1:0);s.visible=show;}
-            rm.setCastShadows(s.instance,show&&tier==3&&dist<75&&s.kind!=3);
+            boolean casts=show&&tier==3&&dist<75&&s.kind!=3;
+            if(casts!=s.casts){rm.setCastShadows(s.instance,casts);s.casts=casts;}
             if(show)visible++;
         }return visible;
     }
@@ -69,21 +73,25 @@ public final class ValeFilamentWorld implements AutoCloseable {
             com.google.android.filament.RenderableManager rm=engine.getRenderableManager();
             int[] entities=asset.getRenderableEntities();
             renderables=entities.length;
-            int[] instances=new int[renderables];int count=0;
+            int[] instances=new int[renderables],simple=new int[renderables];int count=0,simpleCount=0;
             for(int entity:entities){
                 int instance=rm.getInstance(entity);
                 if(instance==0)continue;
                 String name=asset.getName(entity);
                 if(name!=null&&name.matches("world[13]-(wind|static)--?\\d+_-?\\d+")){
                     int split=name.indexOf("-",7);String[] xy=name.substring(split+1).split("_");
-                    sectors.add(new Sector(instance,name.charAt(5)-48,(Integer.parseInt(xy[0])+.5f)*32,(Integer.parseInt(xy[1])+.5f)*32));
+                    Sector sector=new Sector(instance,name.charAt(5)-48,(Integer.parseInt(xy[0])+.5f)*32,(Integer.parseInt(xy[1])+.5f)*32);
+                    sectors.add(sector);windSectors.put(instance,sector);
                 }
                 int targets=rm.getMorphTargetCount(instance);
                 if(targets==0)continue;
-                if(targets!=5)throw new IllegalStateException("Unexpected wind target count");
-                instances[count++]=instance;
+                if(targets==1)simple[simpleCount++]=instance;
+                else if(targets==5)instances[count++]=instance;
+                else throw new IllegalStateException("Unexpected wind target count "+targets);
             }
-            if(count==0)throw new IllegalStateException("World has no animated vegetation");
+            if(count+simpleCount==0)throw new IllegalStateException("World has no animated vegetation");
+            simpleWindInstances=java.util.Arrays.copyOf(simple,simpleCount);
+            android.util.Log.i("ValeFilament","WIND_TARGETS simple="+simpleCount+" exact="+count);
             android.util.Log.i("ValeFilament","WORLD_SECTORS vegetation="+sectors.size()+" renderables="+renderables);
             windInstances=java.util.Arrays.copyOf(instances,count);
             int door=asset.getFirstEntityByName("cabin-door");
@@ -97,7 +105,7 @@ public final class ValeFilamentWorld implements AutoCloseable {
     }
     public int updateWind(float seconds,float wind){
         if(asset==null)return 0;
-        if(lastWind>=0&&seconds-lastWind<1f/(lastTier==1?8:15))return windInstances.length;
+        if(lastWind>=0&&seconds-lastWind<1f/(lastTier==1?8:15))return 0;
         lastWind=seconds;
         weights[0]=wind;
         weights[1]=wind*(float)Math.cos(seconds*1.8f);
@@ -105,8 +113,11 @@ public final class ValeFilamentWorld implements AutoCloseable {
         weights[3]=wind*(float)Math.cos(seconds*2.2f);
         weights[4]=wind*(float)Math.sin(seconds*2.2f);
         com.google.android.filament.RenderableManager rm=engine.getRenderableManager();
-        for(int instance:windInstances)rm.setMorphWeights(instance,weights,0);
-        return windInstances.length;
+        simpleWeights[0]=wind*(.68f+.32f*(float)Math.sin(seconds*1.8f));
+        int updated=0;
+        for(int instance:windInstances){Sector s=windSectors.get(instance);if(s==null||s.visible){rm.setMorphWeights(instance,weights,0);updated++;}}
+        for(int instance:simpleWindInstances){Sector s=windSectors.get(instance);if(s==null||s.visible){rm.setMorphWeights(instance,simpleWeights,0);updated++;}}
+        return updated;
     }
     public int renderableCount(){return asset==null?0:renderables;}
     @Override public void close(){
