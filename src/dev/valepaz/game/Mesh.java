@@ -41,14 +41,14 @@ public final class Mesh {
     }
     // Fixed-topology extraction of a star-convex implicit field. No dense voxel grid.
     // Material tags: +2 fabric, +4 stone. Both decoded by the world fragment shader.
-    static final int MATTRESS=0,PILLOW=1,BLANKET=2,ROCK=3;
+    static final int MATTRESS=0,PILLOW=1,BLANKET=2,ROCK=3,WOOD=4;
     private static double field(double x,double y,double z,int kind,double seed){
         if(kind==ROCK){
             double ripple=.085*Math.sin(x*5.4+z*2.1+seed)*Math.cos(y*4.7-z*3.1)
                 +.045*Math.sin(z*8.1+y*3.2+seed*1.7);
             return Math.sqrt(x*x+y*y+z*z)-.88+ripple;
         }
-        double round=kind==PILLOW?.38:kind==BLANKET?.17:.19;
+        double round=kind==WOOD?.09:kind==PILLOW?.38:kind==BLANKET?.17:.19;
         double qx=Math.abs(x)-(1-round),qy=Math.abs(y)-(1-round),qz=Math.abs(z)-(1-round);
         double a=Math.max(0,qx),b=Math.max(0,qy),c=Math.max(0,qz);
         double d=Math.sqrt(a*a+b*b+c*c)+Math.min(0,Math.max(qx,Math.max(qy,qz)))-round;
@@ -67,8 +67,16 @@ public final class Mesh {
         return new float[]{x+sx*(float)Math.max(-1,Math.min(1,dx*r)),y+sy*(float)Math.max(-1,Math.min(1,dy*r)),z+sz*(float)Math.max(-1,Math.min(1,dz*r))};
     }
     private void implicitTri(float[] a,float[] b,float[] c,float r,float g,float blue,int kind){
-        float tag=kind==ROCK?4f:2f;
+        float tag=kind==WOOD?6f:kind==ROCK?4f:2f;
         for(float[] p:new float[][]{a,b,c})vertex(p[0],p[1],p[2],r+tag,g,blue);
+    }
+    // A lobed radial field: F(r,d)=r-radius(d). Preserve the existing ring topology.
+    static float crownRadius(float x,float y,float z,float seed){
+        float l=(float)Math.sqrt(x*x+y*y+z*z);if(l<.0001f)return 1;
+        x/=l;y/=l;z/=l;
+        double v=.10*Math.sin(5*x+3*z+seed)*Math.cos(4*y-2*z)
+                 +.055*Math.sin(8*z+4*y+seed*1.3);
+        return (float)(1+v);
     }
     // Rings and sectors set a hard triangle budget: 2*sectors*(rings-1).
     void implicit(float x,float y,float z,float sx,float sy,float sz,int kind,int rings,int sectors,
