@@ -303,10 +303,10 @@ final class Vegetation {
                         for(int sign=-1;sign<=1;sign+=2){
                             float tx=bx+dx*reach*.24f-dz*side*sign,tz=bz+dz*reach*.24f+dx*side*sign;
                             float shade=tone*rand(boughs,.78f,1.22f);
-                            needleFan(m,bx,cy,bz,tx,cy+h*.018f,tz,side*.46f,.105f*shade,.255f*shade,.132f*shade);
+                            if(close)needleFan(m,bx,cy,bz,tx,cy+h*.018f,tz,side*.46f,.105f*shade,.255f*shade,.132f*shade);else needleSilhouette(m,bx,cy,bz,tx,cy+h*.018f,tz,side*.46f,.105f*shade,.255f*shade,.132f*shade);
                         }
                     }
-                    needleFan(m,x+dx*reach*.57f,by+(ey-by)*.57f,z+dz*reach*.57f,ex,ey+h*.032f,ez,reach*.09f,.13f*tone,.29f*tone,.14f*tone);
+                    if(close)needleFan(m,x+dx*reach*.57f,by+(ey-by)*.57f,z+dz*reach*.57f,ex,ey+h*.032f,ez,reach*.09f,.13f*tone,.29f*tone,.14f*tone);
                 }
                 // Smaller irregular central foliage, leaving visible gaps around the boughs.
                 for(int j=0;j<n;j++){
@@ -351,6 +351,12 @@ final class Vegetation {
             m.vertex(ex,py-tilt+W*.30f,ez,-1,1,tone);
         }
         m.fine(false);
+    }
+    // One triangular silhouette per medium-distance twig; close trees keep folded fans.
+    private static void needleSilhouette(Mesh m,float x,float y,float z,float ex,float ey,float ez,float w,float r,float g,float b){
+        float dx=ex-x,dz=ez-z,len=Math.max(.001f,(float)Math.sqrt(dx*dx+dz*dz));
+        float nx=-dz/len*w,nz=dx/len*w;
+        m.tri(x+dx*.25f+nx,y+w*.25f,z+dz*.25f+nz,x+dx*.25f-nx,y,z+dz*.25f-nz,ex,ey,ez,r,g,b);
     }
     private static void needleFan(Mesh m,float x,float y,float z,float ex,float ey,float ez,float w,float r,float g,float b){
         float dx=ex-x,dz=ez-z,len=Math.max(.001f,(float)Math.sqrt(dx*dx+dz*dz));float nx=-dz/len*w,nz=dx/len*w;
