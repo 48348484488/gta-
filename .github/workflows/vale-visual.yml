@@ -91,6 +91,6 @@ jobs:
           cd "$RUNNER_TEMP/vale-after"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add assets/materials/specular.rgba assets/materials/irradiance-sources.json
+          git add assets/materials/specular.rgba assets/materials/specular-sources.json
           git commit -m "Bundle validated CC0 GGX reflection atlas [skip ci]"
           git push origin HEAD:refs/heads/vale-da-bruma
