@@ -24,6 +24,7 @@
 #include <utils/EntityManager.h>
 #include <cmath>
 #include <algorithm>
+#include "ValeRain.h"
 #include <fstream>
 #include <iostream>
 #include <iterator>
@@ -109,7 +110,7 @@ static void applyClimate(Engine* engine,View* view,Skybox* sky,IndirectLight* in
     std::cout<<"Climate hour "<<c.hour<<" rain "<<c.rain<<" wind "<<c.wind<<" daylight "<<c.daylight<<std::endl;
 }
 int main(int argc,char** argv){
-    if(argc!=3)return 2;
+    if(argc!=4)return 2;
     std::ifstream in(argv[1],std::ios::binary);
     std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)),{});
     if(bytes.empty())return 3;
@@ -214,6 +215,18 @@ int main(int argc,char** argv){
         for(int preset=1;preset<=4;preset++){
             applyClimate(engine,view,sky,indirect,sun,lakeInstance,asset,12.f,preset);
             capture(engine,renderer,swap,view,(std::string("climate-")+weatherNames[preset-1]+".ppm").c_str());
+        }
+        // Keep all non-rain simulation state frozen at the overcast preset.
+        {
+            ValeRain rain(engine,argv[3]);
+            capture(engine,renderer,swap,view,"rain-off.ppm");
+            capture(engine,renderer,swap,view,"rain-control.ppm");
+            rain.update(float3(ce),.24f,12.f,.733563f,1.f);
+            rain.add(scene);
+            capture(engine,renderer,swap,view,"rain-t0.ppm");
+            rain.update(float3(ce),.24f,12.18f,.733563f,1.f);
+            capture(engine,renderer,swap,view,"rain-t1.ppm");
+            rain.remove(scene);
         }
         scene->remove(lake);
         scene->removeEntities(asset->getEntities(),asset->getEntityCount());
