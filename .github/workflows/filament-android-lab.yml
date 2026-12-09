@@ -13,7 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 180b83f2486e7b56a565bf6e0dd84cd29449ec21
+          ref: 51e242ac74a1495cb4962afab0de531260bf4a44
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -69,28 +69,7 @@ jobs:
           arch: x86_64
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
           disable-animations: true
-          script: |
-            mkdir -p build/android-smoke
-            adb install -r build/filament-android/Vale-Filament-Lab.apk
-            adb logcat -c
-            adb shell am start -W -n dev.valepaz.experimental/.FilamentActivity --es backend vulkan
-            for i in $(seq 1 45); do if adb logcat -d -s ValeFilament:I | grep -Eq '[1-9][0-9]*\.[0-9]+ FPS'; then break; fi; sleep 2; done
-            adb logcat -d > build/android-smoke/logcat.txt
-            adb shell pidof dev.valepaz.experimental | tee build/android-smoke/pid.txt
-            adb exec-out screencap -p > build/android-smoke/screenshot.png
-            adb shell dumpsys meminfo dev.valepaz.experimental > build/android-smoke/memory.txt
-            /usr/bin/python3 -c "from PIL import Image; import numpy as np; im=np.asarray(Image.open('build/android-smoke/screenshot.png').convert('RGB')); crop=im[im.shape[0]//4:3*im.shape[0]//4,im.shape[1]//4:3*im.shape[1]//4]; assert min(crop.shape[:2])>64 and crop.std(axis=(0,1)).mean()>5, 'Uniform render'"
-            grep -E '[1-9][0-9]*\.[0-9]+ FPS' build/android-smoke/logcat.txt
-            ! grep -q 'Initialization failed' build/android-smoke/logcat.txt
-            adb shell am force-stop dev.valepaz.experimental
-            adb logcat -c
-            adb shell am start -W -n dev.valepaz.experimental/.FilamentActivity --ei pose 2 --ei weather 3 --es backend vulkan
-            for i in $(seq 1 45); do if adb logcat -d -s ValeFilament:I | grep -Eq '[1-9][0-9]*\.[0-9]+ FPS'; then break; fi; sleep 2; done
-            adb exec-out screencap -p > build/android-smoke/night-interior.png
-            adb logcat -d > build/android-smoke/night-logcat.txt
-            grep -E '[1-9][0-9]*\.[0-9]+ FPS' build/android-smoke/night-logcat.txt
-            ! grep -q 'Initialization failed' build/android-smoke/night-logcat.txt
-            /usr/bin/python3 -c "from PIL import Image; import numpy as np; a=np.asarray(Image.open('build/android-smoke/screenshot.png').convert('RGB'),dtype=np.float32); b=np.asarray(Image.open('build/android-smoke/night-interior.png').convert('RGB'),dtype=np.float32); assert a.shape==b.shape and np.mean(abs(a-b))>5 and b.std(axis=(0,1)).mean()>3, 'Night interior capture insufficient'"
+          script: bash experiments/filament/test-android-runtime.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
