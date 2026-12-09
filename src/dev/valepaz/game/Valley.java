@@ -185,7 +185,7 @@ final class Valley implements GLSurfaceView.Renderer,ObserverHud.Input {
     private int staticMaterial(String name,int n,int block,ByteBuffer fallback){
         String ext=GLES20.glGetString(GLES20.GL_EXTENSIONS);
         boolean supported=ext!=null&&(ext.contains("GL_KHR_texture_compression_astc_ldr")||ext.contains("GL_KHR_texture_compression_astc_hdr"));
-        ByteBuffer data=supported?assets.astc(name,n,block):null;
+        ByteBuffer data=supported?assets.compressedMaterial(name,n,block):null;
         if(data!=null){
             int[] id={0};GLES20.glGenTextures(1,id,0);GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,id[0]);
             GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MIN_FILTER,GLES20.GL_LINEAR);
