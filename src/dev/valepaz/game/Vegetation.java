@@ -319,7 +319,17 @@ final class Vegetation {
             for(int j=0;j<n;j++){
                 float[] u=rim[j],v=rim[(j+1)%n],a=middle[j],b=middle[(j+1)%n];
                 float k=tone*rand(r,.87f,1.13f)*(1+t*.027f);
-                if(distant) m.tri(u[0],u[1],u[2],x+.08f,peak,z-.08f,v[0],v[1],v[2],.118f*k,.290f*k,.157f*k);
+                if(distant){
+                    // Two crossed silhouette triangles per radial bough: same count as old cone wedges.
+                    float rx=u[0]-x,rz=u[2]-z,az=yaw+j*TAU/n+t*.39f;
+                    float spread=radius*.24f;
+                    float sx=(float)Math.cos(az+TAU*.25f)*spread,sz=(float)Math.sin(az+TAU*.25f)*spread;
+                    float by=level+h*.045f;
+                    float ex=x+rx*1.04f,ez=z+rz*1.04f,ey=u[1]+h*.01f*(j%3-1);
+                    m.tri(x+rx*.22f+sx,by,z+rz*.22f+sz,x+rx*.34f-sx,by+h*.035f,z+rz*.34f-sz,ex,ey,ez,.11f*k,.28f*k,.14f*k);
+                    m.tri(x+rx*.09f,by+h*.075f,z+rz*.09f,x+rx*.30f,by-h*.025f,z+rz*.30f,ex,ey,ez,.10f*k,.245f*k,.13f*k);
+                    continue;
+                }
                 else {m.tri(u[0],u[1],u[2],x+.08f,peak,z-.08f,v[0],v[1],v[2],.112f*k,.278f*k,.151f*k);}
                 m.tri(v[0],v[1],v[2],x,level+h*.05f,z,u[0],u[1],u[2],.074f*k,.179f*k,.095f*k);
             }
