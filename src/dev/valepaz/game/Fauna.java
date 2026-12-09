@@ -8,7 +8,10 @@ public final class Fauna {
     private static final int FROG_START=GROUND+BIRDS+BUTTERFLIES+FISH;
     static final int HERON_START=FROG_START+FROGS;
     private static final int PATCHES=6;
-    int captures,alarmResponses;
+    int captures,alarmResponses,frogBirths,frogDeaths;
+    private final float[] spawnAge=new float[FROGS],spawnSurvival=new float[FROGS];
+    private float frogBreedingWait;
+    private static final int SAVE_MAGIC=0x56454331,SAVE_VERSION=1;
     private final float[] forage=new float[PATCHES],patchX=new float[PATCHES],patchZ=new float[PATCHES],moisture=new float[PATCHES],nutrients=new float[PATCHES],litter=new float[PATCHES];
     // One simulated day follows the game's 24-hour climate cycle (720 seconds).
     static final float DAY_SECONDS=720f;
@@ -87,13 +90,14 @@ public final class Fauna {
     }
     private void resetGround(){
         java.util.Arrays.fill(forage,1);java.util.Arrays.fill(moisture,.55f);java.util.Arrays.fill(nutrients,.70f);java.util.Arrays.fill(litter,0);
-        ecologyClock=0;births=deaths=fishBirths=fishDeaths=captures=alarmResponses=0;food.reset();
+        ecologyClock=0;births=deaths=fishBirths=fishDeaths=captures=alarmResponses=frogBirths=frogDeaths=0;food.reset();
+        java.util.Arrays.fill(spawnAge,0);java.util.Arrays.fill(spawnSurvival,0);frogBreedingWait=0;
         for(int i=FISH_START;i<FISH_START+FISH;i++){Pose p=poses[i];p.alive=true;p.age=365;p.health=1;p.hunger=.20f;p.cooldown=0;p.female=(i-FISH_START)%2==0;}
         for(int i=GROUND;i<COUNT;i++){Pose p=poses[i];personality(p,i);p.hunger=.18f+.26f*random(p);p.energy=.7f+.25f*random(p);p.health=1;p.activity=0;p.behavior=ROAM;p.phase=random(p)*6.28f;p.yaw=random(p)*6.28f;p.foodCell=0;
             if(i<GROUND+BIRDS){int j=i-GROUND;p.kind=1;float a=j*.9f;p.x=2+17*cos(a);p.z=-10+12*sin(a);p.y=Terrain.surface(p.x,p.z)+7;p.foodCell=j%PATCHES;}
             else if(i<FISH_START){int j=(i-GROUND-BIRDS)%PATCHES;p.kind=2;p.x=patchX[j]+random(p);p.z=patchZ[j]+random(p);p.y=Terrain.surface(p.x,p.z)+.65f;p.foodCell=j;}
             else if(i<FROG_START){int j=i-FISH_START;p.kind=3;float a=1.80f+j*.09f;p.x=10+22.4f*cos(a);p.z=-13+14.1f*sin(a);p.y=-.28f;}
-            else if(i<HERON_START){int j=i-FROG_START;p.kind=5;p.alive=true;p.cooldown=0;p.x=frogX[j];p.z=frogZ[j];p.y=Terrain.surface(p.x,p.z)+.035f;p.foodCell=PATCHES+j;}
+            else if(i<HERON_START){int j=i-FROG_START;p.kind=5;p.alive=true;p.female=j%2==0;p.age=365;p.cooldown=0;p.x=frogX[j];p.z=frogZ[j];p.y=Terrain.surface(p.x,p.z)+.035f;p.foodCell=PATCHES+j;}
             else{p.kind=6;p.alive=true;p.x=frogX[0];p.z=frogZ[0];p.y=Terrain.surface(p.x,p.z)+.025f;p.hunger=.36f;}
             p.homeX=p.goalX=p.x;p.homeZ=p.goalZ=p.z;
         }
@@ -142,6 +146,48 @@ public final class Fauna {
             Pose p=poses[free];if(p.cooldown<=0){p.alive=true;p.age=0;p.health=.85f;p.hunger=.2f;p.female=fishBirths%2==0;p.cooldown=0;fishBirths++;}
         }
     }
+    /** Bounded amphibian cohorts: eggs, aquatic larvae, then terrestrial juveniles. */
+    void frogLifeTick(float days,float rain){
+        frogBreedingWait=Math.max(0,frogBreedingWait-days);
+        for(int j=0;j<FROGS;j++){
+            Pose p=poses[FROG_START+j];
+            if(p.alive){
+                p.age+=days;
+                float stress=Math.max(0,p.hunger-.85f);
+                p.health=clamp(p.health+days*(stress>0?-stress*.09f:.02f));
+                if(p.health<=0||p.age>2555){p.alive=p.visible=false;p.cooldown=30;frogDeaths++;}
+            }else p.cooldown=Math.max(0,p.cooldown-days);
+            if(spawnSurvival[j]<=0)continue;
+            spawnAge[j]+=days;
+            float foodStress=spawnAge[j]>5?Math.max(0,.28f-food.plankton):0;
+            float stress=Math.max(0,.45f-food.oxygen)+foodStress;
+            spawnSurvival[j]=clamp(spawnSurvival[j]-days*(.003f+.04f*stress));
+            if(spawnAge[j]>5)food.fishEat(days*.002f*spawnSurvival[j]);
+            if(spawnAge[j]>=45){
+                int slot=-1;for(int k=0;k<FROGS;k++)if(!poses[FROG_START+k].alive&&poses[FROG_START+k].cooldown<=0){slot=k;break;}
+                if(slot>=0&&spawnSurvival[j]>.25f){
+                    Pose young=poses[FROG_START+slot];personality(young,FROG_START+slot+frogBirths*31);
+                    young.kind=5;young.alive=true;young.visible=false;young.female=(frogBirths+slot)%2==0;
+                    young.age=0;young.health=.8f;young.hunger=.22f;young.energy=.9f;young.cooldown=0;
+                    young.x=young.homeX=young.goalX=frogX[j];young.z=young.homeZ=young.goalZ=frogZ[j];
+                    young.y=Terrain.surface(young.x,young.z)+.035f;young.yaw=0;young.behavior=REST;young.foodCell=PATCHES+j;frogBirths++;
+                }
+                spawnSurvival[j]=spawnAge[j]=0;
+            }
+        }
+        if(rain<.20f||food.oxygen<.60f||frogBreedingWait>0)return;
+        for(int j=0;j<FROGS;j++){
+            Pose p=poses[FROG_START+j];if(!p.alive||!p.female||p.age<180||p.health<.7f||p.hunger>.65f||spawnSurvival[j]>0)continue;
+            for(int k=0;k<FROGS;k++){
+                Pose q=poses[FROG_START+k];
+                if(q.alive&&!q.female&&q.age>=180&&q.health>.7f&&Math.hypot(p.x-q.x,p.z-q.z)<2.5f&&Math.hypot(p.x-frogX[j],p.z-frogZ[j])<3){
+                    spawnAge[j]=0;spawnSurvival[j]=1;frogBreedingWait=25;return;
+                }
+            }
+        }
+    }
+    float frogCohort(int j){return spawnSurvival[j];}
+    float frogStage(int j){return spawnAge[j];}
     void foodTick(float dt,float day,float rain){
         food.step(dt,day,rain,moisture,nutrients,forage);
         for(int i=GROUND;i<COUNT;i++){
@@ -195,7 +241,7 @@ public final class Fauna {
         float delta=Math.max(0,Math.min(2,t-lastTime));lastTime=t;
         // Small bounded movement steps prevent skipping across shoreline or cabin walls.
         int ticks=Math.max(1,(int)Math.ceil(delta/.15f));for(int k=0;k<ticks;k++)ground(delta/ticks,day,rain,playerX,playerZ);
-        ecologyClock+=delta;while(ecologyClock>=1){foodTick(1,day,rain);lifeTick(1/DAY_SECONDS);fishLifeTick(1/DAY_SECONDS);ecologyClock-=1;}
+        ecologyClock+=delta;while(ecologyClock>=1){foodTick(1,day,rain);lifeTick(1/DAY_SECONDS);fishLifeTick(1/DAY_SECONDS);frogLifeTick(1/DAY_SECONDS,rain);ecologyClock-=1;}
         for(int k=0;k<ticks;k++){wildlife(delta/ticks,day,rain,playerX,playerZ);heron(delta/ticks,day,rain,playerX,playerZ);}
     }
     private void chooseGoal(Pose p,float x,float z,float radius,float seconds){
@@ -250,7 +296,7 @@ public final class Fauna {
                 float floor=Terrain.surface(p.x,p.z);p.y=Math.min(-.17f,Math.max(floor+.12f,-.28f-.15f*p.boldness));
                 p.visible=floor<p.y-.09f;p.phase+=dt*7;
             }else{
-                int j=i-FROG_START;if(!p.alive){p.visible=false;p.cooldown=Math.max(0,p.cooldown-dt);continue;}p.visible=rain>.2f||day<.6f;
+                int j=i-FROG_START;if(!p.alive){p.visible=false;continue;}p.visible=rain>.2f||day<.6f;
                 Pose hunter=poses[HERON_START];float threat=(float)Math.hypot(p.x-hunter.x,p.z-hunter.z);
                 if(hunter.visible&&hunter.behavior==HUNT&&threat<1.6f){p.fear=3;p.alarm=3;p.behavior=FLEE;p.decision=0;}
                 for(int k=FROG_START;k<HERON_START;k++){Pose q=poses[k];if(q!=p&&q.alive&&q.alarm>1&&p.fear<=0&&Math.hypot(q.x-p.x,q.z-p.z)<3){p.fear=2.2f;p.decision=0;alarmResponses++;break;}}
@@ -278,8 +324,8 @@ public final class Fauna {
         if(target<FISH_START||target>=HERON_START||hunter.behavior!=HUNT||hunter.mealWait>0)return false;
         Pose prey=poses[target];
         if(!prey.alive||!prey.visible||Math.hypot(hunter.x-prey.x,hunter.z-prey.z)>.85f||Math.abs(hunter.y-prey.y)>1.25f)return false;
-        prey.alive=prey.visible=false;prey.activity=0;prey.cooldown=target<FROG_START?14:DAY_SECONDS*30;
-        if(target<FROG_START)fishDeaths++;
+        prey.alive=prey.visible=false;prey.activity=0;prey.cooldown=target<FROG_START?14:30;
+        if(target<FROG_START)fishDeaths++;else frogDeaths++;
         hunter.carry=3;hunter.mealWait=DAY_SECONDS;hunter.hunger=clamp(hunter.hunger-.65f);hunter.target=-1;hunter.behavior=REST;hunter.decision=8;captures++;
         return true;
     }
@@ -311,6 +357,56 @@ public final class Fauna {
         }else if(p.behavior==ROAM)move(p,dt,.45f,true,false);
         p.y=Terrain.surface(p.x,p.z)+.025f;
     }
+    /** Small versioned snapshot. CRC rejects truncated or corrupted saves. */
+    public byte[] snapshot() throws java.io.IOException {
+        if(!Float.isFinite(lastTime))return null;
+        java.io.ByteArrayOutputStream buffer=new java.io.ByteArrayOutputStream(8192);
+        java.io.DataOutputStream out=new java.io.DataOutputStream(buffer);
+        out.writeInt(SAVE_MAGIC);out.writeInt(SAVE_VERSION);out.writeInt(COUNT);
+        out.writeFloat(ecologyClock);out.writeFloat(frogBreedingWait);
+        for(int v:new int[]{births,deaths,fishBirths,fishDeaths,captures,alarmResponses,frogBirths,frogDeaths})out.writeInt(v);
+        for(float[] array:new float[][]{forage,moisture,nutrients,litter,food.flowers,food.insects,food.pollination,food.nectar,food.seeds,spawnAge,spawnSurvival})for(float v:array)out.writeFloat(v);
+        out.writeFloat(food.plankton);out.writeFloat(food.oxygen);
+        for(Pose p:poses){
+            out.writeBoolean(p.alive);out.writeBoolean(p.female);out.writeBoolean(p.visible);
+            for(int v:new int[]{p.kind,p.behavior,p.rng,p.foodCell,p.visits,p.decisions,p.target})out.writeInt(v);
+            for(float v:new float[]{p.x,p.y,p.z,p.yaw,p.phase,p.activity,p.hunger,p.thirst,p.energy,p.age,p.health,p.gestation,p.cooldown,p.boldness,p.sociability,p.pace,p.decision,p.goalX,p.goalZ,p.homeX,p.homeZ,p.fear,p.hop,p.alarm,p.carry,p.mealWait,p.callWait,p.huntTime})out.writeFloat(v);
+        }
+        out.flush();byte[] payload=buffer.toByteArray();java.util.zip.CRC32 crc=new java.util.zip.CRC32();crc.update(payload);
+        out.writeInt((int)crc.getValue());out.flush();return buffer.toByteArray();
+    }
+    private static float finite(java.io.DataInputStream in)throws java.io.IOException{
+        float v=in.readFloat();if(!Float.isFinite(v)||Math.abs(v)>1e9f)throw new java.io.IOException("Invalid ecology value");return v;
+    }
+    private static float fraction(java.io.DataInputStream in)throws java.io.IOException{
+        float v=finite(in);if(v<0||v>1)throw new java.io.IOException("Invalid resource");return v;
+    }
+    public boolean restore(byte[] bytes,float seconds){
+        if(bytes==null||bytes.length<16||bytes.length>16384||!Float.isFinite(seconds))return false;
+        java.util.zip.CRC32 crc=new java.util.zip.CRC32();crc.update(bytes,0,bytes.length-4);
+        if((int)crc.getValue()!=ByteBuffer.wrap(bytes,bytes.length-4,4).getInt())return false;
+        try(java.io.DataInputStream in=new java.io.DataInputStream(new java.io.ByteArrayInputStream(bytes,0,bytes.length-4))){
+            if(in.readInt()!=SAVE_MAGIC||in.readInt()!=SAVE_VERSION||in.readInt()!=COUNT)return false;
+            resetGround();
+            ecologyClock=fraction(in);frogBreedingWait=finite(in);
+            births=in.readInt();deaths=in.readInt();fishBirths=in.readInt();fishDeaths=in.readInt();captures=in.readInt();alarmResponses=in.readInt();frogBirths=in.readInt();frogDeaths=in.readInt();
+            for(float[] array:new float[][]{forage,moisture,nutrients,litter,food.flowers,food.insects,food.pollination,food.nectar,food.seeds})for(int i=0;i<array.length;i++)array[i]=fraction(in);
+            for(int i=0;i<FROGS;i++)spawnAge[i]=finite(in);
+            for(int i=0;i<FROGS;i++)spawnSurvival[i]=fraction(in);
+            food.plankton=fraction(in);food.oxygen=fraction(in);
+            for(Pose p:poses){
+                p.alive=in.readBoolean();p.female=in.readBoolean();p.visible=in.readBoolean();
+                p.kind=in.readInt();p.behavior=in.readInt();p.rng=in.readInt();p.foodCell=in.readInt();p.visits=in.readInt();p.decisions=in.readInt();p.target=in.readInt();
+                if(p.kind<0||p.kind>6||p.behavior<0||p.behavior>FEED||p.foodCell<0||p.foodCell>=food.insects.length||p.target< -1||p.target>=COUNT||p.rng==0)throw new java.io.IOException("Invalid animal");
+                p.x=finite(in);p.y=finite(in);p.z=finite(in);p.yaw=finite(in);p.phase=finite(in);p.activity=fraction(in);
+                p.hunger=fraction(in);p.thirst=fraction(in);p.energy=fraction(in);p.age=finite(in);p.health=fraction(in);p.gestation=finite(in);p.cooldown=finite(in);
+                p.boldness=fraction(in);p.sociability=fraction(in);p.pace=finite(in);p.decision=finite(in);p.goalX=finite(in);p.goalZ=finite(in);p.homeX=finite(in);p.homeZ=finite(in);p.fear=finite(in);p.hop=finite(in);p.alarm=finite(in);p.carry=finite(in);p.mealWait=finite(in);p.callWait=finite(in);p.huntTime=finite(in);
+                if(Math.abs(p.x)>140||Math.abs(p.z)>140||p.age<0||p.pace<.1f||p.pace>2)throw new java.io.IOException("Invalid pose");
+            }
+            if(in.read()!=-1)throw new java.io.IOException("Trailing ecology data");
+            lastTime=seconds;return true;
+        }catch(java.io.IOException|RuntimeException invalid){resetGround();lastTime=seconds;return false;}
+    }
     /** Closest visible bird from the same poses used by the renderer. */
     public boolean nearestBird(float x,float z,float[] out){
         float best=Float.POSITIVE_INFINITY;Pose nearest=null;
@@ -329,7 +425,7 @@ public final class Fauna {
             float radius=p.kind==1?95:p.kind==0?65:p.kind==2||p.kind==5?18:32;
             if(!p.visible||dist>radius*radius)continue;
             ox=p.x;oy=p.y;oz=p.z;cs=cos(p.yaw);sn=sin(p.yaw);
-            modelScale=i<GROUND?.55f+.45f*clamp(p.age/(cattle(i)?540f:180f)):p.kind==3?.42f+.58f*clamp(p.age/180f):1;
+            modelScale=i<GROUND?.55f+.45f*clamp(p.age/(cattle(i)?540f:180f)):p.kind==3?.42f+.58f*clamp(p.age/180f):p.kind==5?.45f+.55f*clamp(p.age/180f):1;
             switch(p.kind){case 0:cow(p,i);break;case 1:bird(p);break;case 2:butterfly(p,i);break;case 3:fish(p);break;case 4:hen(p,i);break;case 5:frog(p);break;case 6:heronMesh(p);break;}
         }
         // Represent the actual local resource patches with inexpensive grass blades and flowers.
@@ -347,6 +443,20 @@ public final class Fauna {
                 tri(-.018f,0,0,.018f,0,0,.03f,h,.015f,.15f,.30f+.17f*moisture[j],.10f);
                 tri(0,0,-.018f,0,0,.018f,-.016f,h,.03f,.16f,.33f,.11f);
                 if(k>=stems){tri(-.055f,h,0,.055f,h,0,0,h,.055f,.88f,.74f,.30f);tri(-.055f,h,0,0,h,-.055f,.055f,h,0,.89f,.78f,.34f);}
+            }
+        }
+        // Visible eggs / tadpoles use at most four small groups of six low-cost markers.
+        for(int j=0;j<FROGS;j++){
+            if(spawnSurvival[j]<=0||Math.hypot(frogX[j]-x,frogZ[j]-z)>16)continue;
+            for(int k=0;k<6;k++){
+                float a=k*1.0472f,wx=frogX[j]+.35f*cos(a),wz=frogZ[j]+.35f*sin(a);
+                // Use the nearest shallow water in the direction of the lake centre.
+                float dx=10-wx,dz=-13-wz,d=(float)Math.hypot(dx,dz);
+                for(int q=0;q<12&&Terrain.surface(wx,wz)>-.12f;q++){wx+=dx/d*.25f;wz+=dz/d*.25f;}
+                if(Terrain.surface(wx,wz)>-.12f||mesh.size()+90>MAX_VERTICES)continue;
+                ox=wx;oz=wz;oy=-.065f;modelScale=1;
+                ell(0,0,0,.025f,.014f,.027f,5,2,.17f,.19f,.12f);
+                if(spawnAge[j]>5)tri(-.012f,0,-.012f,.012f,0,-.012f,.018f*sin(spawnAge[j]+k),0,-.09f,.20f,.25f,.13f);
             }
         }
         if(mesh.size()>MAX_VERTICES)throw new IllegalStateException("fauna vertex budget");

@@ -72,6 +72,18 @@ public final class CheckFauna {
   Fauna.Pose caller=social.poses[frogStart],listener=social.poses[frogStart+1];listener.x=caller.x+.3f;listener.z=caller.z;caller.alarm=3;listener.fear=0;
   social.update(.1f,.35f,0);check(listener.fear>0&&social.alarmResponses>0,"neighbor alarm");
   System.out.println("PREDATOR_SOCIAL PASS local capture, visible carried prey, meal cooldown and neighbor alarm");
+  Fauna frogs=new Fauna();frogs.update(0,.35f,.7f);
+  Fauna.Pose mother=frogs.poses[frogStart],father=frogs.poses[frogStart+1],vacancy=frogs.poses[frogStart+2];
+  father.x=mother.x+.2f;father.z=mother.z;mother.hunger=.2f;vacancy.alive=vacancy.visible=false;vacancy.cooldown=0;
+  frogs.frogLifeTick(1,.7f);check(frogs.frogCohort(0)>0,"frog eggs");
+  frogs.frogLifeTick(10,.7f);check(frogs.frogStage(0)>=10&&frogs.frogBirths==0,"tadpole stage");
+  frogs.frogLifeTick(36,.7f);check(frogs.frogBirths==1&&vacancy.alive&&vacancy.age<1,"metamorphosis");
+  byte[] saved=frogs.snapshot();Fauna restored=new Fauna();
+  check(restored.restore(saved,0),"restore snapshot");
+  check(java.util.Arrays.equals(saved,restored.snapshot()),"exact snapshot roundtrip");
+  saved[22]^=1;check(!restored.restore(saved,0),"reject corrupt save");
+  check(restored.frogBirths==1,"corruption preserves state");
+  System.out.println("FROG_LIFECYCLE_SAVE PASS eggs, tadpoles, metamorphosis, exact snapshot and CRC rejection");
   System.out.println("ECOSYSTEM PASS cattle, hens, frogs, avoidance, rest and bounded forage");
   StringBuilder csv=new StringBuilder();int[] ids={0,Fauna.GROUND,Fauna.GROUND+Fauna.BIRDS,Fauna.GROUND+Fauna.BIRDS+Fauna.BUTTERFLIES};String[] names={"Vaca","Passaros","Borboletas","Peixes"};other.update(12,1,0);
   for(int j=0;j<ids.length;j++)for(int k=0;k<2;k++){

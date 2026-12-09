@@ -46,6 +46,14 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
     private int callbacks,skipped,metricWindows;
     private long cpuTotalNs,cpuMaxNs;
     private ValeFauna fauna;
+    private boolean saveEcology;
+    private void saveEcology(){
+        if(!saveEcology||fauna==null)return;
+        android.util.AtomicFile file=new android.util.AtomicFile(new java.io.File(getFilesDir(),"ecosystem-v1.bin"));
+        java.io.FileOutputStream out=null;
+        try{byte[] bytes=fauna.snapshot();if(bytes==null)return;out=file.startWrite();out.write(bytes);file.finishWrite(out);out=null;android.util.Log.i("ValeFilament","ECOSYSTEM_SAVED bytes="+bytes.length);}
+        catch(java.io.IOException ex){if(out!=null)file.failWrite(out);android.util.Log.w("ValeFilament","Ecology save failed",ex);}
+    }
     private ValeRain rainEffect;
     private TextView status,doorButton;
     private int cameraEntity,sun,lamp;
@@ -294,6 +302,12 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
                 while((n=in.read(buffer))!=-1){bytes.write(buffer,0,n);if(bytes.size()>8*1024*1024)throw new IllegalStateException("Fauna material too large");}
                 ByteBuffer payload=ByteBuffer.allocateDirect(bytes.size());payload.put(bytes.toByteArray()).flip();
                 fauna=new ValeFauna(engine,scene,payload);
+                // Test scenarios must always start from the same initial ecosystem.
+                saveEcology=!getIntent().hasExtra("pose")&&!getIntent().hasExtra("weather");
+                if(saveEcology){android.util.AtomicFile file=new android.util.AtomicFile(new java.io.File(getFilesDir(),"ecosystem-v1.bin"));
+                    try{byte[] bytes=file.readFully();android.util.Log.i("ValeFilament","ECOSYSTEM_RESTORED "+fauna.restore(bytes));}
+                    catch(java.io.FileNotFoundException fresh){}catch(java.io.IOException ex){android.util.Log.w("ValeFilament","Ecology load failed",ex);}
+                }
             }
             try(InputStream in=getAssets().open("obstacles.bin")){walk.loadObstacles(in);}
             android.util.Log.i("ValeFilament","Collision proxies loaded: "+walk.obstacleCount());
@@ -477,7 +491,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
         schedule();
     }
     @Override protected void onResume(){super.onResume();if(audio!=null)audio.start();resumed=true;resetMetrics();schedule();}
-    @Override protected void onPause(){if(audio!=null)audio.stop();clearInput();resumed=false;if(posted){Choreographer.getInstance().removeFrameCallback(this);posted=false;}super.onPause();}
+    @Override protected void onPause(){saveEcology();if(audio!=null)audio.stop();clearInput();resumed=false;if(posted){Choreographer.getInstance().removeFrameCallback(this);posted=false;}super.onPause();}
     @Override protected void onDestroy(){
         if(audio!=null){audio.close();audio=null;}
         preparingShaders=false;warmHandler.removeCallbacksAndMessages(null);
