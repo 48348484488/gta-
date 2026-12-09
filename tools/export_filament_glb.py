@@ -71,6 +71,8 @@ groundmat=material("terrain microdetail",.86,tex=groundtex)
 rockmat=material("rock microdetail",.80,tex=rocktex)
 woodmat=material("wood grain",.72,tex=woodtex)
 clothmat=material("fabric",.93,tex=clothtex)
+shrubmat=material("leafy shrub microdetail",.87,tex=groundtex)
+cascademat=material("cascade water fallback",.36,tex=rocktex)
 metal=material("iron",.43,.72,objecttex,mr=mrtex)
 mapped=material("scanned materials",.78,0,objecttex,mr=mrtex)
 photo=material("photo conifers",.86,0,conifertex,True)
@@ -100,7 +102,18 @@ for i in range(mesh_count):
         normals_per_vertex=smooth[inv].reshape(-1,3,3)
     else:
         normals_per_vertex=np.repeat(normals[:,None,:],3,axis=1)
-    groups=[(basic&~(wood|stone|cloth|ground),plain),(ground,groundmat),(wood,woodmat),(stone,rockmat),(cloth,clothmat),(is_mapped&(raw[:,0,2]<.5),metal),(is_mapped&(raw[:,0,2]>=.5),mapped),(is_photo,photo),(is_card,leaf)]
+    # Cascade vertex RGB is a pair of control coordinates, not a display color.
+    cascade=np.full(len(a),i==4,dtype=bool)
+    shrub=basic&~(wood|stone|cloth|ground)&(i==1)&(raw[:,0,1]>raw[:,0,0]*1.35)&(raw[:,0,1]>raw[:,0,2]*1.45)&~np.any(a[:,:,6]!=0,axis=1)
+    if np.any(shrub):
+        # Average shared normals within solid green clumps only; preserve mesh positions.
+        pp=np.ascontiguousarray(pos[shrub].reshape(-1,3))
+        _,ii=np.unique(pp.view(np.dtype((np.void,12))).reshape(-1),return_inverse=True)
+        sums=np.zeros((int(ii.max())+1,3),np.float64)
+        np.add.at(sums,ii,np.repeat(cross[shrub],3,axis=0))
+        sn=sums/np.maximum(np.linalg.norm(sums,axis=1,keepdims=True),1e-9)
+        normals_per_vertex[shrub]=sn[ii].reshape(-1,3,3)
+    groups=[(cascade,cascademat),(shrub,shrubmat),(basic&~(wood|stone|cloth|ground|cascade|shrub),plain),(ground,groundmat),(wood,woodmat),(stone,rockmat),(cloth,clothmat),(is_mapped&(raw[:,0,2]<.5),metal),(is_mapped&(raw[:,0,2]>=.5),mapped),(is_photo,photo),(is_card,leaf)]
     moving=bool(np.any(a[:,:,6]!=0))
     moving_triangle=np.any(a[:,:,6]!=0,axis=1)
     buckets={False:[],True:[]}
@@ -116,11 +129,18 @@ for i in range(mesh_count):
         n=normals_per_vertex[mask].reshape(-1,3).astype("<f4")
         col=raw[mask].reshape(-1,3).copy()
         uv=None
-        if mat in (metal,mapped):
+        if mat==cascademat:
+            uv=np.stack((col[:,0],p[:,2]),axis=-1)
+            foam=np.clip(.32+.55*col[:,1],0,1)[:,None]
+            col=np.array([.30,.47,.50])*(1-foam)+np.array([.82,.90,.91])*foam
+        elif mat==shrubmat:
+            uv=np.stack((p[:,0]*1.7+p[:,1]*.6,p[:,2]*1.7+p[:,1]*.8),axis=-1)
+            col*=np.array([1.10,.94,1.13])
+        elif mat in (metal,mapped):
             slot=np.floor(col[:,2]+.5)
             uv=np.stack(((slot%2*256+4.5+np.clip(-col[:,0]-4,0,1)*247)/512,(np.floor(slot/2)*256+4.5+np.clip(col[:,1],0,1)*247)/512),axis=-1)
             col[:]=1
-            if i==2:
+            if i in (2,5):
                 wood=(slot>=1)&(slot<=2)
                 col[wood]=[.72,.57,.43]
         elif mat==photo:
@@ -178,7 +198,7 @@ for i in range(mesh_count):
         count+=len(p)//3
     for animated,primitives in buckets.items():
         if not primitives:continue
-        name="cabin-door" if i==5 else "world"+str(i)+("-wind" if animated else "-static")
+        name="cabin-door" if i==5 else "cascade" if i==4 else "world"+str(i)+("-wind" if animated else "-static")
         mesh={"name":name,"primitives":primitives}
         if animated:mesh["weights"]=[0.]*5
         mi=len(doc["meshes"]);doc["meshes"].append(mesh)

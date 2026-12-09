@@ -17,6 +17,18 @@ public final class ValeFilamentWorld implements AutoCloseable {
     private FilamentAsset asset;
     private int[] windInstances=new int[0];
     private int renderables,doorInstance;
+    private com.google.android.filament.Material cascadeMaterial;
+    private com.google.android.filament.MaterialInstance cascadeInstance;
+    public void attachCascade(ByteBuffer payload){
+        int entity=asset.getFirstEntityByName("cascade");
+        com.google.android.filament.RenderableManager rm=engine.getRenderableManager();int r=rm.getInstance(entity);
+        if(entity==0||r==0)throw new IllegalStateException("Missing cascade renderable");
+        cascadeMaterial=new com.google.android.filament.Material.Builder().payload(payload,payload.remaining()).build(engine);
+        cascadeInstance=cascadeMaterial.createInstance();
+        rm.setMaterialInstanceAt(r,0,cascadeInstance);updateCascade(0,1,0);
+        android.util.Log.i("ValeFilament","CASCADE_MATERIAL attached");
+    }
+    public void updateCascade(float seconds,float day,float rain){if(cascadeInstance!=null){cascadeInstance.setParameter("phase",seconds%628.31854f);cascadeInstance.setParameter("daylight",day);cascadeInstance.setParameter("rain",rain);}}
     private float lastDoor=-1;
     public void updateDoor(float open){
         if(doorInstance==0||open==lastDoor)return;
@@ -76,6 +88,7 @@ public final class ValeFilamentWorld implements AutoCloseable {
     public int renderableCount(){return asset==null?0:renderables;}
     @Override public void close(){
         if(asset!=null){scene.removeEntities(asset.getEntities());loader.destroyAsset(asset);asset=null;}
+        if(cascadeInstance!=null){engine.destroyMaterialInstance(cascadeInstance);engine.destroyMaterial(cascadeMaterial);}
         resources.destroy();loader.destroy();materials.destroyMaterials();materials.destroy();
     }
 }

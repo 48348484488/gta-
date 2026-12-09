@@ -32,6 +32,7 @@ run_case(){
   grep FIRST_FRAME_COMPLETE "$OUT/$name-progress.txt"
   grep -E 'FPS.*submitted=([2-9]|[1-9][0-9]+)($|[^0-9])' "$OUT/$name-progress.txt"
   ! grep -q 'Initialization failed' "$OUT/$name-progress.txt"
+  grep 'CASCADE_MATERIAL attached' "$OUT/$name-progress.txt"
   grep -E "QUALITY mode=$quality tier=$quality" "$OUT/$name-progress.txt"
   grep -E "PERF fps=" "$OUT/$name-progress.txt"
   if [[ "$name" == day ]]; then grep -E 'FAUNA_UPLOAD count=[1-9][0-9]* updates=[1-9][0-9]*' "$OUT/$name-progress.txt"; fi

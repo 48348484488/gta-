@@ -1,0 +1,24 @@
+material {
+    name : ValeCascade,
+    shadingModel : unlit,
+    doubleSided : true,
+    flipUV : false,
+    requires : [ uv0 ],
+    parameters : [{ type : float, name : phase },{ type : float, name : daylight },{ type : float, name : rain }]
+}
+fragment {
+    void material(inout MaterialInputs material){
+        prepareMaterial(material);
+        vec2 uv=getUV0();
+        float u=uv.x,z=uv.y,t=materialParams.phase;
+        float flow=.5+.5*sin(u*37.+sin(z*2.9-t*2.4)*2.1+sin(u*71.-z*3.2+t));
+        float streak=.5+.5*sin(u*83.+sin(z*5.1-t*7.5)*1.7-z*1.8+t*2.);
+        float eddy=.5+.5*sin(u*19.+z*8.-t*5.+sin(z*3.2-t*1.7));
+        float edge=smoothstep(.63,1.,abs(u*2.-1.));
+        float impact=smoothstep(-31.5,-29.3,z);
+        float foam=clamp(smoothstep(.36,.75,.45*flow+.55*streak)*.72+edge*.17*eddy+impact*(.25+.35*eddy),0.,1.);
+        vec3 color=mix(vec3(.18,.38,.42),vec3(.87,.95,.96),foam);
+        color*=mix(vec3(.22,.30,.44),vec3(1.),materialParams.daylight)*(1.-.22*materialParams.rain);
+        material.baseColor=vec4(pow(color,vec3(2.2)),1.);
+    }
+}

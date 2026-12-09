@@ -20,6 +20,8 @@ test -s "$OUT/assets/lake.filamat"
 test -s "$OUT/assets/fauna.filamat"
 "$MATC" -p mobile -a all -o "$OUT/assets/rain.filamat" experiments/filament/rain.mat
 test -s "$OUT/assets/rain.filamat"
+"$MATC" -p mobile -a all -o "$OUT/assets/cascade.filamat" experiments/filament/cascade.mat
+test -s "$OUT/assets/cascade.filamat"
 for artifact in filament-android gltfio-android; do
   name="${artifact%-android}"
   curl -fL --retry 3 "https://github.com/google/filament/releases/download/v1.56.0/$name-v1.56.0-android.aar" -o "$OUT/$artifact.aar"

@@ -90,7 +90,8 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
             lm.setDirection(li,sign*x,sign*y,sign*z);
             lm.setColor(li,1,.94f-.27f*warm,.84f-.43f*warm);
             lm.setIntensity(li,80000*day*(1-.76f*rain));
-            ambient.setIntensity(1200+20800*day*(1-.30f*rain));
+            ambient.setIntensity(2200+23800*day*(1-.30f*rain));
+            lm.setIntensity(lm.getInstance(lamp),1200+1800*(1-day));
             fog.enabled=true;fog.distance=1.5f;fog.cutOffDistance=350;fog.maximumOpacity=.92f;fog.height=0;
             fog.inScatteringSize=32;fog.inScatteringStart=8;
             fog.heightFalloff=.075f;fog.density=.009f+.028f*rain;
@@ -100,6 +101,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
             lastClimate=seconds;
         }
         float wind=.36f+.17f*(float)Math.sin(seconds*.29f)+.43f*rain;
+        if(world!=null)world.updateCascade(seconds,day,rain);
         if(audio!=null)audio.environment(rain,day,wind,(float)eye[0],(float)eye[2]);
         if(rainEffect!=null)rainEffect.update((float)eye[0],(float)eye[1],(float)eye[2],yaw,seconds,wind,rain);
         if(fauna!=null)fauna.update(seconds,day,rain,(float)eye[0],(float)eye[2]);
@@ -158,7 +160,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
                 .color(1,.94f,.84f).intensity(80000).castShadows(true).build(engine,sun);
             scene.addEntity(sun);
             lamp=EntityManager.get().create();
-            new LightManager.Builder(LightManager.Type.POINT).position(-26.76f,3.34f,.64f).color(1,.63f,.31f).intensity(650).falloff(4.5f).castShadows(false).build(engine,lamp);
+            new LightManager.Builder(LightManager.Type.POINT).position(-26.76f,3.34f,.64f).color(1,.63f,.31f).intensity(1200).falloff(5.6f).castShadows(false).build(engine,lamp);
             scene.addEntity(lamp);
             try(android.content.res.AssetFileDescriptor afd=getAssets().openFd("vale.glb");
                 InputStream in=afd.createInputStream()){
@@ -169,6 +171,11 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
                 if(data.position()!=size)throw new IllegalStateException("Truncated GLB");
                 data.flip();world=new ValeFilamentWorld(engine,scene);world.load(data);
                 android.util.Log.i("ValeFilament","World loaded: "+world.renderableCount()+" renderables, "+size+" GLB bytes");
+            }
+            try(InputStream in=getAssets().open("cascade.filamat")){
+                java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();byte[] buf=new byte[16384];int n;
+                while((n=in.read(buf))!=-1){bytes.write(buf,0,n);if(bytes.size()>8*1024*1024)throw new IllegalStateException("Cascade material too large");}
+                ByteBuffer payload=ByteBuffer.allocateDirect(bytes.size());payload.put(bytes.toByteArray()).flip();world.attachCascade(payload);
             }
             try(InputStream in=getAssets().open("lake.filamat")){
                 java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();
