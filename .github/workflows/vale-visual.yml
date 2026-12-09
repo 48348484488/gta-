@@ -14,7 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: f3dd2339d20041bbe631259ca979af8314664838
+          ref: 4c0efcec57b03ff3989a0e0ae8e27119e4682a4a
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -39,6 +39,7 @@ jobs:
           #include <array>
           #include <cassert>
           #include <cstdint>
+          #include <cstring>
           #include <fstream>
           #include <iostream>
           #include <numeric>
@@ -79,8 +80,10 @@ jobs:
                       auto a=meshopt_analyzeVertexCache(original.data(),n,vcount,16,0,0);
                       auto b=meshopt_analyzeVertexCache(optimized.data(),n,vcount,16,0,0);
                       before+=a.vertices_transformed;after+=b.vertices_transformed;
+                      const auto prefetch=optimized;
                       size_t final_count=meshopt_optimizeVertexFetch(fetched.data(),optimized.data(),n,verts.data(),vcount,sizeof(Vertex));
                       assert(final_count==vcount);
+                      for(size_t i=0;i<n;i++)assert(std::memcmp(&fetched[optimized[i]],&verts[prefetch[i]],sizeof(Vertex))==0);
                       std::vector<uint16_t> compact(n);
                       for(size_t i=0;i<n;i++){assert(optimized[i]<65536);compact[i]=uint16_t(optimized[i]);}
                       // Per-chunk index offsets, base vertex and conservative original bounds.
@@ -117,7 +120,9 @@ jobs:
               # Reconstruct the triangle multiset with all 28 bytes of attributes and original winding.
               for first,n,base,nv,*bounds in pp:
                   first,n,base,nv=map(int,(first,n,base,nv))
-                  got=vertices[base+indices[first:first+n]]
+                  local=indices[first:first+n].astype(np.int64)
+                  assert np.all(local<nv),(i,first,nv)
+                  got=vertices[base+local]
                   old=meshes[i][first:first+n]
                   def keys(a):
                       return np.sort(np.ascontiguousarray(a).reshape(-1,21).view('V84').reshape(-1))
@@ -166,46 +171,6 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: vale-meshoptimizer-indexed-v2
+          name: vale-meshoptimizer-indexed-v3
           path: visual/
           if-no-files-found: error
-  astc-publish:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: vale-da-bruma
-      - name: Regenerate previously approved compressed assets
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y astcenc python3-numpy python3-pil
-          /usr/bin/python3 tools/encode_astc.py astcenc
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-      - name: Verify asset loader
-        run: |
-          mkdir -p build/host
-          javac -d build/host src/dev/valepaz/game/{Mesh,AssetPack,Terrain,Vegetation,Cabin,Climate,SurfaceDetail,SceneChunks,Waterfall,Fauna}.java tests/CheckAstc.java
-          java -cp build/host dev.valepaz.game.CheckAstc
-      - uses: actions/upload-artifact@v4
-        with:
-          name: vale-astc-validated-files
-          path: |
-            assets/materials/object.astc
-            assets/materials/normal.astc
-            assets/materials/specular.astc
-            assets/materials/astc-report.json
-      - name: Publish verified files without overwriting concurrent work
-        run: |
-          set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add assets/materials/{object,normal,specular}.astc assets/materials/astc-report.json
-          if git diff --cached --quiet; then echo "Already published"; exit 0; fi
-          git commit -m "Bundle quality-gated ASTC material textures [skip ci]"
-          git push origin HEAD:refs/heads/vale-da-bruma
