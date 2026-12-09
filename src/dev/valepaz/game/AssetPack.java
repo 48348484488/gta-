@@ -109,5 +109,54 @@ final class AssetPack {
         }catch(IOException e){return null;}
     }
     private static int u24(byte[] h,int offset){return (h[offset]&255)|((h[offset+1]&255)<<8)|((h[offset+2]&255)<<16);}
+    static final class Indexed {
+        final ByteBuffer vertices,indices;
+        final int[] base;
+        Indexed(ByteBuffer v,ByteBuffer i,int[] b){vertices=v;indices=i;base=b;}
+    }
+    // Fingerprint the actual runtime triangle stream, not just the generator version.
+    private static byte[] geometryHash(FloatBuffer data){
+        try{
+            java.security.MessageDigest digest=java.security.MessageDigest.getInstance("SHA-256");
+            ByteBuffer block=ByteBuffer.allocate(8192).order(ByteOrder.LITTLE_ENDIAN);
+            for(int i=0;i<data.limit();i++){
+                block.putFloat(data.get(i));
+                if(!block.hasRemaining()){digest.update(block.array());block.clear();}
+            }
+            digest.update(block.array(),0,block.position());return digest.digest();
+        }catch(java.security.NoSuchAlgorithmException e){throw new AssertionError(e);}
+    }
+    Indexed indexed(int which,SceneChunks sourceMesh){
+        if(which<0||which>=5||ByteOrder.nativeOrder()!=ByteOrder.LITTLE_ENDIAN)return null;
+        try(DataInputStream in=new DataInputStream(new BufferedInputStream(source.open("geometry/mesh"+which+".vmi")))){
+            require(in.readInt()==0x564d4931,"VMI1 magic");
+            int n=in.readInt(),v=in.readInt(),parts=in.readInt();
+            require(n==sourceMesh.data.limit()/7&&n>0&&v>0&&v<=n&&parts==sourceMesh.parts.length&&v*28L+n*2L<n*28L,"VMI sizes");
+            byte[] hash=new byte[32];in.readFully(hash);require(Arrays.equals(hash,geometryHash(sourceMesh.data)),"VMI source changed");
+            byte[] expectedPayload=new byte[32];in.readFully(expectedPayload);
+            java.security.MessageDigest payload;
+            try{payload=java.security.MessageDigest.getInstance("SHA-256");}catch(java.security.NoSuchAlgorithmException e){throw new AssertionError(e);}
+            int[] base=new int[parts],counts=new int[parts];int sum=0;
+            for(int i=0;i<parts;i++){
+                int first=in.readInt(),count=in.readInt(),start=in.readInt(),unique=in.readInt();
+                require(first==sourceMesh.parts[i].first&&count==sourceMesh.parts[i].count&&start==sum&&unique>0&&unique<=65536&&unique<=v-sum,"VMI part");
+                base[i]=start;counts[i]=unique;sum+=unique;
+                ByteBuffer meta=ByteBuffer.allocate(16);meta.putInt(first).putInt(count).putInt(start).putInt(unique);payload.update(meta.array());
+            }
+            require(sum==v,"VMI vertex count");
+            ByteBuffer vb=ByteBuffer.allocateDirect(v*28).order(ByteOrder.nativeOrder()),ib=ByteBuffer.allocateDirect(n*2).order(ByteOrder.nativeOrder());
+            byte[] block=new byte[8192];
+            for(ByteBuffer dst:new ByteBuffer[]{vb,ib}){
+                while(dst.hasRemaining()){int k=Math.min(block.length,dst.remaining());in.readFully(block,0,k);payload.update(block,0,k);dst.put(block,0,k);}
+                dst.flip();
+            }
+            require(in.read()==-1&&Arrays.equals(expectedPayload,payload.digest()),"VMI payload integrity");
+            for(int i=0;i<parts;i++){
+                SceneChunks.Part p=sourceMesh.parts[i];
+                for(int j=p.first;j<p.first+p.count;j++)require((ib.getShort(j*2)&65535)<counts[i],"VMI index");
+            }
+            return new Indexed(vb,ib,base);
+        }catch(IOException e){return null;}
+    }
     ByteBuffer atlasOrDefault(){try{return atlas();}catch(IOException e){return SurfaceDetail.pixels();}}
 }
