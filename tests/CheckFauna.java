@@ -36,6 +36,20 @@ public final class CheckFauna {
   female.gestation=283;cycle.lifeTick(1);check(cycle.births==1&&cycle.livingGround()==7&&cycle.poses[2].age<=1,"birth and juvenile");
   male.age=6571;cycle.lifeTick(1);check(!male.alive&&cycle.deaths==1,"natural death");
   System.out.println("LIFE_CYCLE PASS birth, juvenile, aging, death and soil bounds");
+  Fauna web=new Fauna();web.update(0,1,0);
+  float insects=web.food.insects[0],flowers=web.food.flowers[0],pollination=web.food.pollination[0];
+  check(web.food.eat(0,.2f)>.19f&&web.food.insects[0]<insects,"insect consumption");
+  web.food.visitFlower(0,1);check(web.food.flowers[0]<flowers&&web.food.pollination[0]>pollination,"pollination");
+  float foodBefore=web.food.plankton;web.food.fishEat(.1f);check(web.food.plankton<foodBefore,"aquatic feeding");
+  int fishStart=Fauna.GROUND+Fauna.BIRDS+Fauna.BUTTERFLIES;
+  web.poses[fishStart].age=1826;web.fishLifeTick(1);check(web.fishDeaths==1&&!web.poses[fishStart].alive,"fish mortality");
+  web.food.plankton=.8f;web.food.oxygen=.9f;web.fishLifeTick(15);check(web.fishBirths==1&&web.poses[fishStart].alive&&web.poses[fishStart].age==0,"fish recruitment");
+  for(int i=0;i<600;i++){web.foodTick(1,i%120<60?1:0,i%90<30?1:0);}
+  for(float v:web.food.insects)check(v>=0&&v<=1,"insect bounds");
+  for(float v:web.food.flowers)check(v>=0&&v<=1,"flower bounds");
+  for(float v:web.food.pollination)check(v>=0&&v<=1,"pollination bounds");
+  check(web.food.plankton>=0&&web.food.plankton<=1&&web.food.oxygen>=0&&web.food.oxygen<=1,"aquatic bounds");
+  System.out.println("FOOD_WEB PASS insect consumption, pollination, aquatic feeding, fish recruitment and bounded resources");
   System.out.println("ECOSYSTEM PASS cattle, hens, frogs, avoidance, rest and bounded forage");
   StringBuilder csv=new StringBuilder();int[] ids={0,Fauna.GROUND,Fauna.GROUND+Fauna.BIRDS,Fauna.GROUND+Fauna.BIRDS+Fauna.BUTTERFLIES};String[] names={"Vaca","Passaros","Borboletas","Peixes"};other.update(12,1,0);
   for(int j=0;j<ids.length;j++)for(int k=0;k<2;k++){

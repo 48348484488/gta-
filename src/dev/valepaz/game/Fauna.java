@@ -10,10 +10,38 @@ public final class Fauna {
     // One simulated day follows the game's 24-hour climate cycle (720 seconds).
     static final float DAY_SECONDS=720f;
     private float ecologyClock;
+    final FoodWeb food=new FoodWeb();
+    int fishBirths,fishDeaths;
+    private static final int FISH_START=GROUND+BIRDS+BUTTERFLIES;
     int births,deaths;
     private float lastTime=Float.NaN;
     private final float[] frogX=new float[FROGS],frogZ=new float[FROGS];
     public static final int MAX_VERTICES=24000;
+    /** Normalized resource pools, not individual simulated insect agents. */
+    static final class FoodWeb {
+        final float[] flowers=new float[PATCHES],insects=new float[PATCHES+FROGS],pollination=new float[PATCHES];
+        float plankton,oxygen;
+        void reset(){java.util.Arrays.fill(flowers,.72f);java.util.Arrays.fill(insects,.66f);java.util.Arrays.fill(pollination,.25f);plankton=.70f;oxygen=.85f;}
+        float eat(int cell,float demand){float amount=Math.min(insects[cell],Math.max(0,demand));insects[cell]-=amount;return amount;}
+        float fishEat(float demand){float amount=Math.min(plankton,Math.max(0,demand));plankton-=amount;return amount;}
+        void step(float dt,float day,float rain,float[] moisture,float[] nutrients,float[] forage){
+            for(int j=0;j<PATCHES;j++){
+                pollination[j]=clamp(pollination[j]-dt*.0012f);
+                float growth=dt*.004f*day*(.2f+.8f*moisture[j])*(.3f+.7f*nutrients[j])*(.4f+.6f*pollination[j]);
+                flowers[j]=clamp(flowers[j]+growth*(1-flowers[j])-dt*.001f*(1-moisture[j]));
+                float capacity=.16f+.46f*flowers[j]+.38f*forage[j];
+                insects[j]=clamp(insects[j]+dt*.014f*(capacity-insects[j])*(.35f+.65f*day));
+            }
+            for(int j=PATCHES;j<insects.length;j++){
+                float capacity=.34f+.45f*rain;
+                insects[j]=clamp(insects[j]+dt*.012f*(capacity-insects[j]));
+            }
+            oxygen=clamp(oxygen+dt*.006f*((.61f+.30f*rain+.08f*day)-oxygen));
+            float capacity=.23f+.46f*day+.23f*rain;
+            plankton=clamp(plankton+dt*.008f*(capacity-plankton)*(.3f+.7f*oxygen));
+        }
+        void visitFlower(int patch,float dt){float nectar=Math.min(flowers[patch],dt*.0018f);flowers[patch]-=nectar;pollination[patch]=clamp(pollination[patch]+nectar*5);}
+    }
     static final class Pose {
         float x,y,z,yaw,phase,activity,hunger,thirst,energy;
         int behavior;
@@ -47,7 +75,10 @@ public final class Fauna {
     }
     private void resetGround(){
         java.util.Arrays.fill(forage,1);java.util.Arrays.fill(moisture,.55f);java.util.Arrays.fill(nutrients,.70f);java.util.Arrays.fill(litter,0);
-        ecologyClock=0;births=deaths=0;
+        ecologyClock=0;births=deaths=fishBirths=fishDeaths=0;food.reset();
+        for(int i=FISH_START;i<FISH_START+FISH;i++){Pose p=poses[i];p.alive=true;p.age=365;p.health=1;p.hunger=.20f;p.cooldown=0;p.female=(i-FISH_START)%2==0;}
+        for(int i=GROUND;i<FISH_START;i++){poses[i].hunger=.25f;poses[i].health=1;}
+        for(int i=FISH_START+FISH;i<COUNT;i++){poses[i].hunger=.25f;poses[i].health=1;}
         for(int i=0;i<GROUND;i++){
             Pose p=poses[i];int patch=i%PATCHES;float x=patchX[patch],z=patchZ[patch];
             if(!cattle(i)){float hx=-23+(i-COW_SLOTS)*1.3f,hz=12+(i%2)*1.4f;if(safe(hx,hz)){x=hx;z=hz;}}
@@ -78,12 +109,47 @@ public final class Fauna {
             }else if(slot>=0&&mate&&p.cooldown<=0&&p.health>.8f&&p.hunger<.5f&&p.thirst<.5f&&p.energy>.5f)p.gestation=.001f;
         }
     }
+    /** Fish replacement follows spawning, juvenile growth and food availability. */
+    void fishLifeTick(float days){
+        int live=0,free=-1;boolean female=false,male=false;
+        for(int i=FISH_START;i<FISH_START+FISH;i++){
+            Pose p=poses[i];if(!p.alive){if(free<0)free=i;p.cooldown=Math.max(0,p.cooldown-days);continue;}
+            p.age+=days;float stress=Math.max(0,p.hunger-.80f)+Math.max(0,.35f-food.oxygen);
+            p.health=clamp(p.health+days*(stress>0?-stress*.11f:.02f));
+            if(p.health<=0||p.age>1825){p.alive=p.visible=false;p.cooldown=14;fishDeaths++;if(free<0)free=i;continue;}
+            live++;
+            if(p.age>=180&&p.health>.7f){if(p.female)female=true;else male=true;}
+        }
+        if(free>=0&&live<FISH&&female&&male&&food.plankton>.48f&&food.oxygen>.55f){
+            Pose p=poses[free];if(p.cooldown<=0){p.alive=true;p.age=0;p.health=.85f;p.hunger=.2f;p.female=fishBirths%2==0;p.cooldown=0;fishBirths++;}
+        }
+    }
+    void foodTick(float dt,float day,float rain){
+        food.step(dt,day,rain,moisture,nutrients,forage);
+        for(int i=GROUND;i<COUNT;i++){
+            Pose p=poses[i];
+            if(i<FISH_START){
+                int j=i-GROUND;
+                if(i<GROUND+BIRDS){
+                    p.hunger=clamp(p.hunger+dt*.002f);
+                    if(day>.20f&&rain<.86f){int cell=closestPatch(p.x,p.z);p.hunger=clamp(p.hunger-food.eat(cell,dt*.0028f*p.hunger)*4);}
+                }else if(day>.45f&&rain<.35f){int patch=(j-BIRDS)%PATCHES;food.visitFlower(patch,dt);}
+            }else if(i<FISH_START+FISH){
+                if(!p.alive)continue;
+                p.hunger=clamp(p.hunger+dt*.0016f-food.fishEat(dt*.0012f*p.hunger)*4);
+            }else{
+                int cell=PATCHES+i-(FISH_START+FISH);
+                p.hunger=clamp(p.hunger+dt*.002f);
+                if(day<.60f||rain>.2f)p.hunger=clamp(p.hunger-food.eat(cell,dt*.0035f*p.hunger)*4);
+            }
+        }
+    }
     private void ground(float dt,float day,float rain,float playerX,float playerZ){
         for(int j=0;j<PATCHES;j++){
             moisture[j]=clamp(moisture[j]+dt*(.008f*rain-.002f*day));
             float decay=Math.min(litter[j],dt*.005f*(.25f+.75f*moisture[j]));litter[j]-=decay;
             nutrients[j]=clamp(nutrients[j]+decay*.8f);
-            float growth=Math.min(1-forage[j],dt*.006f*day*(.15f+.85f*moisture[j])*(.25f+.75f*nutrients[j]));
+            float growth=Math.min(1-forage[j],dt*.006f*day*(.15f+.85f*moisture[j])*(.25f+.75f*nutrients[j])*(.65f+.35f*food.pollination[j]));
             forage[j]+=growth;nutrients[j]=clamp(nutrients[j]-growth*.12f);
         }
         for(int i=0;i<GROUND;i++){
@@ -95,7 +161,7 @@ public final class Fauna {
             if(distance<(cow?2.1f:1.6f)&&distance>.001f){p.behavior=FLEE;tx=p.x+dx/distance*2;tz=p.z+dz/distance*2;speed=cow?1.3f:1.65f;}
             else if(day<.17f||p.energy<.24f||rain>.86f){p.behavior=REST;p.energy=clamp(p.energy+dt*.018f);}
             else if(p.thirst>.58f){p.behavior=DRINK;int j=3;float d=Float.POSITIVE_INFINITY;for(int k=0;k<FROGS;k++){float q=(float)Math.hypot(p.x-frogX[k],p.z-frogZ[k]);if(q<d){d=q;j=k;}}tx=frogX[j];tz=frogZ[j];speed=cow?.65f:.72f;if(d<.65f){p.thirst=clamp(p.thirst-dt*.12f);speed=0;}}
-            else if(p.hunger>.23f){p.behavior=GRAZE;tx=patchX[patch];tz=patchZ[patch];speed=cow?.50f:.75f;if(Math.hypot(tx-p.x,tz-p.z)<.8f){float eaten=Math.min(forage[patch],dt*(cow?.024f:.007f));forage[patch]-=eaten;litter[patch]=clamp(litter[patch]+eaten*.35f);p.hunger=clamp(p.hunger-eaten*2.3f);speed=0;}}
+            else if(p.hunger>.23f){p.behavior=GRAZE;tx=patchX[patch];tz=patchZ[patch];speed=cow?.50f:.75f;if(Math.hypot(tx-p.x,tz-p.z)<.8f){float eaten=Math.min(forage[patch],dt*(cow?.024f:.007f));forage[patch]-=eaten;litter[patch]=clamp(litter[patch]+eaten*.35f);p.hunger=clamp(p.hunger-eaten*2.3f);if(!cow)p.hunger=clamp(p.hunger-food.eat(patch,dt*.004f)*3);speed=0;}}
             else{p.behavior=ROAM;float a=i*1.9f+p.phase*.1f;tx=patchX[i%PATCHES]+cos(a)*1.3f;tz=patchZ[i%PATCHES]+sin(a)*1.3f;speed=cow?.45f:.65f;}
             float vx=tx-p.x,vz=tz-p.z,len=(float)Math.hypot(vx,vz);p.activity=0;
             if(speed>0&&len>.05f){float step=Math.min(len,speed*dt),nx=p.x+vx/len*step,nz=p.z+vz/len*step;if(safe(nx,nz)){p.x=nx;p.z=nz;p.yaw=heading(vx,vz);p.activity=clamp(speed/(cow?1.3f:1.65f));p.phase+=step*(cow?7:15);} }
@@ -110,7 +176,7 @@ public final class Fauna {
         float delta=Math.max(0,Math.min(2,t-lastTime));lastTime=t;
         // Small bounded movement steps prevent skipping across shoreline or cabin walls.
         int ticks=Math.max(1,(int)Math.ceil(delta/.15f));for(int k=0;k<ticks;k++)ground(delta/ticks,day,rain,playerX,playerZ);
-        ecologyClock+=delta;while(ecologyClock>=1){lifeTick(1/DAY_SECONDS);ecologyClock-=1;}
+        ecologyClock+=delta;while(ecologyClock>=1){foodTick(1,day,rain);lifeTick(1/DAY_SECONDS);fishLifeTick(1/DAY_SECONDS);ecologyClock-=1;}
         for(int i=GROUND;i<COUNT;i++){
             Pose p=poses[i];p.visible=true;
             if(i<GROUND+BIRDS){
@@ -119,13 +185,13 @@ public final class Fauna {
                 p.yaw=heading(-r*sin(a),12*cos(a));p.phase=t*8.5f+j*.7f;p.activity=1;p.visible=day>.20f&&rain<.86f;
             }else if(i<GROUND+BIRDS+BUTTERFLIES){
                 int j=i-GROUND-BIRDS;p.kind=2;float a=t*(.7f+.025f*j)+j*2.39996f;
-                float cx=-24+(j%4)*2.7f,cz=17+(j/4)*3.2f;
+                int patch=j%PATCHES;float cx=patchX[patch],cz=patchZ[patch];
                 p.x=cx+1.2f*cos(a);p.z=cz+.8f*sin(a);p.y=Terrain.surface(p.x,p.z)+.58f+.22f*sin(a*2+j);
                 p.yaw=heading(-1.2f*sin(a),.8f*cos(a));p.phase=t*25+j;p.activity=1;p.visible=day>.45f&&rain<.35f;
             }else if(i<GROUND+BIRDS+BUTTERFLIES+FISH){
                 int j=i-GROUND-BIRDS-BUTTERFLIES;p.kind=3;float a=1.80f+t*.09f+(j/2)*.060f+(j%2)*.018f;float r=.84f+(j%2)*.045f+.006f*sin(t*.8f+j);
                 p.x=10+27*r*cos(a);p.z=-13+17*r*sin(a);float floor=Terrain.surface(p.x,p.z);
-                p.y=Math.min(-.17f,Math.max(floor+.12f,-.28f+.055f*sin(t*2+j)));p.yaw=heading(-27*r*sin(a),17*r*cos(a));p.phase=t*8+j;p.activity=1;p.visible=floor<p.y-.09f;
+                p.y=Math.min(-.17f,Math.max(floor+.12f,-.28f+.055f*sin(t*2+j)));p.yaw=heading(-27*r*sin(a),17*r*cos(a));p.phase=t*8+j;p.activity=1;p.visible=p.alive&&floor<p.y-.09f;
             }else{int j=i-GROUND-BIRDS-BUTTERFLIES-FISH;p.kind=5;p.x=frogX[j];p.z=frogZ[j];p.y=Terrain.surface(p.x,p.z)+.035f;p.yaw=j*1.57f;p.phase=t*2+j;p.activity=0;p.visible=rain>.2f||day<.6f;}
         }
     }
@@ -147,7 +213,7 @@ public final class Fauna {
             float radius=p.kind==1?95:p.kind==0?65:p.kind==2||p.kind==5?18:32;
             if(!p.visible||dist>radius*radius)continue;
             ox=p.x;oy=p.y;oz=p.z;cs=cos(p.yaw);sn=sin(p.yaw);
-            modelScale=i<GROUND?.55f+.45f*clamp(p.age/(cattle(i)?540f:180f)):1;
+            modelScale=i<GROUND?.55f+.45f*clamp(p.age/(cattle(i)?540f:180f)):p.kind==3?.42f+.58f*clamp(p.age/180f):1;
             switch(p.kind){case 0:cow(p,i);break;case 1:bird(p);break;case 2:butterfly(p,i);break;case 3:fish(p);break;case 4:hen(p,i);break;case 5:frog(p);break;}
         }
         if(mesh.size()>MAX_VERTICES)throw new IllegalStateException("fauna vertex budget");
