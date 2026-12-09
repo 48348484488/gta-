@@ -32,7 +32,7 @@ final class Water {
         + " float c=dot(p,vec2(0.51,-0.61))-uTime*0.68;\n"
         + " vec2 slope=vec2(0.010,0.006)*cos(a)+vec2(-0.006,0.009)*cos(b)\n"
         + "           +vec2(0.008,-0.009)*cos(c)+vec2(.003,.004)*cos(dot(p,vec2(4.1,3.3))+uTime*1.8);\n"
-        + " slope*=.7+wind*1.7; slope+=rain*.011*vec2(sin(dot(p,vec2(23.,17.))+uTime*12.),cos(dot(p,vec2(-16.,19.))-uTime*10.));vec3 n=normalize(vec3(-slope.x,1.0,-slope.y));\n"
+        + " float dist=length(uEye-vec3(p.x,0.,p.y));float fineFade=1.-smoothstep(12.,55.,dist);float gust=.5+.5*sin(dot(p,vec2(.17,.23))-uTime*.45);slope*=.65+wind*(1.15+.65*gust);slope+=fineFade*(.004+.009*rain)*vec2(sin(dot(p,vec2(8.3,11.7))+uTime*5.1),cos(dot(p,vec2(-12.1,7.9))-uTime*4.4));vec3 n=normalize(vec3(-slope.x,1.0,-slope.y));\n"
         + " vec3 view=normalize(uEye-vec3(p.x,0.0,p.y));\n"
         + " vec3 r=reflect(-view,n);\n"
         + " vec3 sun=sunDir;\n"
@@ -55,13 +55,13 @@ final class Water {
         + " sky=mix(sky,vec3(0.286,0.355,0.406),hillMask*0.68);\n"
         + " sky=mix(sky,vec3(0.100,0.221,0.237),treeMask*0.72);\n"
         + " vec2 lake=(p-vec2(10.0,-13.0))/vec2(27.0,17.0);\n"
-        + " float shallows=smoothstep(0.75,1.01,length(lake));\n"
-        + " vec3 water=mix(vec3(0.055,0.205,0.228),vec3(0.30,0.40,0.27),shallows);\n"
-        + " water+=0.012*sin(a+b)*sin(c)*vec3(0.70,1.0,0.92);float plunge=length((p-vec2(10.,-29.8))*vec2(.70,1.));float rings=pow(.5+.5*cos(plunge*12.-uTime*9.),5.)*(1.-smoothstep(.35,4.2,plunge));water=mix(water,vec3(.65,.81,.79),rings*.48+(1.-smoothstep(.12,1.4,plunge))*.38);\n"
+        + " float radial=length(lake);float shallows=smoothstep(.70,1.01,radial);float depthApprox=max(0.,5.1*(1.-radial)*(.55+.45*(1.-radial)));\n"
+        + " vec3 water=mix(vec3(.045,.17,.19),vec3(.23,.32,.23),exp(-depthApprox*.85));float caustic=pow(.5+.5*sin(a*3.1+sin(b*2.4)),7.)*pow(.5+.5*sin(c*4.3+b*1.6),4.);water+=vec3(.08,.12,.073)*caustic*shallows*daylight*(1.-rain)*fineFade;\n"
+        + " water+=0.012*sin(a+b)*sin(c)*vec3(0.70,1.0,0.92);float plunge=length((p-vec2(10.,-29.8))*vec2(.70,1.));float rings=pow(.5+.5*cos(plunge*10.-uTime*7.+sin(a)*.65),6.)*(1.-smoothstep(.35,4.8,plunge));float bubbles=(.5+.5*sin(dot(p,vec2(15.,21.))+sin(b*3.)-uTime*4.));float churn=(1.-smoothstep(.18,1.65,plunge))*(.23+.38*bubbles);water=mix(water,vec3(.70,.83,.80),clamp(rings*.32+churn,0.,.75));\n"
         + " float spec=pow(max(dot(r,sun),0.0),mix(220.,48.,clamp(wind*.55+rain*.45,0.,1.)));\n"
-        + " vec2 uv=vClip.xy/vClip.w*.5+.5;vec2 wave=uv+slope*vec2(.25,.36);float edge=smoothstep(0.,.035,min(min(wave.x,wave.y),min(1.-wave.x,1.-wave.y)));vec3 reflected=texture2D(reflection,clamp(wave,vec2(.002),vec2(.998))).rgb;vec3 color=mix(water,sky,fresnel*0.96);\n"
+        + " vec2 uv=vClip.xy/vClip.w*.5+.5;vec2 wave=uv+slope*vec2(.30,.40)*(1.+.25*rain);float edge=smoothstep(0.,.035,min(min(wave.x,wave.y),min(1.-wave.x,1.-wave.y)));vec3 reflected=texture2D(reflection,clamp(wave,vec2(.002),vec2(.998))).rgb;vec3 color=mix(water,sky,fresnel*0.96);\n"
         + " color*=mix(vec3(.16,.22,.39),vec3(1.),daylight);color+=vec3(1.0,0.61,0.26)*(0.047*glow+0.52*spec)*daylight*(1.-rain);color+=vec3(.30,.39,.55)*pow(max(dot(r,-sun),0.),130.)*(1.-daylight)*(1.-rain);\n"
-        + " float dist=length(uEye-vec3(p.x,0.,p.y));float avg=(1.+4.*exp(-max(0.,uEye.y*.5-1.5)*.075)+exp(-max(0.,uEye.y-1.5)*.075))/6.;float fog=1.-exp(-dist*(.0029+.012*rain+avg*(.006+.016*rain)));vec3 haze=mix(vec3(.075,.105,.175),mix(vec3(.64,.74,.77),vec3(.48,.55,.59),rain),daylight);haze=mix(haze,vec3(.91,.65,.43),lowSun*.45);color=mix(color,haze,clamp(fog,0.,.96));color=mix(color,reflected,fresnel*reflectionEnabled*edge*(1.-rain*.23));color+=vec3(1.,.86,.65)*spec*daylight*(1.-rain)*.13;float opacity=mix(.97,.57,shallows*(1.0-fresnel)); gl_FragColor=vec4(color,opacity);\n"
+        + " float avg=(1.+4.*exp(-max(0.,uEye.y*.5-1.5)*.075)+exp(-max(0.,uEye.y-1.5)*.075))/6.;float fog=1.-exp(-dist*(.0029+.012*rain+avg*(.006+.016*rain)));vec3 haze=mix(vec3(.075,.105,.175),mix(vec3(.64,.74,.77),vec3(.48,.55,.59),rain),daylight);haze=mix(haze,vec3(.91,.65,.43),lowSun*.45);color=mix(color,haze,clamp(fog,0.,.96));color=mix(color,reflected,fresnel*reflectionEnabled*edge*(1.-rain*.23));color+=vec3(1.,.86,.65)*spec*daylight*(1.-rain)*.13;float opacity=clamp(1.-exp(-depthApprox*1.15)*(1.-fresnel)*.73,.27,.98); gl_FragColor=vec4(color,opacity);\n"
         + "}\n";
 
     private final FloatBuffer plane = ByteBuffer.allocateDirect(12 * 4)
