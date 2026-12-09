@@ -125,11 +125,14 @@ def frame(eye,yaw,pitch,t,cast,mode=2,wind_override=None,reflection=True,cull=Tr
     # Same sun-following orthographic shadow pass as the Android renderer.
     center=np.array([np.floor(eye[0]/8+.5)*8,0,np.floor(eye[2]/8+.5)*8]);sun=np.array([sunx,suny,sunz]);lm=np.diag([1/64,1/64,-2/258,1.]);lm[2,3]=-262/258
     lm=lm@look(center+130*sun,center,[0,0,1] if abs(suny)>.95 else [0,1,0])[0]
+    near_lm=np.diag([64/18,64/18,1.,1.])@lm
     if suny>=.08 and rain<=.97 and cast:
         bf(0x8D40,fb);vp(0,0,2048,2048);cc(1,1,1,1);enable(0x0B71);clear(0x4100);use(shadow);active(0x84C5);bindtex(0x0DE1,conifertex);si(shadow,'coniferAtlas',5);active(0x84C0);mat(shadow,'light',lm);s(shadow,'clock',t);s(shadow,'wind',wind if wind_override is None else wind_override)
         enable(0x8037);G('PolygonOffset',None,F,F)(1.5,3)
-        for i,(o,m) in enumerate(zip(objs[:4],meshes[:4])):
-            bindbuf(0x8892,o);a=attrib(shadow,'pos',3,28);b=attrib(shadow,'flex',1,28,24);col=attrib(shadow,'rgb',3,28,12);draw_chunks(i,lm,cull,eye,lod);clearattrib(a,b,col)
+        for cascade,matrix in enumerate([lm,near_lm]):
+            vp(cascade*1024,0,1024,2048);mat(shadow,'light',matrix)
+            for i,(o,m) in enumerate(zip(objs[:4],meshes[:4])):
+                bindbuf(0x8892,o);a=attrib(shadow,'pos',3,28);b=attrib(shadow,'flex',1,28,24);col=attrib(shadow,'rgb',3,28,12);draw_chunks(i,matrix,cull,eye,lod);clearattrib(a,b,col)
         disable(0x8037)
     else:cast=0
     fauna_obj=buf(fauna) if fauna is not None else None
@@ -137,7 +140,7 @@ def frame(eye,yaw,pitch,t,cast,mode=2,wind_override=None,reflection=True,cull=Tr
         mirror=np.diag([1,-1,1,1]);flip=np.array([1,-1,1]) if reflected else np.ones(3)
         clear(0x4100);disable(0x0B71);use(sky);bindbuf(0x8892,vsky);a=attrib(sky,'pos',2,0)
         s(sky,'look',*(f*flip));s(sky,'side',*right);s(sky,'up',*(up*flip));s(sky,'scale',.543*w/h,.543);s(sky,'time',t);env(sky);draw(5,0,4);clearattrib(a)
-        enable(0x0B71);use(world);mat(world,'vp',cam@mirror if reflected else cam);mat(world,'light',lm)
+        enable(0x0B71);use(world);mat(world,'vp',cam@mirror if reflected else cam);mat(world,'light',lm);mat(world,'lightNear',near_lm)
         s(world,'eye',*(np.array(eye)*flip));s(world,'shadowEnabled',cast);s(world,'clipWater',float(reflected));env(world);s(world,'clock',t);s(world,'wind',wind if wind_override is None else wind_override)
         active(0x84C0);bindtex(0x0DE1,detail);si(world,'detail',0);active(0x84C3);bindtex(0x0DE1,objecttex);si(world,'objectAtlas',3);active(0x84C4);bindtex(0x0DE1,normaltex);si(world,'normalAtlas',4);active(0x84C5);bindtex(0x0DE1,conifertex);si(world,'coniferAtlas',5)
         active(0x84C1);bindtex(0x0DE1,maptex);si(world,'shadow',1)
