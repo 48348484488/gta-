@@ -12,7 +12,7 @@ public final class Fauna {
     private int nextIdentity=1;
     private final float[] spawnAge=new float[FROGS],spawnSurvival=new float[FROGS];
     private float frogBreedingWait;
-    private static final int SAVE_MAGIC=0x56454331,SAVE_VERSION=7;
+    private static final int SAVE_MAGIC=0x56454331,SAVE_VERSION=8;
     private final float[] forage=new float[PATCHES],patchX=new float[PATCHES],patchZ=new float[PATCHES],moisture=new float[PATCHES],nutrients=new float[PATCHES],litter=new float[PATCHES];
     // One simulated day follows the game's 24-hour climate cycle (720 seconds).
     static final float DAY_SECONDS=720f;
@@ -20,6 +20,7 @@ public final class Fauna {
     private float calendarDays,waterReserve=.82f,temperature=24,heatStress;
     final Catchment catchment=new Catchment();
     final Forest forest=new Forest();
+    final Decomposers decomposers=new Decomposers();
     private float catchmentClock;
     public float turbidity(){return catchment.turbidity;}
     public float discharge(){return catchment.discharge;}
@@ -166,6 +167,37 @@ public final class Fauna {
             }
         }
     }
+    /** Local detritus, microbial biomass, fungi, worms and humus in normalized pools. */
+    static final class Decomposers {
+        final float[] leaves=new float[Catchment.N],carrion=new float[Catchment.N],microbes=new float[Catchment.N],fungi=new float[Catchment.N],worms=new float[Catchment.N],humus=new float[Catchment.N];
+        void reset(){
+            java.util.Arrays.fill(leaves,0);java.util.Arrays.fill(carrion,0);
+            java.util.Arrays.fill(microbes,.20f);java.util.Arrays.fill(fungi,.10f);
+            java.util.Arrays.fill(worms,.15f);java.util.Arrays.fill(humus,.18f);
+        }
+        void deposit(float x,float z,float amount,boolean animal){
+            int i=Catchment.cell(x,z);float[] pool=animal?carrion:leaves;pool[i]=clamp(pool[i]+amount);
+        }
+        void tick(float days,float temperature,float level,Catchment basin){
+            float thermal=clamp(1-Math.abs(temperature-25)/23);
+            for(int i=0;i<Catchment.N;i++){
+                float wet=basin.soil[i],oxygen=basin.height[i]<level?.18f:1-.75f*clamp((wet-.75f)/.25f);
+                float moist=clamp(wet/.35f)*oxygen;
+                float substrate=clamp(leaves[i]+carrion[i]);
+                float activity=thermal*moist;
+                microbes[i]=clamp(microbes[i]+days*.18f*(substrate*activity-microbes[i]));
+                fungi[i]=clamp(fungi[i]+days*.08f*(leaves[i]*activity-fungi[i]));
+                worms[i]=clamp(worms[i]+days*.04f*(clamp((humus[i]+leaves[i])*.8f)*activity-worms[i]));
+                float plantDecay=Math.min(leaves[i],days*.06f*activity*(.15f+.35f*microbes[i]+.35f*fungi[i]+.15f*worms[i])*leaves[i]);
+                float animalDecay=Math.min(carrion[i],days*.18f*thermal*(.12f+.88f*moist)*(.2f+.8f*microbes[i])*carrion[i]);
+                leaves[i]-=plantDecay;carrion[i]-=animalDecay;
+                float processed=plantDecay+animalDecay;
+                float mineralized=Math.min(humus[i],days*.007f*activity*humus[i]);
+                humus[i]=clamp(humus[i]+processed*.45f-mineralized);
+                basin.topsoil[i]=clamp(basin.topsoil[i]+processed*.25f+mineralized*.7f);
+            }
+        }
+    }
     final FoodWeb food=new FoodWeb();
     int fishBirths,fishDeaths;
     private static final int FISH_START=GROUND+BIRDS+BUTTERFLIES;
@@ -268,7 +300,7 @@ public final class Fauna {
     }
     private void resetGround(){
         java.util.Arrays.fill(forage,1);java.util.Arrays.fill(moisture,.55f);java.util.Arrays.fill(nutrients,.70f);java.util.Arrays.fill(litter,0);
-        ecologyClock=0;catchmentClock=0;catchment.reset();forest.reset();calendarDays=0;waterReserve=.82f;temperature=24;heatStress=0;nextIdentity=1;births=deaths=fishBirths=fishDeaths=captures=alarmResponses=frogBirths=frogDeaths=0;food.reset();
+        ecologyClock=0;catchmentClock=0;catchment.reset();forest.reset();decomposers.reset();calendarDays=0;waterReserve=.82f;temperature=24;heatStress=0;nextIdentity=1;births=deaths=fishBirths=fishDeaths=captures=alarmResponses=frogBirths=frogDeaths=0;food.reset();
         java.util.Arrays.fill(spawnAge,0);java.util.Arrays.fill(spawnSurvival,0);frogBreedingWait=0;
         for(int i=FISH_START;i<FISH_START+FISH;i++){Pose p=poses[i];p.alive=true;p.age=365;p.health=1;p.hunger=.20f;p.cooldown=0;p.female=(i-FISH_START)%2==0;}
         for(int i=GROUND;i<COUNT;i++){Pose p=poses[i];personality(p,i);p.identity=nextIdentity++;p.parentIdentity=0;p.rank=.5f;p.nestX=p.nestZ=0;founderGenes(p);p.hunger=.18f+.26f*random(p);p.energy=.7f+.25f*random(p);p.health=1;p.activity=0;p.behavior=ROAM;p.phase=random(p)*6.28f;p.yaw=random(p)*6.28f;p.foodCell=0;
@@ -295,7 +327,7 @@ public final class Fauna {
             float stress=Math.max(0,p.hunger-.85f)+Math.max(0,p.thirst-.85f)+p.infection*.6f;
             p.health=clamp(p.health+days*(stress>0?-stress*.07f:.012f));
             if(p.health<=0||p.age>(cow?6570f:2555f)){
-                p.alive=p.visible=false;p.activity=0;deaths++;litter[closestPatch(p.x,p.z)]=clamp(litter[closestPatch(p.x,p.z)]+.65f);continue;
+                p.alive=p.visible=false;p.activity=0;deaths++;decomposers.deposit(p.x,p.z,i<GROUND&&p.kind==0?.85f:.35f,true);continue;
             }
             if(!p.female||p.age<(cow?540f:180f))continue;
             int start=cow?0:COW_SLOTS,end=cow?COW_SLOTS:GROUND,slot=-1;Pose mate=null;
@@ -317,7 +349,7 @@ public final class Fauna {
             Pose p=poses[i];if(!p.alive){if(free<0)free=i;p.cooldown=Math.max(0,p.cooldown-days);continue;}
             p.age+=days;float stress=Math.max(0,p.hunger-.80f)+Math.max(0,.35f-food.oxygen);
             p.health=clamp(p.health+days*(stress>0?-stress*.11f:.02f));
-            if(p.health<=0||p.age>1825){p.alive=p.visible=false;p.cooldown=14;fishDeaths++;if(free<0)free=i;continue;}
+            if(p.health<=0||p.age>1825){p.alive=p.visible=false;p.cooldown=14;fishDeaths++;decomposers.deposit(p.x,p.z,.12f,true);if(free<0)free=i;continue;}
             live++;
             if(p.age>=180&&p.health>.7f){if(p.female)female=true;else male=true;}
         }
@@ -334,7 +366,7 @@ public final class Fauna {
                 p.age+=days;
                 float stress=Math.max(0,p.hunger-.85f);
                 p.health=clamp(p.health+days*(stress>0?-stress*.09f:.02f));
-                if(p.health<=0||p.age>2555){p.alive=p.visible=false;p.cooldown=30;frogDeaths++;}
+                if(p.health<=0||p.age>2555){p.alive=p.visible=false;p.cooldown=30;frogDeaths++;decomposers.deposit(p.x,p.z,.08f,true);}
             }else p.cooldown=Math.max(0,p.cooldown-days);
         }
         // Age all existing frogs before recruiting any newborn.
@@ -440,7 +472,8 @@ public final class Fauna {
             int cell=Catchment.cell(patchX[j],patchZ[j]);
             moisture[j]=clamp(moisture[j]+dt*.045f*(catchment.soil[cell]-moisture[j]));
             float decay=Math.min(litter[j],dt*.005f*(.25f+.75f*moisture[j]));litter[j]-=decay;
-            nutrients[j]=clamp(nutrients[j]+decay*.8f);
+            decomposers.deposit(patchX[j],patchZ[j],decay,false);
+            nutrients[j]=clamp(nutrients[j]+dt*.0008f*decomposers.humus[cell]);
             float growth=Math.min(1-forage[j],dt*.006f*(.35f+.65f*catchment.topsoil[cell])*day*(.15f+.85f*moisture[j])*(.25f+.75f*nutrients[j])*(.65f+.35f*food.pollination[j]));
             float dryLoss=Math.min(forage[j],dt*.0012f*heatStress*Math.max(0,.3f-moisture[j]));
             forage[j]=clamp(forage[j]+growth-dryLoss);litter[j]=clamp(litter[j]+dryLoss);nutrients[j]=clamp(nutrients[j]-growth*.12f);
@@ -491,7 +524,10 @@ public final class Fauna {
         climateTick(delta,day,rain);
         int ticks=Math.max(1,(int)Math.ceil(delta/.15f));for(int k=0;k<ticks;k++)ground(delta/ticks,day,rain,playerX,playerZ);
         ecologyClock+=delta;while(ecologyClock>=1){foodTick(1,day,rain);healthTick(1/DAY_SECONDS,rain);lifeTick(1/DAY_SECONDS);fishLifeTick(1/DAY_SECONDS);frogLifeTick(1/DAY_SECONDS,rain);
-            forest.timer+=1;if(forest.timer>=30){forest.tick(forest.timer/DAY_SECONDS,seasonalWetness(calendarDays),catchment);forest.timer=0;}
+            forest.timer+=1;if(forest.timer>=30){float days=forest.timer/DAY_SECONDS;
+                for(int i=0;i<Forest.CAPACITY;i++)if(forest.alive[i])decomposers.deposit(forest.x[i],forest.z[i],days*.018f*forest.height[i],false);
+                forest.tick(days,seasonalWetness(calendarDays),catchment);
+                decomposers.tick(days,temperature,lakeLevel(),catchment);forest.timer=0;}
             ecologyClock-=1;}
         for(int k=0;k<ticks;k++){wildlife(delta/ticks,day,rain,playerX,playerZ);heron(delta/ticks,day,rain,playerX,playerZ);}
     }
@@ -597,6 +633,7 @@ public final class Fauna {
         if(target<FISH_START||target>=HERON_START||hunter.behavior!=HUNT||hunter.mealWait>0)return false;
         Pose prey=poses[target];
         if(!prey.alive||!prey.visible||Math.hypot(hunter.x-prey.x,hunter.z-prey.z)>.85f||Math.abs(hunter.y-prey.y)>1.25f)return false;
+        decomposers.deposit(prey.x,prey.z,.015f,true);
         prey.alive=prey.visible=false;prey.activity=0;prey.cooldown=target<FROG_START?14:30;
         if(target<FROG_START)fishDeaths++;else frogDeaths++;
         hunter.carry=3;hunter.mealWait=DAY_SECONDS;hunter.hunger=clamp(hunter.hunger-.65f);hunter.target=-1;hunter.behavior=REST;hunter.decision=8;captures++;
@@ -638,6 +675,7 @@ public final class Fauna {
         out.writeInt(SAVE_MAGIC);out.writeInt(SAVE_VERSION);out.writeInt(COUNT);
         out.writeFloat(ecologyClock);out.writeFloat(frogBreedingWait);out.writeInt(nextIdentity);out.writeFloat(calendarDays);out.writeFloat(waterReserve);out.writeFloat(temperature);out.writeFloat(heatStress);out.writeFloat(catchmentClock);out.writeFloat(catchment.turbidity);out.writeFloat(catchment.discharge);out.writeFloat(catchment.deposited);
         for(float[] a:new float[][]{catchment.soil,catchment.water,catchment.sediment,catchment.topsoil})for(float v:a)out.writeFloat(v);
+        for(float[] a:new float[][]{decomposers.leaves,decomposers.carrion,decomposers.microbes,decomposers.fungi,decomposers.worms,decomposers.humus})for(float v:a)out.writeFloat(v);
         out.writeInt(forest.recruits);out.writeInt(forest.deaths);out.writeFloat(forest.timer);
         for(int i=0;i<Forest.CAPACITY;i++){out.writeBoolean(forest.alive[i]);for(float v:new float[]{forest.age[i],forest.health[i],forest.height[i],forest.seed[i],forest.fruit[i],forest.shade[i]})out.writeFloat(v);}
         for(int v:new int[]{births,deaths,fishBirths,fishDeaths,captures,alarmResponses,frogBirths,frogDeaths})out.writeInt(v);
@@ -667,6 +705,7 @@ public final class Fauna {
             ecologyClock=fraction(in);frogBreedingWait=finite(in);if(version>=3){nextIdentity=in.readInt();if(nextIdentity<1)throw new java.io.IOException("Invalid identity counter");}if(version>=5){calendarDays=finite(in);waterReserve=fraction(in);temperature=finite(in);heatStress=fraction(in);if(calendarDays<0||waterReserve<.22f||temperature<0||temperature>50)throw new java.io.IOException("Invalid seasonal climate");}
             if(version>=6){catchmentClock=fraction(in);catchment.turbidity=fraction(in);catchment.discharge=fraction(in);catchment.deposited=fraction(in);
                 for(float[] a:new float[][]{catchment.soil,catchment.water,catchment.sediment,catchment.topsoil})for(int j=0;j<a.length;j++){a[j]=finite(in);if(a[j]<0||a[j]>(a==catchment.water?2:1))throw new java.io.IOException("Invalid catchment");}}
+            if(version>=8)for(float[] a:new float[][]{decomposers.leaves,decomposers.carrion,decomposers.microbes,decomposers.fungi,decomposers.worms,decomposers.humus})for(int j=0;j<a.length;j++)a[j]=fraction(in);
             if(version>=7){forest.recruits=in.readInt();forest.deaths=in.readInt();forest.timer=finite(in);if(forest.timer<0||forest.timer>=30)throw new java.io.IOException("Invalid forest timer");for(int i=0;i<Forest.CAPACITY;i++){forest.alive[i]=in.readBoolean();forest.age[i]=finite(in);forest.health[i]=fraction(in);forest.height[i]=finite(in);forest.seed[i]=fraction(in);forest.fruit[i]=fraction(in);forest.shade[i]=fraction(in);if(forest.age[i]<0||forest.height[i]<0||forest.height[i]>2.8f)throw new java.io.IOException("Invalid tree");}}
             births=in.readInt();deaths=in.readInt();fishBirths=in.readInt();fishDeaths=in.readInt();captures=in.readInt();alarmResponses=in.readInt();frogBirths=in.readInt();frogDeaths=in.readInt();
             for(float[] array:new float[][]{forage,moisture,nutrients,litter,food.flowers,food.insects,food.pollination,food.nectar,food.seeds})for(int i=0;i<array.length;i++)array[i]=fraction(in);
@@ -784,6 +823,29 @@ public final class Fauna {
             ell(0,h*.78f,0,h*.27f,h*.30f,h*.26f,6,3,.16f,g,.11f);
             if(h>.7f){ell(h*.16f,h*.65f,0,h*.19f,h*.17f,h*.18f,5,2,.17f,g*.90f,.10f);ell(-h*.16f,h*.70f,0,h*.18f,h*.18f,h*.19f,5,2,.15f,g,.10f);}
             if(forest.fruit[i]>.15f)for(int k=0;k<3;k++){float a=k*2.094f;ell(h*.18f*cos(a),h*.62f,h*.18f*sin(a),.035f,.035f,.035f,4,2,.73f,.37f,.09f);}
+        }
+        // Nearby decomposer signs use the shared batch, not separate entities.
+        int visibleDetritus=0;modelScale=1;cs=1;sn=0;
+        for(int i=0;i<Catchment.N&&visibleDetritus<12;i++){
+            float xx=Catchment.x(i),zz=Catchment.z(i);
+            if(Math.hypot(xx-x,zz-z)>14||!safe(xx,zz)||mesh.size()+240>MAX_VERTICES)continue;
+            float leaf=decomposers.leaves[i],rot=decomposers.carrion[i],fungus=decomposers.fungi[i];
+            if(leaf<.03f&&rot<.02f&&fungus<.18f)continue;
+            ox=xx;oz=zz;oy=Terrain.surface(xx,zz)+.012f;
+            int count=Math.min(8,Math.round(leaf*12));
+            for(int k=0;k<count;k++){
+                float a=k*2.399963f,px=.30f*cos(a),pz=.30f*sin(a),h=Terrain.surface(xx+px,zz+pz)-oy+.014f;
+                tri(px-.045f,h,pz,px+.06f,h+.012f,pz+.02f,px,h,pz+.065f,.32f,.18f,.075f);
+            }
+            if(rot>.02f)ell(0,.045f,0,.14f+.18f*rot,.045f+.04f*rot,.09f+.14f*rot,6,2,.24f,.19f,.13f);
+            if(fungus>.18f){
+                for(int k=0;k<2;k++){
+                    float px=k*.13f,h=.07f+.04f*fungus;
+                    limb(px,0,0,h,0,.012f,.010f,.61f,.53f,.39f);
+                    ell(px,h,0,.045f,.023f,.045f,6,2,.57f,.31f,.17f);
+                }
+            }
+            visibleDetritus++;
         }
         if(mesh.size()>MAX_VERTICES)throw new IllegalStateException("fauna vertex budget");
         mesh.copyTo(data);return data;

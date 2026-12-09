@@ -86,6 +86,17 @@ public final class CheckFauna {
   woods.age[0]=18001;woods.tick(1,.8f,woodland.catchment);check(!woods.alive[0]&&woods.deaths>0,"tree mortality");
   byte[] forestSave=woodland.snapshot();Fauna forestRestore=new Fauna();check(forestRestore.restore(forestSave,0)&&java.util.Arrays.equals(forestSave,forestRestore.snapshot()),"forest persistence");
   System.out.println("FOREST PASS seed recruitment, individual growth, mortality and persistent forest");
+  Fauna decayWorld=new Fauna();decayWorld.update(0,1,0);
+  Fauna.Decomposers decay=decayWorld.decomposers;
+  int soilCell=Fauna.Catchment.cell(-7,18);
+  decayWorld.catchment.soil[soilCell]=.6f;decayWorld.catchment.topsoil[soilCell]=.4f;
+  decay.deposit(-7,18,.7f,false);decay.deposit(-7,18,.5f,true);
+  float before=decay.leaves[soilCell]+decay.carrion[soilCell],fertility=decayWorld.catchment.topsoil[soilCell];
+  for(int i=0;i<60;i++)decay.tick(1,25,0,decayWorld.catchment);
+  check(decay.leaves[soilCell]+decay.carrion[soilCell]<before&&decayWorld.catchment.topsoil[soilCell]>fertility,"decomposition and nutrient recycling");
+  for(int i=0;i<Fauna.Catchment.N;i++)for(float v:new float[]{decay.leaves[i],decay.carrion[i],decay.microbes[i],decay.fungi[i],decay.worms[i],decay.humus[i]})check(v>=0&&v<=1,"decomposer resource bounds");
+  byte[] detritusSave=decayWorld.snapshot();Fauna detritusRestore=new Fauna();check(detritusRestore.restore(detritusSave,0)&&java.util.Arrays.equals(detritusSave,detritusRestore.snapshot()),"decomposer persistence");
+  System.out.println("DECOMPOSERS PASS detritus consumption, nutrient recycling, bounds and persistent soil");
   Fauna web=new Fauna();web.update(0,1,0);
   float insects=web.food.insects[0],nectar=web.food.nectar[0],pollination=web.food.pollination[0];
   check(web.food.eat(0,.2f)>.19f&&web.food.insects[0]<insects,"insect consumption");
