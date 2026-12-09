@@ -55,6 +55,21 @@ static void capture(Engine* engine,Renderer* renderer,SwapChain* swap,View* view
     if(!out)throw std::runtime_error("Screenshot write failed");
     std::cout<<"Captured "<<path<<std::endl;
 }
+static size_t applyWind(Engine* engine,FilamentAsset* asset,float t,float w){
+    float weights[]={w,w*std::cos(t*1.8f),w*std::sin(t*1.8f),w*std::cos(t*2.2f),w*std::sin(t*2.2f)};
+    auto& rm=engine->getRenderableManager();
+    size_t count=0;
+    for(size_t i=0;i<asset->getRenderableEntityCount();i++){
+        auto instance=rm.getInstance(asset->getRenderableEntities()[i]);
+        if(!instance)continue;
+        auto n=rm.getMorphTargetCount(instance);
+        if(!n)continue;
+        if(n!=5)throw std::runtime_error("Unexpected wind target count");
+        rm.setMorphWeights(instance,weights,5);count++;
+    }
+    if(!count)throw std::runtime_error("No wind renderables");
+    return count;
+}
 int main(int argc,char** argv){
     if(argc!=3)return 2;
     std::ifstream in(argv[1],std::ios::binary);
@@ -112,6 +127,7 @@ int main(int argc,char** argv){
         if(!resources.loadResources(asset))throw std::runtime_error("GLB resource loading failed");
         scene->addEntities(asset->getEntities(),asset->getEntityCount());
         asset->releaseSourceData();
+        std::cout<<"Wind renderables "<<applyWind(engine,asset,12.f,.35f)<<std::endl;
         engine->flushAndWait();
         View::BloomOptions bloom; bloom.enabled=true;view->setBloomOptions(bloom);
         view->setPostProcessingEnabled(true);
@@ -140,6 +156,17 @@ int main(int argc,char** argv){
         lakeInstance->setParameter("phase",12.7f);
         capture(engine,renderer,swap,view,"lake-t1.ppm");
         scene->remove(lake);
+        double3 weye={-26,4.22,29};
+        double3 wf={std::sin(-.85)*std::cos(.16),std::sin(.16),-std::cos(-.85)*std::cos(.16)};
+        camera->lookAt(weye,weye+wf,{0,1,0});
+        View::AmbientOcclusionOptions ao;ao.enabled=false;view->setAmbientOcclusionOptions(ao);
+        applyWind(engine,asset,12.f,0.f);
+        capture(engine,renderer,swap,view,"wind-off.ppm");
+        capture(engine,renderer,swap,view,"wind-control.ppm");
+        applyWind(engine,asset,12.f,.75f);
+        capture(engine,renderer,swap,view,"wind-t0.ppm");
+        applyWind(engine,asset,12.7f,.75f);
+        capture(engine,renderer,swap,view,"wind-t1.ppm");
         scene->removeEntities(asset->getEntities(),asset->getEntityCount());
         loader->destroyAsset(asset);
     }
