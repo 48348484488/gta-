@@ -17,6 +17,8 @@ import com.google.android.filament.gltfio.Gltfio;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
 import dev.valepaz.game.FilamentWalk;
+import dev.valepaz.game.FilamentSteps;
+import dev.valepaz.game.Ambience;
 
 /** Standalone Android validation app; no changes to the original gameplay renderer. */
 public final class FilamentActivity extends Activity implements SurfaceHolder.Callback, Choreographer.FrameCallback {
@@ -42,6 +44,8 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
     private long start,windowStart;
     private float yaw=.24f,pitch=-.105f,lastX,lastY;
     private final FilamentWalk walk=new FilamentWalk();
+    private final FilamentSteps steps=new FilamentSteps();
+    private Ambience audio;
     private int walkPointer=-1,lookPointer=-1;
     private float stickX,stickY,forward,strafe;
     private boolean walking;
@@ -52,7 +56,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
         double[][] poses={{-26,4.22,29,.24,-.105},{-29.8,3.82,8.3,.12,-.24},{-29.35,3.97,4.05,-.30,-.20},{-14,3.45,6,1.02,-.40}};
         double[] p=poses[pose];
         eye[0]=p[0];eye[1]=p[1];eye[2]=p[2];yaw=(float)p[3];pitch=(float)p[4];
-        walk.reset((float)eye[0],(float)eye[2],(float)eye[1]);walking=false;
+        walk.reset((float)eye[0],(float)eye[2],(float)eye[1]);walking=false;steps.reset();
     }
     private static float smooth(float a,float b,float x){
         float t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);
@@ -86,6 +90,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
             lastClimate=seconds;
         }
         float wind=.36f+.17f*(float)Math.sin(seconds*.29f)+.43f*rain;
+        if(audio!=null)audio.environment(rain,day,wind,(float)eye[0],(float)eye[2]);
         if(lake!=null)lake.update(seconds,wind,day,rain,x,y,z,(float)eye[0],(float)eye[1],(float)eye[2]);
         return wind;
     }
@@ -147,6 +152,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
             }
             try(InputStream in=getAssets().open("obstacles.bin")){walk.loadObstacles(in);}
             android.util.Log.i("ValeFilament","Collision proxies loaded: "+walk.obstacleCount());
+            audio=new Ambience(this);
             start=windowStart=SystemClock.elapsedRealtime();
             ready=true;
             surface.getHolder().addCallback(this);
@@ -184,7 +190,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
             status.setText("Falha Filament: "+error.toString());
         }
     }
-    private void clearInput(){walkPointer=lookPointer=-1;forward=strafe=0;walk.stop();lastWalkNanos=0;}
+    private void clearInput(){walkPointer=lookPointer=-1;forward=strafe=0;walk.stop();steps.reset();lastWalkNanos=0;}
     private void schedule(){if(ready&&resumed&&swap!=null&&world!=null&&width>0&&height>0&&!posted){posted=true;Choreographer.getInstance().postFrameCallback(this);}}
     @Override public void surfaceCreated(SurfaceHolder h){if(ready&&engine!=null&&world!=null){swap=engine.createSwapChain(h.getSurface());firstFrameComplete=false;android.util.Log.i("ValeFilament","Swap chain created");schedule();}}
     @Override public void surfaceChanged(SurfaceHolder h,int format,int w,int hgt){
@@ -201,7 +207,13 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
         if(!ready||!resumed||swap==null||world==null)return;
         long now=SystemClock.elapsedRealtime();
         float dt=lastWalkNanos==0?0:(nanos-lastWalkNanos)*1e-9f;lastWalkNanos=nanos;
-        if(walking){walk.update(forward,strafe,yaw,dt);eye[0]=walk.x();eye[1]=walk.eye();eye[2]=walk.z();}
+        if(walking){
+            float oldX=walk.x(),oldZ=walk.z();
+            walk.update(forward,strafe,yaw,dt);
+            float d=(float)Math.hypot(walk.x()-oldX,walk.z()-oldZ);
+            if(steps.advance(d,dt)&&audio!=null)audio.footstep(FilamentSteps.surface(walk.x(),walk.z()),steps.pan(),.4f+.6f*FilamentSteps.moving(d,Math.min(.1f,dt)));
+            eye[0]=walk.x();eye[1]=walk.eye()+steps.bob();eye[2]=walk.z();
+        }
         double c=Math.cos(pitch);
         camera.lookAt(eye[0],eye[1],eye[2],eye[0]+Math.sin(yaw)*c,eye[1]+Math.sin(pitch),eye[2]-Math.cos(yaw)*c,0,1,0);
         float seconds=(now-start)/1000f;
@@ -222,9 +234,10 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
         }
         schedule();
     }
-    @Override protected void onResume(){super.onResume();resumed=true;frames=0;windowStart=SystemClock.elapsedRealtime();schedule();}
-    @Override protected void onPause(){clearInput();resumed=false;if(posted){Choreographer.getInstance().removeFrameCallback(this);posted=false;}super.onPause();}
+    @Override protected void onResume(){super.onResume();if(audio!=null)audio.start();resumed=true;frames=0;windowStart=SystemClock.elapsedRealtime();schedule();}
+    @Override protected void onPause(){if(audio!=null)audio.stop();clearInput();resumed=false;if(posted){Choreographer.getInstance().removeFrameCallback(this);posted=false;}super.onPause();}
     @Override protected void onDestroy(){
+        if(audio!=null){audio.close();audio=null;}
         ready=false;resumed=false;if(posted){Choreographer.getInstance().removeFrameCallback(this);posted=false;}
         if(engine!=null){
             if(swap!=null){engine.destroySwapChain(swap);swap=null;}

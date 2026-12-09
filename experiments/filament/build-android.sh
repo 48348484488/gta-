@@ -35,9 +35,10 @@ cat > "$OUT/AndroidManifest.xml" <<'XML'
 </manifest>
 XML
 CP="$OUT/aar/filament-android/classes.jar:$OUT/aar/gltfio-android/classes.jar"
-javac -cp build/host -d build/host src/dev/valepaz/game/FilamentWalk.java tests/CheckFilamentWalk.java
+javac -cp build/host -d build/host src/dev/valepaz/game/{FilamentWalk,FilamentSteps}.java tests/{CheckFilamentWalk,CheckFilamentSteps}.java
 java -cp build/host dev.valepaz.game.CheckFilamentWalk
-javac -source 8 -target 8 -Xlint:-options -cp "$JAR:$CP" -d "$OUT/classes" experiments/filament/{ValeFilamentWorld,FilamentActivity,ValeLake}.java src/dev/valepaz/game/{FilamentWalk,Mesh,AssetPack,Terrain,Vegetation,Cabin,Climate,SurfaceDetail,SceneChunks,Waterfall,Fauna}.java
+java -cp build/host dev.valepaz.game.CheckFilamentSteps
+javac -source 8 -target 8 -Xlint:-options -cp "$JAR:$CP" -d "$OUT/classes" experiments/filament/{ValeFilamentWorld,FilamentActivity,ValeLake}.java src/dev/valepaz/game/{FilamentWalk,FilamentSteps,Ambience,Mesh,AssetPack,Terrain,Vegetation,Cabin,Climate,SurfaceDetail,SceneChunks,Waterfall,Fauna}.java
 jar cf "$OUT/classes.jar" -C "$OUT/classes" .
 "$BT/d8" --min-api 26 --lib "$JAR" --output "$OUT/dex" "$OUT/classes.jar" "$OUT/aar/filament-android/classes.jar" "$OUT/aar/gltfio-android/classes.jar"
 "$BT/aapt2" link -I "$JAR" --manifest "$OUT/AndroidManifest.xml" -A "$OUT/assets" -0 glb -o "$OUT/unsigned.apk"

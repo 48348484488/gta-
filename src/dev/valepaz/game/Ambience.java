@@ -12,7 +12,7 @@ public final class Ambience {
     private final Object lock = new Object();
     private volatile boolean playing;
     private volatile float rain,daylight=1,wind=.4f,lakeVolume=.5f,fallVolume;
-    void environment(float r,float d,float w,float x,float z){rain=r;daylight=d;wind=w;float dx=(x-10)/27,dz=(z+13)/17;lakeVolume=Math.max(.08f,1-Math.max(0,(float)Math.sqrt(dx*dx+dz*dz)-1)*.8f);float fdx=x-10,fdz=z+31;fallVolume=1/(1+(fdx*fdx+fdz*fdz)/81f);}
+    public void environment(float r,float d,float w,float x,float z){rain=r;daylight=d;wind=w;float dx=(x-10)/27,dz=(z+13)/17;lakeVolume=Math.max(.08f,1-Math.max(0,(float)Math.sqrt(dx*dx+dz*dz)-1)*.8f);float fdx=x-10,fdz=z+31;fallVolume=1/(1+(fdx*fdx+fdz*fdz)/81f);}
     private volatile boolean closed;
     private boolean foreground;
     private boolean muted;
@@ -22,7 +22,7 @@ public final class Ambience {
     private int pendingStep;
     private float pendingPan,pendingGain;
 
-    void footstep(int surface,float pan,float gain) {
+    public void footstep(int surface,float pan,float gain) {
         synchronized(lock) {
             if(!playing)return;
             pendingStep=surface;
