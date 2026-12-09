@@ -77,18 +77,46 @@ public final class FilamentWalk {
         return next>=-.32f||next>Terrain.surface(x,z);
     }
     public void stop(){vx=vz=0;}
+    public float speed(){return (float)Math.hypot(vx,vz);}
+    private static float clamp01(float v){return Math.max(0,Math.min(1,v));}
+    private static float smooth01(float v){float t=clamp01(v);return t*t*(3-2*t);}
+    /** Continuous speed response, with dry flat-ground speed as a hard ceiling. */
+    static float surfaceSpeed(float grade,float depth){
+        float uphill=1-.57f*smooth01(Math.max(0,grade)/1.05f);
+        float downhill=1-.40f*smooth01((Math.max(0,-grade)-.15f)/1.05f);
+        float water=1-.53f*smooth01(Math.max(0,depth)/.32f);
+        return SPEED*uphill*downhill*water;
+    }
+    private static boolean onTimber(float x,float z){
+        float a=Math.abs(x+29),b=z-2;
+        return (a<3.85f&&b>-2.82f&&b<5.2f)||(a<1.22f&&b>=5.2f&&b<6);
+    }
+    private static float walkingHeight(float x,float z){return onTimber(x,z)?Cabin.floorHeight(x,z):Terrain.surface(x,z);}
     public void update(float forward,float strafe,float yaw,float dt) {
         if(!Float.isFinite(dt)||!Float.isFinite(yaw)||!Float.isFinite(forward)||!Float.isFinite(strafe))return;
         dt=Math.max(0,Math.min(.10f,dt));
         if(dt==0)return;
         if(seated){stop();float ideal=Math.max(1.32f,Cabin.floorHeight(x,z)+1.20f);eye+=(ideal-eye)*(1f-(float)Math.exp(-dt*5f));return;}
-        float norm=Math.max(1f,(float)Math.hypot(forward,strafe));
-        float speed=Terrain.surface(x,z)<.08f?SPEED*.62f:SPEED;
+        float input=(float)Math.hypot(forward,strafe),norm=Math.max(1f,input);
         float sy=(float)Math.sin(yaw),cy=(float)Math.cos(yaw);
-        float blend=1f-(float)Math.exp(-dt*(Math.hypot(forward,strafe)<.01?12f:7f));
-        vx+=((forward*sy+strafe*cy)*speed/norm-vx)*blend;
-        vz+=((-forward*cy+strafe*sy)*speed/norm-vz)*blend;
-        if(Math.hypot(vx,vz)<.015f&&Math.hypot(forward,strafe)<.01f)stop();
+        float dx=(forward*sy+strafe*cy)/norm,dz=(-forward*cy+strafe*sy)/norm;
+        float speed=SPEED;
+        if(input>.01f){
+            float length=(float)Math.hypot(dx,dz);
+            float ux=dx/length,uz=dz/length;
+            // Sample the actual rendered/collision terrain in the travel direction.
+            // Ignore slopes across cabin walls while standing on timber flooring.
+            float h=walkingHeight(x,z);
+            float grade=onTimber(x,z)?0:(walkingHeight(x+ux*.45f,z+uz*.45f)-h)/.45f;
+            float depth=onTimber(x,z)?0:Math.max(0,-h);
+            speed=surfaceSpeed(grade,depth);
+        }
+        float tx=dx*speed,tz=dz*speed;
+        // Smooth acceleration, faster braking/reversal, exact stop on collision.
+        boolean braking=input<.01f||vx*tx+vz*tz<0||Math.hypot(tx,tz)<Math.hypot(vx,vz);
+        float blend=1f-(float)Math.exp(-dt*(braking?11f:7f));
+        vx+=(tx-vx)*blend;vz+=(tz-vz)*blend;
+        if(Math.hypot(vx,vz)<.015f&&input<.01f)stop();
         int steps=Math.max(1,(int)Math.ceil(Math.hypot(vx,vz)*dt/.08f));
         for(int i=0;i<steps;i++){
             float nx=Math.max(-126,Math.min(126,x+vx*dt/steps));

@@ -2,7 +2,22 @@ package dev.valepaz.game;
 public final class CheckFilamentWalk {
     private static void check(boolean ok,String why){if(!ok)throw new AssertionError(why);}
     public static void main(String[] args)throws Exception{
+        check(Math.abs(FilamentWalk.surfaceSpeed(0,0)-1.4f)<.0001f,"flat speed");
+        check(FilamentWalk.surfaceSpeed(.7f,0)<FilamentWalk.surfaceSpeed(.2f,0),"uphill resistance");
+        check(FilamentWalk.surfaceSpeed(-1,0)<FilamentWalk.surfaceSpeed(-.1f,0),"steep descent braking");
+        check(FilamentWalk.surfaceSpeed(0,.3f)<FilamentWalk.surfaceSpeed(0,.1f),"water depth resistance");
+        check(FilamentWalk.surfaceSpeed(0,.001f)>1.39f,"continuous shoreline");
+        check(FilamentWalk.surfaceSpeed(1,.32f)>0,"bounded resistance");
         FilamentWalk p=new FilamentWalk();
+        p.reset(-26,29,4.22f);p.update(1,0,0,1f/60);
+        check(p.speed()>0&&p.speed()<.3f,"gradual acceleration");
+        for(int i=0;i<60;i++)p.update(1,0,0,1f/60);
+        float before=p.speed();
+        p.update(0,0,0,1f/60);
+        check(p.speed()>0&&p.speed()<before,"gradual braking");
+        for(int i=0;i<60;i++)p.update(0,0,0,1f/60);
+        check(p.speed()==0,"braking settles");
+        System.out.println("LOCOMOTION PASS continuous slope and depth response, acceleration and braking");
         p.reset(-26,29,4.22f);
         for(int i=0;i<120;i++)p.update(1,0,0,1f/60);
         float d=29-p.z();
