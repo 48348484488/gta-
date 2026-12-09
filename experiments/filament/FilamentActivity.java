@@ -16,6 +16,7 @@ import com.google.android.filament.*;
 import com.google.android.filament.gltfio.Gltfio;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
+import dev.valepaz.game.FilamentWalk;
 
 /** Standalone Android validation app; no changes to the original gameplay renderer. */
 public final class FilamentActivity extends Activity implements SurfaceHolder.Callback, Choreographer.FrameCallback {
@@ -40,12 +41,18 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
     private boolean ready,firstFrameComplete;
     private long start,windowStart;
     private float yaw=.24f,pitch=-.105f,lastX,lastY;
+    private final FilamentWalk walk=new FilamentWalk();
+    private int walkPointer=-1,lookPointer=-1;
+    private float stickX,stickY,forward,strafe;
+    private boolean walking;
+    private long lastWalkNanos;
     private final double[] eye={-26,4.22,29};
     private void selectPose(int index){
         pose=Math.max(0,Math.min(3,index));
         double[][] poses={{-26,4.22,29,.24,-.105},{-29.8,3.82,8.3,.12,-.24},{-29.35,3.97,4.05,-.30,-.20},{-14,3.45,6,1.02,-.40}};
         double[] p=poses[pose];
         eye[0]=p[0];eye[1]=p[1];eye[2]=p[2];yaw=(float)p[3];pitch=(float)p[4];
+        walk.reset((float)eye[0],(float)eye[2],(float)eye[1]);walking=false;
     }
     private static float smooth(float a,float b,float x){
         float t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);
@@ -142,20 +149,40 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
             ready=true;
             surface.getHolder().addCallback(this);
             surface.setOnTouchListener((v,event)->{
-                if(event.getActionMasked()==MotionEvent.ACTION_DOWN){lastX=event.getX();lastY=event.getY();return true;}
-                if(event.getActionMasked()==MotionEvent.ACTION_MOVE){
-                    yaw+=(event.getX()-lastX)*.003f;
-                    pitch=Math.max(-1.35f,Math.min(1.35f,pitch-(event.getY()-lastY)*.003f));
-                    lastX=event.getX();lastY=event.getY();return true;
-                }
+                int action=event.getActionMasked(),i=event.getActionIndex();
+                if(action==MotionEvent.ACTION_DOWN||action==MotionEvent.ACTION_POINTER_DOWN){
+                    int id=event.getPointerId(i);float px=event.getX(i),py=event.getY(i);
+                    if(px<v.getWidth()*.40f&&walkPointer<0){
+                        walkPointer=id;stickX=px;stickY=py;forward=strafe=0;
+                    }else if(lookPointer<0){lookPointer=id;lastX=px;lastY=py;}
+                }else if(action==MotionEvent.ACTION_MOVE){
+                    int w=event.findPointerIndex(walkPointer),l=event.findPointerIndex(lookPointer);
+                    if(w>=0){
+                        float range=52*getResources().getDisplayMetrics().density;
+                        float dx=(event.getX(w)-stickX)/range,dy=(stickY-event.getY(w))/range;
+                        float norm=(float)Math.hypot(dx,dy);
+                        float magnitude=Math.min(1,Math.max(0,(norm-.12f)/.88f));
+                        strafe=norm>0?dx/norm*magnitude:0;forward=norm>0?dy/norm*magnitude:0;
+                        if(magnitude>0)walking=true;
+                    }
+                    if(l>=0){float px=event.getX(l),py=event.getY(l);
+                        yaw+=(px-lastX)*.003f;pitch=Math.max(-1.35f,Math.min(1.35f,pitch-(py-lastY)*.003f));
+                        lastX=px;lastY=py;
+                    }
+                }else if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_POINTER_UP){
+                    int id=event.getPointerId(i);
+                    if(id==walkPointer){walkPointer=-1;forward=strafe=0;}
+                    if(id==lookPointer)lookPointer=-1;
+                }else if(action==MotionEvent.ACTION_CANCEL){clearInput();}
                 return true;
             });
-            status.setText("Filament | "+world.renderableCount()+" renderizáveis | arraste para olhar");
+            status.setText("Filament | "+world.renderableCount()+" renderizáveis | esquerda: andar | direita: olhar");
         }catch(Throwable error){
             android.util.Log.e("ValeFilament","Initialization failed",error);
             status.setText("Falha Filament: "+error.toString());
         }
     }
+    private void clearInput(){walkPointer=lookPointer=-1;forward=strafe=0;walk.stop();lastWalkNanos=0;}
     private void schedule(){if(ready&&resumed&&swap!=null&&world!=null&&width>0&&height>0&&!posted){posted=true;Choreographer.getInstance().postFrameCallback(this);}}
     @Override public void surfaceCreated(SurfaceHolder h){if(ready&&engine!=null&&world!=null){swap=engine.createSwapChain(h.getSurface());firstFrameComplete=false;android.util.Log.i("ValeFilament","Swap chain created");schedule();}}
     @Override public void surfaceChanged(SurfaceHolder h,int format,int w,int hgt){
@@ -171,6 +198,8 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
         posted=false;
         if(!ready||!resumed||swap==null||world==null)return;
         long now=SystemClock.elapsedRealtime();
+        float dt=lastWalkNanos==0?0:(nanos-lastWalkNanos)*1e-9f;lastWalkNanos=nanos;
+        if(walking){walk.update(forward,strafe,yaw,dt);eye[0]=walk.x();eye[1]=walk.eye();eye[2]=walk.z();}
         double c=Math.cos(pitch);
         camera.lookAt(eye[0],eye[1],eye[2],eye[0]+Math.sin(yaw)*c,eye[1]+Math.sin(pitch),eye[2]-Math.cos(yaw)*c,0,1,0);
         float seconds=(now-start)/1000f;
@@ -192,7 +221,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
         schedule();
     }
     @Override protected void onResume(){super.onResume();resumed=true;frames=0;windowStart=SystemClock.elapsedRealtime();schedule();}
-    @Override protected void onPause(){resumed=false;if(posted){Choreographer.getInstance().removeFrameCallback(this);posted=false;}super.onPause();}
+    @Override protected void onPause(){clearInput();resumed=false;if(posted){Choreographer.getInstance().removeFrameCallback(this);posted=false;}super.onPause();}
     @Override protected void onDestroy(){
         ready=false;resumed=false;if(posted){Choreographer.getInstance().removeFrameCallback(this);posted=false;}
         if(engine!=null){
