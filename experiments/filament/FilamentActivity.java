@@ -108,7 +108,16 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
         FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.LEFT);root.addView(status,p);
         doorButton=new TextView(this);doorButton.setTextColor(Color.WHITE);doorButton.setBackgroundColor(0xaa202020);doorButton.setPadding(24,16,24,16);
         FrameLayout.LayoutParams dp=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.RIGHT);dp.setMargins(0,0,24,24);root.addView(doorButton,dp);
-        doorButton.setVisibility(android.view.View.GONE);doorButton.setOnClickListener(v->{if(ready&&walk.toggleDoor(yaw))android.util.Log.i("ValeFilament","DOOR_TARGET "+walk.doorLabel());});
+        doorButton.setVisibility(android.view.View.GONE);doorButton.setOnClickListener(v->{
+            if(!ready)return;
+            int action=walk.interact(yaw);
+            if(action==FilamentWalk.DOOR)android.util.Log.i("ValeFilament","DOOR_TARGET "+walk.doorLabel());
+            else if(action!=FilamentWalk.NONE){
+                clearInput();walking=true;
+                if(walk.seated()){yaw=(float)Math.PI;pitch=0;}
+                android.util.Log.i("ValeFilament","SEAT_ACTION "+action+" seated="+walk.seated());
+            }
+        });
         setContentView(root);
         try{
             Filament.init();Gltfio.init();
@@ -211,9 +220,10 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
         long now=SystemClock.elapsedRealtime();
         float dt=lastWalkNanos==0?0:(nanos-lastWalkNanos)*1e-9f;lastWalkNanos=nanos;
         walk.animateDoor(dt);world.updateDoor(walk.doorOpen());
-        boolean nearDoor=walk.canInteractDoor(yaw);
-        doorButton.setVisibility(nearDoor?android.view.View.VISIBLE:android.view.View.GONE);
-        if(nearDoor&&!doorButton.getText().toString().equals(walk.doorLabel()))doorButton.setText(walk.doorLabel());
+        String label=walk.interactionLabel(yaw);
+        int visibility=label.isEmpty()?android.view.View.GONE:android.view.View.VISIBLE;
+        if(doorButton.getVisibility()!=visibility)doorButton.setVisibility(visibility);
+        if(!label.isEmpty()&&!doorButton.getText().toString().equals(label))doorButton.setText(label);
         if(walking){
             float oldX=walk.x(),oldZ=walk.z();
             walk.update(forward,strafe,yaw,dt);

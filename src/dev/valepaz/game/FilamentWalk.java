@@ -3,7 +3,38 @@ package dev.valepaz.game;
 /** Shares original terrain, cabin geometry and walking constraints with the Filament lab. */
 public final class FilamentWalk {
     public static final float SPEED=1.40f, EYE_HEIGHT=1.70f;
-    private float x,z,vx,vz,eye;
+    private float x,z,vx,vz,eye,standX,standZ;
+    private boolean seated;
+    public boolean seated(){return seated;}
+    public static final int NONE=0,DOOR=1,PORCH_SEAT=2,INSIDE_SEAT=3,STAND=4;
+    private boolean facing(float tx,float tz,float reach,float yaw){
+        float dx=tx-x,dz=tz-z;double d=Math.hypot(dx,dz);
+        return d<=reach&&(d<.25||(dx*Math.sin(yaw)-dz*Math.cos(yaw))/d>.35);
+    }
+    public int interaction(float yaw){
+        if(seated)return STAND;
+        if(canInteractDoor(yaw))return DOOR;
+        if(z>5.35f&&facing(-31.39f,6.12f,1.25f,yaw))return PORCH_SEAT;
+        if(z<3.5f&&z>1.55f&&x>-28&&facing(-26.54f,2.10f,1.25f,yaw))return INSIDE_SEAT;
+        return NONE;
+    }
+    public String interactionLabel(float yaw){
+        switch(interaction(yaw)){case STAND:return "Levantar";case DOOR:return doorLabel();case PORCH_SEAT:case INSIDE_SEAT:return "Sentar";default:return "";}
+    }
+    public int interact(float yaw){
+        int action=interaction(yaw);
+        if(action==DOOR){toggleDoor(yaw);return action;}
+        if(action==STAND){
+            if(!allowedAt(standX,standZ,standX,standZ,doorOpen)||!environmentAllows(standX,standZ,standX,standZ))return NONE;
+            x=standX;z=standZ;seated=false;stop();
+        }else if(action==PORCH_SEAT||action==INSIDE_SEAT){
+            // Preserve the original collision-safe position for standing again.
+            if(!allowedAt(x,z,x,z,doorOpen)||!environmentAllows(x,z,x,z))return NONE;
+            standX=x;standZ=z;seated=true;stop();
+            x=action==PORCH_SEAT?-31.39f:-26.54f;z=action==PORCH_SEAT?6.12f:2.10f;
+        }
+        return action;
+    }
     private float doorOpen=1,doorTarget=1;
     public float doorOpen(){return doorOpen;}
     public boolean canInteractDoor(float yaw){float dx=-29.05f-x,dz=4.75f-z;double d=Math.hypot(dx,dz);return d<=1.8&&Math.abs(x+29)<1.6&&(d<.25||(dx*Math.sin(yaw)-dz*Math.cos(yaw))/d>.35);}
@@ -31,7 +62,7 @@ public final class FilamentWalk {
         return true;
     }
     public void reset(float x,float z,float eye) {
-        this.x=x;this.z=z;this.eye=eye;vx=vz=0;
+        this.x=x;this.z=z;this.eye=eye;vx=vz=0;seated=false;
     }
     public float x(){return x;}
     public float z(){return z;}
@@ -50,6 +81,7 @@ public final class FilamentWalk {
         if(!Float.isFinite(dt)||!Float.isFinite(yaw)||!Float.isFinite(forward)||!Float.isFinite(strafe))return;
         dt=Math.max(0,Math.min(.10f,dt));
         if(dt==0)return;
+        if(seated){stop();float ideal=Math.max(1.32f,Cabin.floorHeight(x,z)+1.20f);eye+=(ideal-eye)*(1f-(float)Math.exp(-dt*5f));return;}
         float norm=Math.max(1f,(float)Math.hypot(forward,strafe));
         float speed=Terrain.surface(x,z)<.08f?SPEED*.62f:SPEED;
         float sy=(float)Math.sin(yaw),cy=(float)Math.cos(yaw);

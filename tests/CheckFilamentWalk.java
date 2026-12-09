@@ -39,6 +39,21 @@ public final class CheckFilamentWalk {
         for(int i=0;i<60;i++)p.animateDoor(1f/60);
         check(p.doorOpen()>.999f,"open door animation");
         p.reset(-26,29,4);check(!p.toggleDoor(0),"remote door interaction");
+        // Isolate seat behavior from the real exported obstacles.
+        FilamentWalk seat=new FilamentWalk();
+        seat.reset(-30.6f,6.12f,4);
+        check(seat.interact((float)-Math.PI/2)==FilamentWalk.PORCH_SEAT,"porch seat");
+        check(seat.seated()&&Math.abs(seat.x()+31.39f)<.001f,"porch position");
+        for(int i=0;i<180;i++)seat.update(1,1,0,1f/60);
+        check(Math.abs(seat.x()+31.39f)<.001f&&Math.abs(seat.z()-6.12f)<.001f,"seated no walking");
+        check(Math.abs(seat.eye()-Math.max(1.32f,Cabin.floorHeight(seat.x(),seat.z())+1.2f))<.01f,"seated eye height");
+        check(seat.interact(0)==FilamentWalk.STAND&&!seat.seated(),"stand");
+        check(Math.abs(seat.x()+30.6f)<.001f&&Math.abs(seat.z()-6.12f)<.001f,"restore standing position");
+        seat.reset(-27.5f,2.1f,4);
+        check(seat.interact((float)Math.PI/2)==FilamentWalk.INSIDE_SEAT,"interior seat");
+        check(seat.interact(0)==FilamentWalk.STAND,"interior stand");
+        seat.reset(-26,29,4);check(seat.interact(0)==FilamentWalk.NONE,"remote seat rejected");
+        System.out.println("Filament seating PASS: porch, interior, movement lock, eye height and standing restore");
         System.out.println("Filament walking PASS: speed, diagonal, stop, eye, wall, water, proxy sweep, count="+p.obstacleCount());
     }
 }
