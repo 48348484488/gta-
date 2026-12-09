@@ -1,6 +1,0 @@
-.gradle/
-**/build/
-**/.cxx/
-app/src/main/cpp/generated/
-app/src/main/assets/
-local.properties

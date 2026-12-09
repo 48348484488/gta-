@@ -1,0 +1,36 @@
+name: Vale da Bruma v0.17 - Android APK
+on:
+  push:
+    branches: [vale-da-bruma]
+    paths: ['Vale-da-Bruma-v0.17-Fonte.zip']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract source
+        run: |
+          test -f Vale-da-Bruma-v0.17-Fonte.zip
+          mkdir source
+          unzip -q Vale-da-Bruma-v0.17-Fonte.zip -d source
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Build and verify APK
+        working-directory: source
+        run: |
+          export ANDROID_BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+          export ANDROID_JAR="$ANDROID_HOME/platforms/android-35/android.jar"
+          export KEYTOOL="$JAVA_HOME/bin/keytool"
+          bash build-apk.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Vale-da-Bruma-v0.17-APK
+          path: source/dist/Vale-da-Bruma-v0.17.apk
+          if-no-files-found: error
