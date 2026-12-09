@@ -27,7 +27,7 @@ jobs:
         run: |
           set -euo pipefail
           git worktree add --detach "$RUNNER_TEMP/vale-before" 32e5f917bb70b4735eb5dc5b8db96745581d3eae
-          git worktree add --detach "$RUNNER_TEMP/vale-after" 2f84f2cdc63cafb8b15184fe8fc6edda37defa12
+          git worktree add --detach "$RUNNER_TEMP/vale-after" c1ab44344c62cfd5048e0a3800f07859d5838b8b
           mkdir -p "$GITHUB_WORKSPACE/visual"
           for version in after before; do
             if [[ "$version" == before ]]; then cd "$RUNNER_TEMP/vale-before"; else cd "$RUNNER_TEMP/vale-after"; fi
