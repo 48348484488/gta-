@@ -1,91 +1,54 @@
-name: Vale - visual comparison (desktop only)
+name: Vale - KTX2 texture packaging
 on:
   push:
     branches: [vale-visual-lab]
 permissions:
-  contents: read
+  contents: write
 jobs:
-  render:
+  ktx2:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    env:
-      EGL_PLATFORM: surfaceless
-      LIBGL_ALWAYS_SOFTWARE: "1"
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          ref: b79d9448e500e422d751127503456949665ac0f1
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
-      - name: Dependencies
-        run: |
-          /usr/bin/python3 -c 'import numpy, PIL, ctypes; ctypes.CDLL("libEGL.so.1"); ctypes.CDLL("libGLESv2.so.2")' || (sudo apt-get update && sudo apt-get install -y libegl1 libgles2 libgl1-mesa-dri python3-numpy python3-pil)
-      - name: Render baseline and current source using the same cameras
-        shell: bash
+      - name: Install pinned Khronos tools
         run: |
           set -euo pipefail
-          git worktree add --detach "$RUNNER_TEMP/vale-before" 55d39b2e0e1967e58adcf76053f66bab92f606b8
-          git worktree add --detach "$RUNNER_TEMP/vale-after" 8e6997c08f1ba752e93cb9f89d6ef98262ac501d
-          mkdir -p "$GITHUB_WORKSPACE/visual"
-          for version in after before; do
-            if [[ "$version" == before ]]; then cd "$RUNNER_TEMP/vale-before"; else cd "$RUNNER_TEMP/vale-after"; fi
-            mkdir -p build/host
-            javac -d build/host src/dev/valepaz/game/{Mesh,AssetPack,Terrain,Vegetation,Cabin,Climate,SurfaceDetail,SceneChunks,Waterfall,Fauna}.java tests/ExportValley.java
-            java -Dvale.verifyIndexed=true -cp build/host dev.valepaz.game.ExportValley build/host | tee "$GITHUB_WORKSPACE/visual/$version-mesh.txt"
-            /usr/bin/python3 - <<'PY'
-          from pathlib import Path
-          s=Path('tests/egl_preview.py').read_text()
-          marker='a=frame([-26,4.22,29]'
-          assert marker in s
-          exec(s[:s.index(marker)],globals())
-          assert hdr_ready and ao_ready,'HDR depth texture required for AO validation'
-          eye=[-29.35,3.97,4.05]
-          a=frame(eye,-.30,-.20,12,1,1,ao=False)
-          b=frame(eye,-.30,-.20,12,1,1,ao=True)
-          delta=a.astype(np.int16)-b.astype(np.int16)
-          changed=np.count_nonzero(np.any(delta!=0,axis=-1))
-          print('AO on/off changed pixels',changed,'mean darkening',float(delta.mean()))
-          assert changed>1000 and delta.mean()>0
-          assert delta.min()>=-2,'AO unexpectedly brightens pixels'
-          Image.fromarray(a).save(str(Path(os.environ['GITHUB_WORKSPACE'])/'visual'/(Path.cwd().name+'-ao-off.png')))
-          Image.fromarray(b).save(str(Path(os.environ['GITHUB_WORKSPACE'])/'visual'/(Path.cwd().name+'-ao-on.png')))
-          for name,eye,yaw,pitch,mode in [('interior',[-29.35,3.97,4.05],-.30,-.20,1),('varanda',[-29.8,3.82,8.3],.12,-.24,1),('solo',[-26,4.22,29],.24,-.80,1),('banco',[-14.3,2.5,8.8],0.,-.38,1),('margem',[-14,3.45,6],1.02,-.40,4),('floresta',[-26,4.22,29],-.85,.16,1)]:
-              Image.fromarray(frame(eye,yaw,pitch,12,1,mode)).save('build/'+name+'.png')
-          first=frame([-14,3.45,6],.76,-.04,12,1,1)
-          second=frame([-14,3.45,6],.76,-.04,12.7,1,1)
-          assert np.count_nonzero(np.any(first!=second,axis=-1))>1000,'no animated scene changes'
-          total=sum(map(len,meshes))
-          print('static vertices',total,'triangles',total//3)
-          assert total<720000,total
-          print('GL replay success')
-          PY
-            for name in interior varanda solo banco margem floresta; do cp "build/$name.png" "$GITHUB_WORKSPACE/visual/$version-$name.png"; done
-          done
-          cd "$GITHUB_WORKSPACE"
-          /usr/bin/python3 - <<'PY'
-          from PIL import Image,ImageDraw
-          import numpy as np
-          from pathlib import Path
-          canvas=Image.new('RGB',(2240,6*670+80),(24,26,28))
-          d=ImageDraw.Draw(canvas)
-          d.text((20,20),'VALE DA BRUMA | EGL/OpenGL ES 2 - antes / depois (mesma camera e luz)',fill='white')
-          for i,name in enumerate(['interior','varanda','solo','banco','margem','floresta']):
-              a=Image.open('visual/before-'+name+'.png').convert('RGB'); b=Image.open('visual/after-'+name+'.png').convert('RGB')
-              y=80+i*670
-              canvas.paste(a,(0,y));canvas.paste(b,(1120,y))
-              diff=np.count_nonzero(np.any(np.array(a)!=np.array(b),axis=2))
-              d.text((16,y+634),f'ANTES | {name}',fill='white')
-              d.text((1136,y+634),f'DEPOIS | {name} | pixels diferentes: {diff}',fill='white')
-          canvas.save('visual/comparacao-real.png')
-          canvas.resize((1120,2050),Image.Resampling.LANCZOS).save('visual/comparacao-preview.png')
-          for name in ['interior','varanda','solo','banco','margem','floresta']:
-              a=np.asarray(Image.open('visual/before-'+name+'.png').convert('RGB')); b=np.asarray(Image.open('visual/after-'+name+'.png').convert('RGB'))
-              print(name, 'mean luminance before/after', np.mean(a@np.array([.2126,.7152,.0722])), np.mean(b@np.array([.2126,.7152,.0722])), 'changed pixels',np.count_nonzero(np.any(a!=b,axis=2)))
-          PY
+          curl --fail --location --retry 3 https://github.com/KhronosGroup/KTX-Software/releases/download/v4.4.2/KTX-Software-4.4.2-Linux-x86_64.tar.bz2 -o "$RUNNER_TEMP/ktx.tar.bz2"
+          mkdir -p "$RUNNER_TEMP/ktx"
+          tar -xjf "$RUNNER_TEMP/ktx.tar.bz2" -C "$RUNNER_TEMP/ktx"
+          KTX="$(find "$RUNNER_TEMP/ktx" -type f -name ktx -print -quit)"
+          test -n "$KTX"
+          echo "$(dirname "$KTX")" >> "$GITHUB_PATH"
+          LIB="$(find "$RUNNER_TEMP/ktx" -name 'libktx.so*' -print -quit)"
+          if [[ -n "$LIB" ]]; then echo "LD_LIBRARY_PATH=$(dirname "$LIB")" >> "$GITHUB_ENV"; fi
+      - name: Validate container and unchanged ASTC payload
+        run: |
+          ktx --version
+          python3 tools/package_ktx2.py ktx
+          cat assets/materials/ktx2-report.json
+      - name: Verify actual Java runtime reader and fallback
+        run: |
+          mkdir -p build/host
+          javac -d build/host src/dev/valepaz/game/{Mesh,AssetPack,Terrain,Vegetation,Cabin,Climate,SurfaceDetail,SceneChunks,Waterfall,Fauna}.java tests/CheckKtx2.java
+          java -cp build/host dev.valepaz.game.CheckKtx2
       - uses: actions/upload-artifact@v4
         with:
-          name: vale-horizon-ao
-          path: visual/
+          name: vale-ktx2-verified
+          path: |
+            assets/materials/*.ktx2
+            assets/materials/ktx2-report.json
           if-no-files-found: error
+      - name: Publish validated KTX2 assets
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/materials/*.ktx2 assets/materials/ktx2-report.json
+          git commit -m "Bundle validated byte-identical KTX2 ASTC material assets [skip ci]"
+          git push origin HEAD:refs/heads/vale-da-bruma
