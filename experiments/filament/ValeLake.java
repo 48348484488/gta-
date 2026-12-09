@@ -47,6 +47,7 @@ final class ValeLake implements AutoCloseable {
             .castShadows(false).receiveShadows(false).build(engine,entity);
         engine.getRenderableManager().setLayerMask(engine.getRenderableManager().getInstance(entity),255,2);
         instance.setParameter("waterLevel",0f);
+        setCatchment(0,0);
         setSunVisibility(new float[]{1,1,1,1});
         setWaterSteps(0,new float[12]);
         update(12,.35f,1,0,.45f,.8f,.35f,-26,4.22f,29);
@@ -70,6 +71,7 @@ final class ValeLake implements AutoCloseable {
         instance.setParameter("waterStep2",v[8],v[9],v[10],v[11]);
         instance.setParameter("waterStepsActive",active>0?1f:0f);
     }
+    void setCatchment(float sediment,float flow){instance.setParameter("sediment",sediment);instance.setParameter("discharge",flow);}
     void setSunVisibility(float[] v){instance.setParameter("sunVisibility",v[0],v[1],v[2],v[3]);}
     void update(float phase,float wind,float daylight,float rain,float sx,float sy,float sz,float x,float y,float z){
         instance.setParameter("phase",phase%628.31854f);

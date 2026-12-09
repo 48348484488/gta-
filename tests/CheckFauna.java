@@ -68,6 +68,16 @@ public final class CheckFauna {
   check(Math.abs(drought.calendarDays()-10)<.01f,"calendar progression");
   byte[] seasonalSave=drought.snapshot();Fauna seasonalRestore=new Fauna();check(seasonalRestore.restore(seasonalSave,0)&&java.util.Arrays.equals(seasonalSave,seasonalRestore.snapshot()),"seasonal persistence");
   System.out.println("SEASONAL_CLIMATE PASS wet dry cycle, temperature, water balance, calendar and persistence");
+  Fauna hydro=new Fauna();hydro.update(0,1,0);
+  Fauna.Catchment basin=hydro.catchment;float waterDelivered=0,erosion=0;
+  for(int i=0;i<Fauna.Catchment.N;i++)if(basin.downstream[i]>=0)check(basin.height[basin.downstream[i]]<basin.height[i],"downhill drainage");
+  for(int k=0;k<1800;k++)waterDelivered+=basin.tick(1,1,0,0);
+  for(int i=0;i<Fauna.Catchment.N;i++){check(basin.water[i]>=0&&basin.water[i]<=2&&basin.soil[i]>=0&&basin.soil[i]<=1,"hydrology bounded");erosion+=1-basin.topsoil[i];}
+  check(waterDelivered>0&&erosion>0&&basin.deposited>0,"runoff and sediment transport");
+  float previous=basin.turbidity;for(int i=0;i<1800;i++)basin.tick(0,1,0,0);
+  check(basin.turbidity<previous,"sediment settling after rain");
+  byte[] hydSave=hydro.snapshot();Fauna hydroRestore=new Fauna();check(hydroRestore.restore(hydSave,0)&&java.util.Arrays.equals(hydSave,hydroRestore.snapshot()),"catchment persistence");
+  System.out.println("CATCHMENT PASS 256 cells, downhill drainage, infiltration, erosion, deposition and persistent state");
   Fauna web=new Fauna();web.update(0,1,0);
   float insects=web.food.insects[0],nectar=web.food.nectar[0],pollination=web.food.pollination[0];
   check(web.food.eat(0,.2f)>.19f&&web.food.insects[0]<insects,"insect consumption");

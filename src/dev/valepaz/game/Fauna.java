@@ -12,12 +12,16 @@ public final class Fauna {
     private int nextIdentity=1;
     private final float[] spawnAge=new float[FROGS],spawnSurvival=new float[FROGS];
     private float frogBreedingWait;
-    private static final int SAVE_MAGIC=0x56454331,SAVE_VERSION=5;
+    private static final int SAVE_MAGIC=0x56454331,SAVE_VERSION=6;
     private final float[] forage=new float[PATCHES],patchX=new float[PATCHES],patchZ=new float[PATCHES],moisture=new float[PATCHES],nutrients=new float[PATCHES],litter=new float[PATCHES];
     // One simulated day follows the game's 24-hour climate cycle (720 seconds).
     static final float DAY_SECONDS=720f;
     private float ecologyClock;
     private float calendarDays,waterReserve=.82f,temperature=24,heatStress;
+    final Catchment catchment=new Catchment();
+    private float catchmentClock;
+    public float turbidity(){return catchment.turbidity;}
+    public float discharge(){return catchment.discharge;}
     public float calendarDays(){return calendarDays;}
     public float waterReserve(){return waterReserve;}
     public static float levelForReserve(float reserve){return -.48f*clamp((.82f-reserve)/.60f);}
@@ -32,6 +36,67 @@ public final class Fauna {
         temperature=airTemperature(calendarDays,day,rain);heatStress=clamp((temperature-28)/9);
         float input=.00032f*rain*(1-waterReserve),loss=.000035f*(.35f+.65f*day)*(1+heatStress)*(1-rain);
         waterReserve=Math.max(.22f,Math.min(1,waterReserve+dt*(input-loss)));
+        catchmentClock+=dt;
+        while(catchmentClock>=1){float delivered=catchment.tick(rain,day,heatStress,lakeLevel());waterReserve=Math.min(1,waterReserve+delivered*.00003f*(1-waterReserve));catchmentClock-=1;}
+    }
+    /** Coarse conservative drainage graph derived once from the actual terrain.
+     * Water/sediment quantities are normalized cell storage, not calibrated SI fluxes.
+     * No heightfield edits: erosion is a topsoil budget, not geomorphology.
+     */
+    static final class Catchment {
+        static final int SIDE=16,N=SIDE*SIDE;
+        static final float SPACING=6;
+        final float[] height=new float[N],soil=new float[N],water=new float[N],sediment=new float[N],topsoil=new float[N],dw=new float[N],ds=new float[N];
+        final int[] downstream=new int[N];
+        float turbidity,discharge,deposited;
+        boolean ready;
+        static float x(int i){return -48+SPACING*(i%SIDE);}
+        static float z(int i){return -54+SPACING*(i/SIDE);}
+        static int cell(float x,float z){int ix=Math.max(0,Math.min(SIDE-1,Math.round((x+48)/SPACING))),iz=Math.max(0,Math.min(SIDE-1,Math.round((z+54)/SPACING)));return iz*SIDE+ix;}
+        void reset(){
+            if(!ready){
+                for(int i=0;i<N;i++)height[i]=Terrain.surface(x(i),z(i));
+                for(int i=0;i<N;i++){
+                    int ix=i%SIDE,iz=i/SIDE,best=-1;float slope=0;
+                    for(int dz=-1;dz<=1;dz++)for(int dx=-1;dx<=1;dx++){
+                        if((dx==0&&dz==0)||ix+dx<0||ix+dx>=SIDE||iz+dz<0||iz+dz>=SIDE)continue;
+                        int j=i+dx+dz*SIDE;float grade=(height[i]-height[j])/(dx!=0&&dz!=0?8.485281f:6);
+                        if(grade>slope){slope=grade;best=j;}
+                    }
+                    downstream[i]=best;
+                }
+                ready=true;
+            }
+            java.util.Arrays.fill(soil,.45f);java.util.Arrays.fill(water,0);java.util.Arrays.fill(sediment,0);java.util.Arrays.fill(topsoil,1);
+            turbidity=discharge=deposited=0;
+        }
+        float tick(float rain,float daylight,float heat,float level){
+            java.util.Arrays.fill(dw,0);java.util.Arrays.fill(ds,0);
+            float delivered=0,sedDelivered=0;
+            for(int i=0;i<N;i++){
+                if(height[i]<level){delivered+=water[i];sedDelivered+=sediment[i];water[i]=sediment[i]=0;continue;}
+                float incoming=.012f*rain;
+                float infiltration=Math.min(incoming,Math.min(1-soil[i],.009f*(1-soil[i])));
+                soil[i]=clamp(soil[i]+infiltration-.0014f*daylight*(1+heat));
+                water[i]+=incoming-infiltration;
+                water[i]=Math.max(0,water[i]-.0015f*daylight*(1-rain));
+                int j=downstream[i];
+                float grade=j>=0?Math.max(0,(height[i]-height[j])/8.5f):0;
+                float flow=j>=0?Math.min(water[i],water[i]*(.12f+.35f*clamp(grade))):0;
+                float erode=Math.min(topsoil[i],flow*.0025f*clamp(grade)*(1-.45f*soil[i]));
+                topsoil[i]-=erode;sediment[i]+=erode;
+                float carried=water[i]>0?Math.min(sediment[i],sediment[i]*flow/water[i]):0;
+                dw[i]-=flow;ds[i]-=carried;
+                if(j>=0){if(height[j]<level){delivered+=flow;sedDelivered+=carried;}else{dw[j]+=flow;ds[j]+=carried;}}
+                float settle=Math.min(sediment[i]-carried,sediment[i]*.018f*(1-clamp(flow*8)));
+                ds[i]-=settle;topsoil[i]=clamp(topsoil[i]+settle*.8f);
+            }
+            for(int i=0;i<N;i++){water[i]=Math.max(0,Math.min(2,water[i]+dw[i]));sediment[i]=Math.max(0,Math.min(1,sediment[i]+ds[i]));}
+            discharge=clamp(discharge*.92f+delivered*.08f);
+            turbidity=clamp(turbidity*.995f+sedDelivered*.7f);
+            deposited=clamp(deposited+sedDelivered*.01f);
+            return delivered;
+        }
     }
     final FoodWeb food=new FoodWeb();
     int fishBirths,fishDeaths;
@@ -135,7 +200,7 @@ public final class Fauna {
     }
     private void resetGround(){
         java.util.Arrays.fill(forage,1);java.util.Arrays.fill(moisture,.55f);java.util.Arrays.fill(nutrients,.70f);java.util.Arrays.fill(litter,0);
-        ecologyClock=0;calendarDays=0;waterReserve=.82f;temperature=24;heatStress=0;nextIdentity=1;births=deaths=fishBirths=fishDeaths=captures=alarmResponses=frogBirths=frogDeaths=0;food.reset();
+        ecologyClock=0;catchmentClock=0;catchment.reset();calendarDays=0;waterReserve=.82f;temperature=24;heatStress=0;nextIdentity=1;births=deaths=fishBirths=fishDeaths=captures=alarmResponses=frogBirths=frogDeaths=0;food.reset();
         java.util.Arrays.fill(spawnAge,0);java.util.Arrays.fill(spawnSurvival,0);frogBreedingWait=0;
         for(int i=FISH_START;i<FISH_START+FISH;i++){Pose p=poses[i];p.alive=true;p.age=365;p.health=1;p.hunger=.20f;p.cooldown=0;p.female=(i-FISH_START)%2==0;}
         for(int i=GROUND;i<COUNT;i++){Pose p=poses[i];personality(p,i);p.identity=nextIdentity++;p.parentIdentity=0;p.rank=.5f;p.nestX=p.nestZ=0;founderGenes(p);p.hunger=.18f+.26f*random(p);p.energy=.7f+.25f*random(p);p.health=1;p.activity=0;p.behavior=ROAM;p.phase=random(p)*6.28f;p.yaw=random(p)*6.28f;p.foodCell=0;
@@ -240,8 +305,8 @@ public final class Fauna {
     void foodTick(float dt,float day,float rain){
         food.step(dt,day,rain,moisture,nutrients,forage);
         // Warmer, depleted water holds less oxygen; food availability falls in drought.
-        food.oxygen=clamp(food.oxygen-dt*.002f*heatStress*(1-waterReserve));
-        food.plankton=clamp(food.plankton-dt*.0018f*Math.max(0,.55f-waterReserve));
+        food.oxygen=clamp(food.oxygen-dt*(.002f*heatStress*(1-waterReserve)+.0018f*catchment.turbidity));
+        food.plankton=clamp(food.plankton-dt*(.0018f*Math.max(0,.55f-waterReserve)+.0012f*catchment.turbidity));
         for(int i=GROUND;i<COUNT;i++){
             Pose p=poses[i];
             if(i<FISH_START){
@@ -303,10 +368,11 @@ public final class Fauna {
     }
     private void ground(float dt,float day,float rain,float playerX,float playerZ){
         for(int j=0;j<PATCHES;j++){
-            moisture[j]=clamp(moisture[j]+dt*(.008f*rain-.002f*day*(1+.7f*heatStress)));
+            int cell=Catchment.cell(patchX[j],patchZ[j]);
+            moisture[j]=clamp(moisture[j]+dt*.045f*(catchment.soil[cell]-moisture[j]));
             float decay=Math.min(litter[j],dt*.005f*(.25f+.75f*moisture[j]));litter[j]-=decay;
             nutrients[j]=clamp(nutrients[j]+decay*.8f);
-            float growth=Math.min(1-forage[j],dt*.006f*day*(.15f+.85f*moisture[j])*(.25f+.75f*nutrients[j])*(.65f+.35f*food.pollination[j]));
+            float growth=Math.min(1-forage[j],dt*.006f*(.35f+.65f*catchment.topsoil[cell])*day*(.15f+.85f*moisture[j])*(.25f+.75f*nutrients[j])*(.65f+.35f*food.pollination[j]));
             float dryLoss=Math.min(forage[j],dt*.0012f*heatStress*Math.max(0,.3f-moisture[j]));
             forage[j]=clamp(forage[j]+growth-dryLoss);litter[j]=clamp(litter[j]+dryLoss);nutrients[j]=clamp(nutrients[j]-growth*.12f);
         }
@@ -499,7 +565,8 @@ public final class Fauna {
         java.io.ByteArrayOutputStream buffer=new java.io.ByteArrayOutputStream(8192);
         java.io.DataOutputStream out=new java.io.DataOutputStream(buffer);
         out.writeInt(SAVE_MAGIC);out.writeInt(SAVE_VERSION);out.writeInt(COUNT);
-        out.writeFloat(ecologyClock);out.writeFloat(frogBreedingWait);out.writeInt(nextIdentity);out.writeFloat(calendarDays);out.writeFloat(waterReserve);out.writeFloat(temperature);out.writeFloat(heatStress);
+        out.writeFloat(ecologyClock);out.writeFloat(frogBreedingWait);out.writeInt(nextIdentity);out.writeFloat(calendarDays);out.writeFloat(waterReserve);out.writeFloat(temperature);out.writeFloat(heatStress);out.writeFloat(catchmentClock);out.writeFloat(catchment.turbidity);out.writeFloat(catchment.discharge);out.writeFloat(catchment.deposited);
+        for(float[] a:new float[][]{catchment.soil,catchment.water,catchment.sediment,catchment.topsoil})for(float v:a)out.writeFloat(v);
         for(int v:new int[]{births,deaths,fishBirths,fishDeaths,captures,alarmResponses,frogBirths,frogDeaths})out.writeInt(v);
         for(float[] array:new float[][]{forage,moisture,nutrients,litter,food.flowers,food.insects,food.pollination,food.nectar,food.seeds,spawnAge,spawnSurvival})for(float v:array)out.writeFloat(v);
         out.writeFloat(food.plankton);out.writeFloat(food.oxygen);
@@ -518,13 +585,15 @@ public final class Fauna {
         float v=finite(in);if(v<0||v>1)throw new java.io.IOException("Invalid resource");return v;
     }
     public boolean restore(byte[] bytes,float seconds){
-        if(bytes==null||bytes.length<16||bytes.length>16384||!Float.isFinite(seconds))return false;
+        if(bytes==null||bytes.length<16||bytes.length>32768||!Float.isFinite(seconds))return false;
         java.util.zip.CRC32 crc=new java.util.zip.CRC32();crc.update(bytes,0,bytes.length-4);
         if((int)crc.getValue()!=ByteBuffer.wrap(bytes,bytes.length-4,4).getInt())return false;
         try(java.io.DataInputStream in=new java.io.DataInputStream(new java.io.ByteArrayInputStream(bytes,0,bytes.length-4))){
             if(in.readInt()!=SAVE_MAGIC)return false;int version=in.readInt();if((version<1||version>SAVE_VERSION)||in.readInt()!=COUNT)return false;
             resetGround();
             ecologyClock=fraction(in);frogBreedingWait=finite(in);if(version>=3){nextIdentity=in.readInt();if(nextIdentity<1)throw new java.io.IOException("Invalid identity counter");}if(version>=5){calendarDays=finite(in);waterReserve=fraction(in);temperature=finite(in);heatStress=fraction(in);if(calendarDays<0||waterReserve<.22f||temperature<0||temperature>50)throw new java.io.IOException("Invalid seasonal climate");}
+            if(version>=6){catchmentClock=fraction(in);catchment.turbidity=fraction(in);catchment.discharge=fraction(in);catchment.deposited=fraction(in);
+                for(float[] a:new float[][]{catchment.soil,catchment.water,catchment.sediment,catchment.topsoil})for(int j=0;j<a.length;j++){a[j]=finite(in);if(a[j]<0||a[j]>(a==catchment.water?2:1))throw new java.io.IOException("Invalid catchment");}}
             births=in.readInt();deaths=in.readInt();fishBirths=in.readInt();fishDeaths=in.readInt();captures=in.readInt();alarmResponses=in.readInt();frogBirths=in.readInt();frogDeaths=in.readInt();
             for(float[] array:new float[][]{forage,moisture,nutrients,litter,food.flowers,food.insects,food.pollination,food.nectar,food.seeds})for(int i=0;i<array.length;i++)array[i]=fraction(in);
             for(int i=0;i<FROGS;i++)spawnAge[i]=finite(in);
@@ -610,6 +679,27 @@ public final class Fauna {
                 ell(0,0,0,.025f,.014f,.027f,5,2,.17f,.19f,.12f);
                 if(spawnAge[j]>5)tri(-.012f,0,-.012f,.012f,0,-.012f,.018f*sin(spawnAge[j]+k),0,-.09f,.20f,.25f,.13f);
             }
+        }
+        // A small number of terrain-conforming visible runoff strips, shared fauna batch.
+        // Width and soil staining follow retained storage and transported sediment.
+        int strips=0;modelScale=1;cs=1;sn=0;
+        for(int i=0;i<Catchment.N&&strips<24;i++){
+            int j=catchment.downstream[i];
+            if(j<0||catchment.water[i]<.12f||catchment.height[i]<lakeLevel()||Math.hypot(Catchment.x(i)-x,Catchment.z(i)-z)>18)continue;
+            float sx=Catchment.x(i),sz=Catchment.z(i),dx=Catchment.x(j)-sx,dz=Catchment.z(j)-sz,d=(float)Math.hypot(dx,dz);
+            float w=.06f+.16f*clamp(catchment.water[i]);float nx=-dz/d*w,nz=dx/d*w;
+            float brown=clamp(catchment.sediment[i]*8);
+            for(int k=0;k<4;k++){
+                if(mesh.size()+6>MAX_VERTICES)break;
+                float ax=sx+dx*k/4,az=sz+dz*k/4,bx=sx+dx*(k+1)/4,bz=sz+dz*(k+1)/4;
+                if(!Cabin.walkable(ax,az)||!Cabin.walkable(bx,bz)||Terrain.surface(ax,az)<lakeLevel()||Terrain.surface(bx,bz)<lakeLevel())continue;
+                ox=oz=oy=0;
+                float h1=Terrain.surface(ax+nx,az+nz)+.014f,h2=Terrain.surface(ax-nx,az-nz)+.014f,h3=Terrain.surface(bx+nx,bz+nz)+.014f,h4=Terrain.surface(bx-nx,bz-nz)+.014f;
+                float rr=.22f+.16f*brown,gg=.28f+.03f*brown,bb=.27f-.12f*brown;
+                tri(ax+nx,h1,az+nz,bx+nx,h3,bz+nz,ax-nx,h2,az-nz,rr,gg,bb);
+                tri(ax-nx,h2,az-nz,bx+nx,h3,bz+nz,bx-nx,h4,bz-nz,rr,gg,bb);
+            }
+            strips++;
         }
         if(mesh.size()>MAX_VERTICES)throw new IllegalStateException("fauna vertex budget");
         mesh.copyTo(data);return data;

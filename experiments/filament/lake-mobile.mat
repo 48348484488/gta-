@@ -9,6 +9,8 @@ material {
     parameters : [
         { type : float, name : phase },
         { type : float, name : waterLevel },
+        { type : float, name : sediment },
+        { type : float, name : discharge },
         { type : float, name : wind },
         { type : float, name : waterStepsActive },
         { type : float4, name : waterStep0 },
@@ -76,10 +78,11 @@ fragment {
         float depth=texture(materialParams_depthMap,getUV0()).r*8.+materialParams.waterLevel;
         if(depth<=.005){material.baseColor=vec4(0.);return;}
         float path=depth/max(.32,clamp(dot(n,v),0.,1.));
-        float attenuation=path*(.47+.36*materialParams.rain);
+        float attenuation=path*(.47+.36*materialParams.rain+1.15*materialParams.sediment);
         float transmit=1./(1.+attenuation+.48*attenuation*attenuation);
         float shallow=1./(1.+depth*.85+depth*depth*.38);
         vec3 water=mix(vec3(.032,.13,.16),vec3(.20,.31,.25),shallow);
+        water=mix(water,vec3(.28,.22,.13),materialParams.sediment*.75);
         water+=.012*sin(a+b)*sin(c)*vec3(.7,1.,.92);
         float caustic=0.;
         if(depth<1.8){float q=.5+.5*sin(a*3.1+b*.4),q2=q*q;float s=.5+.5*sin(c*4.3+b*1.6);caustic=q2*q2*q2*q*s*s*s*s;}
@@ -116,7 +119,7 @@ fragment {
             float width=1.25+.31*downstream;
             float side=abs(p.x-9.63)/width;
             float plume=(1.-smoothstep(.60,1.,side))*(1.-smoothstep(.45,6.1,downstream))*smoothstep(-30.,-29.3,p.y);
-            float travel=downstream-t*(1.65+.35*materialParams.rain);
+            float travel=downstream-t*(1.65+.35*materialParams.rain+.75*materialParams.discharge);
             float strand=.5+.5*sin(travel*7.1+(p.x-9.63)*5.7);
             float turbulence=.5+.5*sin(travel*11.3-(p.x-9.63)*8.9);
             float foam=plume*(.16+.65*smoothstep(.28,.76,.60*strand+.40*turbulence));

@@ -26,6 +26,8 @@ final class ValeFauna implements AutoCloseable {
     float calendarDays(){return fauna.calendarDays();}
     float waterReserve(){return fauna.waterReserve();}
     float lakeLevel(){return fauna.lakeLevel();}
+    float turbidity(){return fauna.turbidity();}
+    float discharge(){return fauna.discharge();}
     float temperature(){return fauna.temperature();}
     byte[] snapshot()throws java.io.IOException{return fauna.snapshot();}
     boolean restore(byte[] bytes){return fauna.restore(bytes,0);}
