@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: fed87f27e87cdd0732a3f6fbe4068928ce9a97cf
+          ref: a69b32725c1ae563c7a53f9348a75301713f5852
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -97,7 +97,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: vale-filament-first-person-v2
+          name: vale-filament-material-light-v3
           path: |
             build/filament/
 
