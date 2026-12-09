@@ -29,6 +29,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
     private IndirectLight ambient;
     private ValeFilamentWorld world;
     private ValeLake lake;
+    private ValeFauna fauna;
     private TextView status;
     private int cameraEntity,sun,lamp;
     private int pose,weather;
@@ -138,6 +139,14 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
                 lake=new ValeLake(engine,scene,payload);
                 android.util.Log.i("ValeFilament","Lake material loaded");
             }
+            String faunaSpecies=getIntent().getStringExtra("fauna");
+            if(faunaSpecies!=null){
+                // Preview placement relative to the selected camera, not terrain spawning.
+                fauna=new ValeFauna(engine,scene);
+                fauna.load(getAssets(),faunaSpecies,getIntent().getStringExtra("faunaClip"),
+                    (float)(eye[0]+Math.sin(yaw)*5),(float)(eye[1]-1.5),
+                    (float)(eye[2]-Math.cos(yaw)*5));
+            }
             start=windowStart=SystemClock.elapsedRealtime();
             ready=true;
             surface.getHolder().addCallback(this);
@@ -175,6 +184,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
         camera.lookAt(eye[0],eye[1],eye[2],eye[0]+Math.sin(yaw)*c,eye[1]+Math.sin(pitch),eye[2]-Math.cos(yaw)*c,0,1,0);
         float seconds=(now-start)/1000f;
         world.updateWind(seconds,applyClimate(seconds));
+        if(fauna!=null)fauna.update(seconds);
         if(renderer.beginFrame(swap,nanos)){
             renderer.render(view);renderer.endFrame();frames++;submittedFrames++;
             if(!firstFrameComplete){
@@ -198,6 +208,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
         if(engine!=null){
             if(swap!=null){engine.destroySwapChain(swap);swap=null;}
             engine.flushAndWait();
+            if(fauna!=null){fauna.close();fauna=null;}
             if(lake!=null){lake.close();lake=null;}
             if(world!=null){world.close();world=null;}
             if(scene!=null){scene.setSkybox(null);scene.setIndirectLight(null);if(sun!=0)scene.removeEntity(sun);}
