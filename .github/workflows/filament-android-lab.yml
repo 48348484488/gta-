@@ -9,7 +9,7 @@ permissions:
 jobs:
   android:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
@@ -55,18 +55,30 @@ jobs:
           name: Vale-Filament-Lab-APK
           path: build/filament-android/Vale-Filament-Lab.apk
           if-no-files-found: error
-      - name: Enable hardware acceleration for Android emulator
+      - name: Detect available Android emulator acceleration
+        id: acceleration
+        shell: bash
         run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-          test -r /dev/kvm && test -w /dev/kvm
+          if [[ -c /dev/kvm ]]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+            sudo udevadm control --reload-rules || true
+            sudo udevadm trigger --name-match=kvm || true
+            sudo chmod a+rw /dev/kvm || true
+          fi
+          if [[ -r /dev/kvm && -w /dev/kvm ]]; then
+            echo 'disable_hw=false' >> "$GITHUB_OUTPUT"
+          else
+            echo '::warning::KVM unavailable; attempting software CPU emulation. FPS is not representative of physical Android hardware.'
+            echo 'disable_hw=true' >> "$GITHUB_OUTPUT"
+          fi
       - name: Install, launch and verify actual Android rendering
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
           target: default
           arch: x86_64
+          disable-linux-hw-accel: ${{ steps.acceleration.outputs.disable_hw }}
+          emulator-boot-timeout: 1200
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
           disable-animations: true
           script: bash experiments/filament/test-android-runtime.sh
