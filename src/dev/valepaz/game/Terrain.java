@@ -174,6 +174,28 @@ final class Terrain {
         if(((i+j)&1)==0)return v>=u?a*(1-v)+b*(v-u)+c*u:a*(1-u)+c*v+d*(u-v);
         return u+v<=1?a*(1-u-v)+b*v+d*u:b*(1-u)+c*(u+v-1)+d*(1-v);
     }
+    // Planar water over actual grid depressions. The surrounding 8 vertices
+    // are higher than the water plane, so the terrain clips each puddle naturally.
+    static float[][] puddleSites(){
+        java.util.ArrayList<float[]> sites=new java.util.ArrayList<>();
+        float[][] h=Heights.VALUES;
+        for(int i=1;i<GRID_X.length-1;i++)for(int j=1;j<GRID_Z.length-1;j++){
+            float x=GRID_X[i],z=GRID_Z[j],y=h[i][j];
+            if(x< -44||x>36||z< -36||z>39||y<.3f||radius(x,z)<1.12f||Waterfall.channel(x,z,2f))continue;
+            if(Math.abs(x+29)<6&&z>-5&&z<10)continue;
+            if(pathDistance(x,z)>5&&Math.abs(z)>32)continue;
+            float rim=Float.POSITIVE_INFINITY;
+            for(int dx=-1;dx<=1;dx++)for(int dz=-1;dz<=1;dz++)if(dx!=0||dz!=0)rim=Math.min(rim,h[i+dx][j+dz]);
+            float depth=Math.min(.075f,rim-y-.008f);
+            if(depth<.014f)continue;
+            boolean spaced=true;
+            for(float[] s:sites)if(Math.hypot(x-s[5],z-s[6])<2.6){spaced=false;break;}
+            if(!spaced)continue;
+            sites.add(new float[]{GRID_X[i-1],GRID_Z[j-1],GRID_X[i+1],GRID_Z[j+1],y+depth,x,z,depth});
+            if(sites.size()>=48)return sites.toArray(new float[0][]);
+        }
+        return sites.toArray(new float[0][]);
+    }
     static void build(Mesh m) {
         // 1.2m sampling at the lake and trail, 3m farther away; a shared grid avoids seams.
         float[] xs=GRID_X;

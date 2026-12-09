@@ -30,6 +30,20 @@ fragment {
         float b=dot(p,vec2(-.63,1.42))+t*.91;
         float c=dot(p,vec2(.51,-.61))-t*.68;
         vec2 slope=(vec2(.010,.006)*cos(a)+vec2(-.006,.009)*cos(b)+vec2(.008,-.009)*cos(c))*(.65+materialParams.wind*1.8);
+        // World-anchored impact rings, limited to nearby water during rain.
+        if(materialParams.rain>.015){
+            float nearFade=1.-smoothstep(12.,32.,length(p-materialParams.eye.xz));
+            if(nearFade>.001){
+                vec2 cell=floor(p*1.65);
+                float seed=fract(dot(cell,vec2(.75487766,.56984029)));
+                vec2 delta=fract(p*1.65)-vec2(.5);
+                float age=fract(t*1.48+seed);
+                float radius=length(delta);
+                float ring=1.-smoothstep(.015,.055,abs(radius-age*.43));
+                float wave=ring*(1.-age)*smoothstep(0.,.08,age);
+                slope+=delta*(.11*wave*nearFade*materialParams.rain);
+            }
+        }
         vec3 n=normalize(vec3(-slope.x,1.,-slope.y));
         vec3 v=normalize(materialParams.eye-vec3(p.x,0.,p.y));
         vec3 r=reflect(-v,n);

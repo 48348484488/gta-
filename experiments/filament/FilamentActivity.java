@@ -33,6 +33,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
     private IndirectLight ambient;
     private ValeFilamentWorld world;
     private ValeLake lake;
+    private ValePuddles puddles;
     private ValeReflection reflection;
     private boolean reflectionAllowed;
     private float currentRain;
@@ -144,6 +145,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
             camera.setExposure(16,1f/125,100*(float)Math.pow(2,2.5*(1-day)));
             float wet=surfaceWetness.update(seconds,rain,weather==4);
             if(world!=null){world.updateFarLighting(day,rain);world.updateWetness(wet);}
+            if(puddles!=null)puddles.setWetness(wet);
             dev.valepaz.game.FilamentSunVisibility.lake(x,y,z,lakeSunVisibility);
             if(lake!=null)lake.setSunVisibility(lakeSunVisibility);
             if(seconds-lastSunReport>=10){lastSunReport=seconds;android.util.Log.i("ValeFilament",String.format(java.util.Locale.US,"SUN_HORIZON lake=%.2f,%.2f,%.2f,%.2f elevation=%.3f",lakeSunVisibility[0],lakeSunVisibility[1],lakeSunVisibility[2],lakeSunVisibility[3],y));}
@@ -155,6 +157,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
         if(rainEffect!=null)rainEffect.update((float)eye[0],(float)eye[1],(float)eye[2],yaw,seconds,wind,rain);
         if(fauna!=null)fauna.update(seconds,day,rain,(float)eye[0],(float)eye[2]);
         if(lake!=null)lake.update(seconds,wind,day,rain,x,y,z,(float)eye[0],(float)eye[1],(float)eye[2]);
+        if(puddles!=null)puddles.update(seconds,day,rain,(float)eye[0],(float)eye[1],(float)eye[2]);
         return wind;
     }
     @Override public void onCreate(Bundle b){
@@ -199,7 +202,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
             renderer=engine.createRenderer();view=engine.createView();scene=engine.createScene();
             cameraEntity=EntityManager.get().create();camera=engine.createCamera(cameraEntity);
             camera.setExposure(16,1f/125,100);
-            view.setScene(scene);view.setCamera(camera);view.setVisibleLayers(255,7);
+            view.setScene(scene);view.setCamera(camera);view.setVisibleLayers(255,15);
             view.setAntiAliasing(com.google.android.filament.View.AntiAliasing.FXAA);
             com.google.android.filament.View.AmbientOcclusionOptions ao=new com.google.android.filament.View.AmbientOcclusionOptions();
             ao.enabled=true;view.setAmbientOcclusionOptions(ao);
@@ -241,6 +244,11 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
                 lake=new ValeLake(engine,scene,payload);
                 reflection=new ValeReflection(engine,scene,lake);
                 android.util.Log.i("ValeFilament","Lake material loaded");
+            }
+            try(InputStream in=getAssets().open("puddles.filamat")){
+                java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();byte[] buf=new byte[16384];int n;
+                while((n=in.read(buf))!=-1){bytes.write(buf,0,n);if(bytes.size()>8*1024*1024)throw new IllegalStateException("Puddles material too large");}
+                ByteBuffer payload=ByteBuffer.allocateDirect(bytes.size());payload.put(bytes.toByteArray()).flip();puddles=new ValePuddles(engine,scene,payload);
             }
             try(InputStream in=getAssets().open("rain.filamat")){
                 java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();byte[] buf=new byte[16384];int n;
@@ -439,6 +447,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
             engine.flushAndWait();
             if(rainEffect!=null){rainEffect.close();rainEffect=null;}
             if(fauna!=null){fauna.close();fauna=null;}
+            if(puddles!=null){puddles.close();puddles=null;}
             if(lake!=null){lake.close();lake=null;}
             if(reflection!=null){reflection.close();reflection=null;}
             if(world!=null){world.close();world=null;}

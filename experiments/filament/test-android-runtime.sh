@@ -43,6 +43,8 @@ run_case(){
   grep -E "LOD_NODES [1-9][0-9]*" "$OUT/$name-progress.txt"
   grep -E "LOD_FAST_MATERIALS [1-9][0-9]*" "$OUT/$name-progress.txt"
   grep -E "SUN_HORIZON lake=" "$OUT/$name-progress.txt"
+  grep -E "PUDDLE_SITES [1-9][0-9]*" "$OUT/$name-progress.txt"
+  if [[ "$weather" == 4 ]]; then grep -q "PUDDLES_VISIBLE true" "$OUT/$name-progress.txt"; else ! grep -q "PUDDLES_VISIBLE true" "$OUT/$name-progress.txt"; fi
   if [[ "$weather" == 4 ]]; then grep -E "SURFACE_WETNESS value=1\.000 materials=[1-9]" "$OUT/$name-progress.txt"; else grep -E "SURFACE_WETNESS value=0\.000 materials=[1-9]" "$OUT/$name-progress.txt"; fi
   grep -E "LOD_VISIBLE high=[0-9]+ low=[1-9][0-9]*" "$OUT/$name-progress.txt"
   if [[ "$name" == day ]]; then grep -E 'FAUNA_UPLOAD count=[1-9][0-9]* updates=[1-9][0-9]*' "$OUT/$name-progress.txt"; fi
