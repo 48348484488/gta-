@@ -193,11 +193,19 @@ final class Vegetation {
         m.tri(mx-dz*w*.54f,my,mz+dx*w*.54f,mx+dz*w*.54f,my,mz-dx*w*.54f,tx,y+h,tz,r*1.12f,g*1.12f,b*1.05f);m.wind(0,1,0);
     }
     private static void flower(Mesh m,float x,float y,float z,float h,boolean gold){
+        y=Terrain.surface(x,z);
+        h=Math.min(.34f,h);
         m.wind(y,h,.13f);
-        float r=gold?.86f:.76f,g=gold?.65f:.66f,b=gold?.20f:.86f;
-        m.tri(x-.016f,y,z,x+.014f,y,z,x,y+h,z,.23f,.44f,.16f);
-        m.quad(x-.055f,y+h,z,x,y+h,z+.053f,x+.056f,y+h,z,x,y+h,z-.052f,r,g,b);
-        m.quad(x-.016f,y+h+.004f,z,x,y+h+.004f,z+.017f,x+.016f,y+h+.004f,z,x,y+h+.004f,z-.017f,.76f,.61f,.19f);m.wind(0,1,0);
+        float r=gold?.74f:.62f,g=gold?.57f:.54f,b=gold?.14f:.69f;
+        float lean=.045f*(float)Math.sin(x*7.4f+z*5.1f);
+        m.tri(x-.007f,y,z,x+.007f,y,z,x+lean,y+h,z,.19f,.32f,.10f);
+        float a=(float)Math.sin(x*3.7f+z*2.1f)*TAU,rad=.023f+.008f*(float)Math.cos(x*8.2f+z);
+        for(int k=0;k<5;k++){
+            float t=a+k*TAU/5,dx=(float)Math.cos(t),dz=(float)Math.sin(t);
+            m.tri(x+lean,y+h,z,x+lean+rad*(dx-dz*.48f),y+h+.004f,z+rad*(dz+dx*.48f),
+                x+lean+rad*(dx+dz*.48f),y+h+.009f,z+rad*(dz-dx*.48f),r,g,b);
+        }
+        m.wind(0,1,0);
     }
     private static void leafTree(Mesh m,Random r,float x,float z,float h){
         float y=rootBase(x,z,h*.044f*(x*x+z*z<3200?1.40f:1),.24f);
