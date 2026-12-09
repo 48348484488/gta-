@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   android:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -28,7 +28,27 @@ jobs:
           /usr/bin/python3 tools/export_filament_glb.py
       - name: Compile and sign separate Android test application
         run: |
-          sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          export ANDROID_HOME="$SDK" ANDROID_SDK_ROOT="$SDK"
+          if [[ ! -f "$SDK/platforms/android-35/android.jar" || ! -x "$SDK/build-tools/35.0.0/d8" ]]; then
+            MANAGER="$(command -v sdkmanager || true)"
+            if [[ -z "$MANAGER" && -d "$SDK/cmdline-tools" ]]; then
+              MANAGER="$(find "$SDK/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+            fi
+            if [[ -z "$MANAGER" ]]; then
+              mkdir -p "$SDK/cmdline-tools"
+              curl -fL --retry 3 https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o "$RUNNER_TEMP/android-tools.zip"
+              unzip -q "$RUNNER_TEMP/android-tools.zip" -d "$RUNNER_TEMP/android-tools"
+              mv "$RUNNER_TEMP/android-tools/cmdline-tools" "$SDK/cmdline-tools/vale"
+              MANAGER="$SDK/cmdline-tools/vale/bin/sdkmanager"
+            fi
+            test -x "$MANAGER"
+            (yes || true) | "$MANAGER" --sdk_root="$SDK" --licenses >/dev/null
+            "$MANAGER" --sdk_root="$SDK" 'platforms;android-35' 'build-tools;35.0.0'
+          fi
+          test -f "$SDK/platforms/android-35/android.jar"
+          for tool in aapt aapt2 d8 zipalign apksigner; do test -x "$SDK/build-tools/35.0.0/$tool"; done
           bash experiments/filament/build-android.sh
       - uses: actions/upload-artifact@v4
         with:
