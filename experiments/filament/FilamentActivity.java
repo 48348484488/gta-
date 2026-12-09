@@ -95,7 +95,10 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
         setContentView(root);
         try{
             Filament.init();Gltfio.init();
-            engine=Engine.create(Engine.Backend.OPENGL);
+            String backend=getIntent().getStringExtra("backend");
+            Engine.Backend selected="opengl".equals(backend)?Engine.Backend.OPENGL:Engine.Backend.VULKAN;
+            android.util.Log.i("ValeFilament","Requested backend "+selected);
+            engine=Engine.create(selected);
             renderer=engine.createRenderer();view=engine.createView();scene=engine.createScene();
             cameraEntity=EntityManager.get().create();camera=engine.createCamera(cameraEntity);
             camera.setExposure(16,1f/125,100);
