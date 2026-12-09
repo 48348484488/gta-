@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 33539a4e85a78e6b48547ae4a52b3aaaaecd1b23
+          ref: 3bcf9ee449b0e65f131267ecb161c65c8541a5b9
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -104,11 +104,23 @@ jobs:
           for i,(name,im) in enumerate(zip(('Sem agua','Agua t=12','Agua t=12.7'),frames)):
               top=i*345;d.text((10,top+6),name,fill='white');panel.paste(im.resize((560,315)),(280,top+25))
           panel.save('comparacao-agua.png')
+          winds=[Image.open('wind-'+name+'.ppm').convert('RGB') for name in ('off','control','t0','t1')]
+          w=[np.asarray(im,dtype=np.int16) for im in winds]
+          noise=np.count_nonzero(np.any(abs(w[0]-w[1])>3,axis=-1))
+          movement=np.count_nonzero(np.any(abs(w[2]-w[3])>3,axis=-1))
+          displaced=np.count_nonzero(np.any(abs(w[0]-w[2])>3,axis=-1))
+          print('Wind static control',noise,'displaced pixels',displaced,'animated pixels',movement)
+          assert displaced>max(1000,noise*2) and movement>max(500,noise*2),'Wind not distinguishable from static control'
+          panel=Image.new('RGB',(1120,2*345),(20,22,24));d=ImageDraw.Draw(panel)
+          for i,(label,im) in enumerate(zip(('Sem vento','Controle estatico','Vento t=12','Vento t=12.7'),winds)):
+              x=(i%2)*560;top=(i//2)*345
+              d.text((x+10,top+6),label,fill='white');panel.paste(im.resize((560,315)),(x,top+25))
+          panel.save('comparacao-vento.png')
           PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: vale-filament-lake-v1
+          name: vale-filament-wind-v1
           path: |
             build/filament/
 
