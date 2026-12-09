@@ -145,6 +145,8 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
                 lake=new ValeLake(engine,scene,payload);
                 android.util.Log.i("ValeFilament","Lake material loaded");
             }
+            try(InputStream in=getAssets().open("obstacles.bin")){walk.loadObstacles(in);}
+            android.util.Log.i("ValeFilament","Collision proxies loaded: "+walk.obstacleCount());
             start=windowStart=SystemClock.elapsedRealtime();
             ready=true;
             surface.getHolder().addCallback(this);

@@ -4,6 +4,23 @@ package dev.valepaz.game;
 public final class FilamentWalk {
     public static final float SPEED=1.40f, EYE_HEIGHT=1.70f;
     private float x,z,vx,vz,eye;
+    private float[][] obstacles=new float[0][];
+    public int obstacleCount(){return obstacles.length;}
+    public void loadObstacles(java.io.InputStream stream)throws java.io.IOException{
+        java.io.DataInputStream in=new java.io.DataInputStream(stream);
+        if(in.readInt()!=0x564f4231)throw new java.io.IOException("Obstacle magic");
+        int n=in.readInt();if(n<1||n>20000)throw new java.io.IOException("Obstacle count");
+        float[][] next=new float[n][4];
+        for(float[] o:next){for(int i=0;i<4;i++){o[i]=in.readFloat();if(!Float.isFinite(o[i]))throw new java.io.IOException("Obstacle non-finite");}
+            if(Math.abs(o[0])>140||Math.abs(o[1])>140||o[2]<=0||o[3]<=0||o[2]>10||o[3]>10)throw new java.io.IOException("Obstacle bounds");}
+        if(in.read()!=-1)throw new java.io.IOException("Obstacle trailing data");obstacles=next;
+    }
+    private static float distance(float x,float z,float[] o){float a=(x-o[0])/(o[2]+.25f),b=(z-o[1])/(o[3]+.25f);return a*a+b*b;}
+    public boolean environmentAllows(float x,float z,float nx,float nz){
+        for(float[] o:obstacles){if(Math.abs(nx-o[0])>o[2]+.25f||Math.abs(nz-o[1])>o[3]+.25f)continue;
+            float d=distance(nx,nz,o);if(d<1&&d<=distance(x,z,o))return false;}
+        return true;
+    }
     public void reset(float x,float z,float eye) {
         this.x=x;this.z=z;this.eye=eye;vx=vz=0;
     }
@@ -32,8 +49,8 @@ public final class FilamentWalk {
         for(int i=0;i<steps;i++){
             float nx=Math.max(-126,Math.min(126,x+vx*dt/steps));
             float nz=Math.max(-126,Math.min(126,z+vz*dt/steps));
-            if(allowed(x,z,nx,z))x=nx;else vx=0;
-            if(allowed(x,z,x,nz))z=nz;else vz=0;
+            if(allowed(x,z,nx,z)&&environmentAllows(x,z,nx,z))x=nx;else vx=0;
+            if(allowed(x,z,x,nz)&&environmentAllows(x,z,x,nz))z=nz;else vz=0;
         }
         float ideal=Math.max(1.32f,Cabin.floorHeight(x,z)+EYE_HEIGHT);
         eye=Math.max(ideal-.12f,eye+(ideal-eye)*(1f-(float)Math.exp(-dt*5f)));

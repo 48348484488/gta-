@@ -7,6 +7,7 @@ JAR="$SDK/platforms/android-35/android.jar"
 OUT="$PWD/build/filament-android"
 mkdir -p "$OUT"/{assets,classes,dex,package,aar}
 cp build/filament/vale.glb "$OUT/assets/"
+cp build/host/obstacles.bin "$OUT/assets/"
 curl -fL --retry 3 https://github.com/google/filament/releases/download/v1.56.0/filament-v1.56.0-linux.tgz -o "$OUT/filament-linux.tgz"
 mkdir -p "$OUT/filament-sdk"
 tar -xzf "$OUT/filament-linux.tgz" -C "$OUT/filament-sdk"

@@ -8,6 +8,8 @@ public final class Mesh {
     private Mesh fineTarget;
     private boolean fine;
     boolean uvMaterials,photoTrees;
+    java.util.List<float[]> obstacles;
+    void obstacle(float x,float z,float rx,float rz){if(obstacles!=null)obstacles.add(new float[]{x,z,rx,rz});}
     public Mesh(){}
     Mesh(Mesh fineTarget){this.fineTarget=fineTarget;}
     void fine(boolean enabled){fine=enabled;}

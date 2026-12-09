@@ -127,6 +127,7 @@ final class Vegetation {
             float y=Terrain.surface(x,z);if(y<-.12f||y>2.2f||!open(x,z,0))continue;
             float k=rand(rng,.09f,.46f),tone=rand(rng,.25f,.43f);
             float sz=k*rand(rng,.75f,1.38f);
+            if(k>=.35f)m.obstacle(x,z,k*.85f,sz*.85f);
             if(detailedRocks<12&&x<5&&z>-19&&k>.26f){
                 // Consume the exact old random sequence so unrelated vegetation is unchanged.
                 discardRock.clear();
@@ -143,6 +144,7 @@ final class Vegetation {
             float z=rand(bank,-40.8f,-29.9f), side=i%2==0?-1:1;
             float size=rand(bank,.32f,1.15f),x=Waterfall.center(z)+side*(Waterfall.width(z)+size*.85f+rand(bank,.22f,2.1f));
             float y=Terrain.surface(x,z)-size*.43f,tone=rand(bank,.30f,.41f);
+            if(size>=.65f)m.obstacle(x,z,size*.80f,size*.65f);
             clump(m,bank,x,y,z,size,size*.84f,size*.78f,9,3,tone*.91f,tone,tone*.81f);
             if(i%3==0)clump(m,bank,x,y+size*.64f,z,size*.69f,size*.23f,size*.55f,7,2,.16f,.29f,.115f);
         }
@@ -162,6 +164,7 @@ final class Vegetation {
             float sz=size*rand(stones,.6f,1.2f);
             // Anchor the lower half of the boulder to the actual triangle, even downhill.
             float base=rootBase(x,z,Math.max(size,sz)*.70f,size*.20f);
+            m.obstacle(x,z,size*.80f,sz*.80f);
             clump(m,stones,x,base,z,size,size*.89f,sz,9,3,tone,tone*.99f,tone*.94f);
         }
         return groveCount;
@@ -223,6 +226,7 @@ final class Vegetation {
         m.wind(0,1,0);
     }
     private static void leafTree(Mesh m,Random r,float x,float z,float h){
+        m.obstacle(x,z,h*.044f,h*.044f);
         float y=rootBase(x,z,h*.044f*(x*x+z*z<3200?1.40f:1),.24f);
         m.wind(y,h,.38f);
         float dx=rand(r,-.45f,.45f),dz=rand(r,-.45f,.45f);
@@ -267,6 +271,7 @@ final class Vegetation {
         m.wind(0,1,0);
     }
     private static void pine(Mesh m,Random r,float x,float z,float h){
+        m.obstacle(x,z,h*.026f,h*.026f);
         float y=rootBase(x,z,h*.026f*(x*x+z*z<3200?1.40f:1),.38f);
         Mesh output=m;
         boolean photo=m.photoTrees&&x*x+z*z>8000;

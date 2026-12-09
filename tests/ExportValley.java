@@ -19,7 +19,11 @@ public final class ExportValley {
         Mesh fine=new Mesh();
         for(int i=0;i<5;i++){
             Mesh m=new Mesh();
-            if(i==0)Terrain.build(m);else if(i==1){m=new Mesh(fine);Vegetation.build(m,assets!=null&&assets.uvAvailable(),assets!=null&&assets.conifersAvailable());}else if(i==2)Cabin.build(m,assets);else if(i==3)m=fine;else Waterfall.build(m);
+            if(i==0)Terrain.build(m);else if(i==1){m=new Mesh(fine);m.obstacles=new java.util.ArrayList<>();Vegetation.build(m,assets!=null&&assets.uvAvailable(),assets!=null&&assets.conifersAvailable());
+                try(DataOutputStream data=new DataOutputStream(Files.newOutputStream(Paths.get(args[0],"obstacles.bin")))){
+                    data.writeInt(0x564f4231);data.writeInt(m.obstacles.size());for(float[] o:m.obstacles)for(float v:o)data.writeFloat(v);
+                }
+                System.out.println("Exported "+m.obstacles.size()+" environmental collision proxies");}else if(i==2)Cabin.build(m,assets);else if(i==3)m=fine;else Waterfall.build(m);
             ByteBuffer out=ByteBuffer.allocate(m.size()*28).order(ByteOrder.LITTLE_ENDIAN);
             SceneChunks chunks=new SceneChunks(m.buffer(),i==3?8f:32f);StringBuilder bounds=new StringBuilder();for(SceneChunks.Part p:chunks.parts)bounds.append(p.first+","+p.count+","+p.minX+","+p.minY+","+p.minZ+","+p.maxX+","+p.maxY+","+p.maxZ+"\n");Files.write(Paths.get(args[0],"chunks"+i+".csv"),bounds.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));if(Boolean.getBoolean("vale.verifyIndexed")){
                 if(assets==null)throw new AssertionError("Assets disabled");
