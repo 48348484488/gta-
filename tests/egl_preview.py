@@ -43,7 +43,7 @@ def program(file,v,f,prefix=b'',vertex_prefix=b''):
         msg=C.create_string_buffer(12000);G('GetProgramInfoLog',None,U,I,V,V)(p,len(msg),None,msg);raise RuntimeError(msg.value)
     return p
 world_fallback=program('Valley.java','WORLD_V','WORLD_F');world=program('Valley.java','WORLD_V','WORLD_F',source('Valley.java','RELIEF_PREFIX'),source('Valley.java','RELIEF_VERTEX_PREFIX'));shadow=program('Valley.java','SHADOW_V','SHADOW_F')
-sky=program('Valley.java','SKY_V','SKY_F');rainprog=program('Valley.java','SKY_V','RAIN_F');water=program('Water.java','VERTEX','FRAGMENT')
+tone=program('Valley.java','SKY_V','TONE_F');sky=program('Valley.java','SKY_V','SKY_F');rainprog=program('Valley.java','SKY_V','RAIN_F');water=program('Water.java','VERTEX','FRAGMENT')
 use=G('UseProgram',None,U);vp=G('Viewport',None,I,I,I,I);draw=G('DrawArrays',None,U,I,I)
 enable=G('Enable',None,U);disable=G('Disable',None,U)
 bindbuf=G('BindBuffer',None,U,U)
@@ -111,6 +111,18 @@ G('BindRenderbuffer',None,U,U)(0x8D41,rrb);G('RenderbufferStorage',None,U,U,I,I)
 bf(0x8D40,rfb);G('FramebufferTexture2D',None,U,U,U,U,I)(0x8D40,0x8CE0,0x0DE1,reftex,0);G('FramebufferRenderbuffer',None,U,U,U,U)(0x8D40,0x8D00,0x8D41,rrb)
 assert G('CheckFramebufferStatus',U,U)(0x8D40)==0x8CD5
 bf(0x8D40,0)
+# Match the Android half-float target and verify framebuffer completeness.
+hdrtex=generated('Textures');bindtex(0x0DE1,hdrtex)
+for param,val in [(0x2800,0x2600),(0x2801,0x2600),(0x2802,0x812F),(0x2803,0x812F)]:
+    G('TexParameteri',None,U,U,I)(0x0DE1,param,val)
+G('TexImage2D',None,U,I,I,I,I,I,U,U,V)(0x0DE1,0,0x1908,w,h,0,0x1908,0x8D61,None)
+hdrfb=generated('Framebuffers');hdrrb=generated('Renderbuffers')
+G('BindRenderbuffer',None,U,U)(0x8D41,hdrrb);G('RenderbufferStorage',None,U,U,I,I)(0x8D41,0x81A5,w,h)
+bf(0x8D40,hdrfb);G('FramebufferTexture2D',None,U,U,U,U,I)(0x8D40,0x8CE0,0x0DE1,hdrtex,0);G('FramebufferRenderbuffer',None,U,U,U,U)(0x8D40,0x8D00,0x8D41,hdrrb)
+hdr_status=G('CheckFramebufferStatus',U,U)(0x8D40);hdr_error=G('GetError',U)()
+hdr_ready=hdr_status==0x8CD5 and hdr_error==0
+bf(0x8D40,0)
+print('HDR half-float framebuffer',hdr_ready,hex(hdr_status),hex(hdr_error))
 climates=np.loadtxt('build/host/climate.csv',delimiter=',')
 from pathlib import Path
 specular_path=Path('build/host/specular.rgba')
@@ -121,7 +133,8 @@ if speculartex:
     G("TexParameteri",None,U,U,I)(0x0DE1,0x2803,0x812F)
 irradiance_path=Path('build/host/irradiance.bin')
 irradiance=np.fromfile(irradiance_path,dtype='>f4').reshape(2,6,3) if irradiance_path.is_file() else None
-def frame(eye,yaw,pitch,t,cast,mode=2,wind_override=None,reflection=True,cull=True,lod=True,relief=True,fauna=None):
+def frame(eye,yaw,pitch,t,cast,mode=2,wind_override=None,reflection=True,cull=True,lod=True,relief=True,fauna=None,hdr=True):
+    hdr=hdr and hdr_ready
     world=globals()["world"] if relief else world_fallback
     sunx,suny,sunz,day,rain,wind=climates[mode]
     def env(p):
@@ -150,7 +163,7 @@ def frame(eye,yaw,pitch,t,cast,mode=2,wind_override=None,reflection=True,cull=Tr
         clear(0x4100);disable(0x0B71);use(sky);bindbuf(0x8892,vsky);a=attrib(sky,'pos',2,0)
         s(sky,'look',*(f*flip));s(sky,'side',*right);s(sky,'up',*(up*flip));s(sky,'scale',.543*w/h,.543);s(sky,'time',t);env(sky);draw(5,0,4);clearattrib(a)
         enable(0x0B71);use(world);mat(world,'vp',cam@mirror if reflected else cam);mat(world,'light',lm);mat(world,'lightNear',near_lm)
-        s(world,'eye',*(np.array(eye)*flip));s(world,'shadowEnabled',cast);s(world,'clipWater',float(reflected));env(world);s(world,'hasIrradiance',float(irradiance is not None));
+        s(world,'eye',*(np.array(eye)*flip));s(world,'shadowEnabled',cast);s(world,'clipWater',float(reflected));s(world,'hdrOutput',float(hdr and not reflected));env(world);s(world,'hasIrradiance',float(irradiance is not None));
         if irradiance is not None:
             for name,value in zip(('PX','NX','PY','NY','PZ','NZ'),irradiance[0]*(1-rain)+irradiance[1]*rain):s(world,'irradiance'+name,*value)
         s(world,'clock',t);s(world,'wind',wind if wind_override is None else wind_override)
@@ -163,11 +176,15 @@ def frame(eye,yaw,pitch,t,cast,mode=2,wind_override=None,reflection=True,cull=Tr
             bindbuf(0x8892,fauna_obj);a=attrib(world,'pos',3,28);b=attrib(world,'rgb',3,28,12);flex=attrib(world,'flex',1,28,24);s(world,'material',3);draw(4,0,len(fauna));clearattrib(a,b,flex)
     if reflection:
         bf(0x8D40,rfb);vp(0,0,rw,rh);scene(True)
-    bf(0x8D40,0);vp(0,0,w,h);scene(False)
+    bf(0x8D40,hdrfb if hdr else 0);vp(0,0,w,h);scene(False)
     active(0x84C0);use(water);bindbuf(0x8892,vwater);a=attrib(water,'aPosition',3,0)
     active(0x84C2);bindtex(0x0DE1,reftex);si(water,'reflection',2);s(water,'reflectionEnabled',float(reflection));active(0x84C0);mat(water,'uViewProjection',cam);s(water,'uEye',*eye);s(water,'uTime',t);env(water);enable(0x0BE2);G('BlendFunc',None,U,U)(0x0302,0x0303);G('DepthMask',None,C.c_ubyte)(0);draw(5,0,4);G('DepthMask',None,C.c_ubyte)(1);disable(0x0BE2);clearattrib(a)
     if rain>.02 and not(abs(eye[0]+29)<3.75 and abs(eye[2]-2)<2.85):
         disable(0x0B71);enable(0x0BE2);G('DepthMask',None,C.c_ubyte)(0);use(rainprog);bindbuf(0x8892,vsky);a=attrib(rainprog,'pos',2,0);s(rainprog,'time',t);s(rainprog,'rain',rain);s(rainprog,'wind',wind);s(rainprog,'aspect',w/h);s(rainprog,'daylight',day);draw(5,0,4);clearattrib(a);disable(0x0BE2);G('DepthMask',None,C.c_ubyte)(1);enable(0x0B71)
+    if hdr:
+        bf(0x8D40,0);vp(0,0,w,h);disable(0x0B71);disable(0x0BE2);G('DepthMask',None,C.c_ubyte)(0)
+        use(tone);active(0x84C0);bindtex(0x0DE1,hdrtex);si(tone,'scene',0);bindbuf(0x8892,vsky);a=attrib(tone,'pos',2,0);draw(5,0,4);clearattrib(a)
+        G('DepthMask',None,C.c_ubyte)(1);enable(0x0B71)
     a=np.empty((h,w,4),dtype=np.uint8);G('ReadPixels',None,I,I,I,I,U,U,V)(0,0,w,h,0x1908,0x1401,a.ctypes.data)
     assert G('GetError',U)()==0
     if fauna_obj is not None:G('DeleteBuffers',None,I,C.POINTER(U))(1,(U*1)(fauna_obj))
