@@ -15,6 +15,8 @@ final class ValeRain implements AutoCloseable {
     private final int entity,renderable;
     private final ByteBuffer[] staging=new ByteBuffer[3];private final boolean[] busy=new boolean[3];
     private final Handler handler=new Handler(Looper.getMainLooper());
+    private float interval=1f/30;
+    void setRate(int hz){interval=1f/Math.max(1,hz);}
     private float last=-1;private boolean visible;private int updates;
     ValeRain(Engine engine,Scene scene,ByteBuffer payload){
         this.engine=engine;this.scene=scene;
@@ -39,7 +41,7 @@ final class ValeRain implements AutoCloseable {
         RenderableManager rm=engine.getRenderableManager();
         if(intensity<=.005f){if(visible){rm.setLayerMask(renderable,255,0);visible=false;}last=-1;return;}
         instance.setParameter("intensity",intensity);
-        if(last>=0&&seconds-last<1f/30f)return;
+        if(last>=0&&seconds-last<interval)return;
         int slot=-1;for(int i=0;i<3;i++)if(!busy[i]){slot=i;break;}if(slot<0)return;
         last=seconds;
         ByteBuffer dst=staging[slot];dst.clear();

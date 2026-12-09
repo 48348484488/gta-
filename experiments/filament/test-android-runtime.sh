@@ -7,10 +7,10 @@ adb install -r build/filament-android/Vale-Filament-Lab.apk
 adb shell getprop > "$OUT/device-properties.txt"
 adb shell dumpsys SurfaceFlinger > "$OUT/surfaceflinger.txt"
 run_case(){
-  local name="$1" pose="$2" weather="$3" reflection="${4:-1}"
+  local name="$1" pose="$2" weather="$3" reflection="${4:-1}" quality="${5:-3}"
   adb shell am force-stop dev.valepaz.experimental
   adb logcat -c
-  adb shell am start -W -n dev.valepaz.experimental/.FilamentActivity --es backend vulkan --ei pose "$pose" --ei weather "$weather" --ei reflection "$reflection" | tee "$OUT/$name-start.txt"
+  adb shell am start -W -n dev.valepaz.experimental/.FilamentActivity --es backend vulkan --ei pose "$pose" --ei weather "$weather" --ei reflection "$reflection" --ei quality "$quality" | tee "$OUT/$name-start.txt"
   for i in $(seq 1 60); do
     adb logcat -d -s ValeFilament:I > "$OUT/$name-progress.txt"
     if grep -q 'Initialization failed' "$OUT/$name-progress.txt"; then break; fi
@@ -26,10 +26,12 @@ run_case(){
   grep FIRST_FRAME_COMPLETE "$OUT/$name-progress.txt"
   grep -E 'FPS.*submitted=([2-9]|[1-9][0-9]+)($|[^0-9])' "$OUT/$name-progress.txt"
   ! grep -q 'Initialization failed' "$OUT/$name-progress.txt"
+  grep -E "QUALITY mode=$quality tier=$quality" "$OUT/$name-progress.txt"
+  grep -E "PERF fps=" "$OUT/$name-progress.txt"
   if [[ "$name" == day ]]; then grep -E 'FAUNA_UPLOAD count=[1-9][0-9]* updates=[1-9][0-9]*' "$OUT/$name-progress.txt"; fi
   if [[ "$name" == rain ]]; then grep -E 'RAIN_UPLOAD drops=[1-9][0-9]* updates=[1-9][0-9]*' "$OUT/$name-progress.txt"; else ! grep -q RAIN_UPLOAD "$OUT/$name-progress.txt"; fi
   if [[ "$name" == lake ]]; then grep -E "REFLECTION_PASS.*updates=[1-9][0-9]*" "$OUT/$name-progress.txt"; fi
-  if [[ "$name" == lake-no-reflection ]]; then ! grep -q REFLECTION_PASS "$OUT/$name-progress.txt"; fi
+  if [[ "$name" == lake-no-reflection || "$name" == economy ]]; then ! grep -q REFLECTION_PASS "$OUT/$name-progress.txt"; fi
   /usr/bin/python3 - "$OUT/$name.png" <<'PY'
 from PIL import Image
 import numpy as np,sys
@@ -45,6 +47,7 @@ run_case night 2 3
 run_case lake 3 1
 run_case lake-no-reflection 3 1 0
 run_case rain 0 4
+run_case economy 3 1 1 1
 /usr/bin/python3 - <<'PY'
 from PIL import Image
 import numpy as np,json

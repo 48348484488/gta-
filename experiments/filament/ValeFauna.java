@@ -20,7 +20,8 @@ final class ValeFauna implements AutoCloseable {
     private final ByteBuffer[] staging=new ByteBuffer[3];
     private final boolean[] busy=new boolean[3];
     private final Handler handler=new Handler(Looper.getMainLooper());
-    private float last=-1;
+    private float last=-1,interval=1f/15;
+    void setRate(int hz){interval=1f/Math.max(1,hz);}
     private int updates,peak;
     private boolean visible,closed;
     ValeFauna(Engine engine,Scene scene,ByteBuffer payload){
@@ -48,7 +49,7 @@ final class ValeFauna implements AutoCloseable {
     void update(float seconds,float day,float rain,float x,float z){
         if(closed)return;
         instance.setParameter("daylight",day);instance.setParameter("rain",rain);
-        if(last>=0&&seconds-last<1f/15f)return;
+        if(last>=0&&seconds-last<interval)return;
         int slot=-1;for(int i=0;i<busy.length;i++)if(!busy[i]){slot=i;break;}
         if(slot<0)return; // Never overwrite a buffer while the GPU upload is pending.
         last=seconds;

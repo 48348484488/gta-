@@ -18,6 +18,7 @@ import java.io.InputStream;
 import java.nio.ByteBuffer;
 import dev.valepaz.game.FilamentWalk;
 import dev.valepaz.game.FilamentSteps;
+import dev.valepaz.game.FilamentQuality;
 import dev.valepaz.game.Ambience;
 
 /** Standalone Android validation app; no changes to the original gameplay renderer. */
@@ -34,6 +35,10 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
     private ValeLake lake;
     private ValeReflection reflection;
     private boolean reflectionAllowed;
+    private final FilamentQuality quality=new FilamentQuality();
+    private android.os.PowerManager power;
+    private int callbacks,skipped,metricWindows;
+    private long cpuTotalNs,cpuMaxNs;
     private ValeFauna fauna;
     private ValeRain rainEffect;
     private TextView status,doorButton;
@@ -105,6 +110,8 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
         selectPose(getIntent().getIntExtra("pose",0));
         weather=Math.max(0,Math.min(4,getIntent().getIntExtra("weather",1)));
         reflectionAllowed=getIntent().getIntExtra("reflection",1)!=0;
+        quality.setMode(getIntent().getIntExtra("quality",FilamentQuality.AUTO));
+        power=(android.os.PowerManager)getSystemService(POWER_SERVICE);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         getWindow().getDecorView().setSystemUiVisibility(5894);
         FrameLayout root=new FrameLayout(this);
@@ -125,6 +132,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
                 android.util.Log.i("ValeFilament","SEAT_ACTION "+action+" seated="+walk.seated());
             }
         });
+        status.setOnLongClickListener(v->{if(ready)showQuality();return true;});
         setContentView(root);
         try{
             Filament.init();Gltfio.init();
@@ -185,6 +193,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
             try(InputStream in=getAssets().open("obstacles.bin")){walk.loadObstacles(in);}
             android.util.Log.i("ValeFilament","Collision proxies loaded: "+walk.obstacleCount());
             audio=new Ambience(this);
+            applyQuality();
             start=windowStart=SystemClock.elapsedRealtime();
             ready=true;
             surface.getHolder().addCallback(this);
@@ -222,6 +231,31 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
             status.setText("Falha Filament: "+error.toString());
         }
     }
+    private int thermal(){return android.os.Build.VERSION.SDK_INT>=29&&power!=null?power.getCurrentThermalStatus():0;}
+    private void showQuality(){
+        new android.app.AlertDialog.Builder(this).setTitle("Qualidade gráfica")
+            .setSingleChoiceItems(new String[]{"Automático","Economia","Equilibrado","Alta"},quality.mode(),(dialog,which)->{
+                quality.setMode(which);applyQuality();dialog.dismiss();
+            }).setNegativeButton("Cancelar",null).show();
+    }
+    private void applyQuality(){
+        int tier=quality.tier();
+        com.google.android.filament.View.DynamicResolutionOptions dr=new com.google.android.filament.View.DynamicResolutionOptions();
+        // Native Filament GPU timing selects a resolution within the chosen profile.
+        dr.enabled=quality.mode()!=FilamentQuality.HIGH;dr.homogeneousScaling=true;
+        dr.minScale=FilamentQuality.minScale(tier);dr.maxScale=FilamentQuality.maxScale(tier);
+        dr.quality=com.google.android.filament.View.QualityLevel.MEDIUM;view.setDynamicResolutionOptions(dr);
+        com.google.android.filament.View.AmbientOcclusionOptions ao=new com.google.android.filament.View.AmbientOcclusionOptions();
+        ao.enabled=tier>=2;view.setAmbientOcclusionOptions(ao);
+        com.google.android.filament.View.BloomOptions bloom=new com.google.android.filament.View.BloomOptions();
+        bloom.enabled=tier>=3;view.setBloomOptions(bloom);
+        view.setShadowingEnabled(tier>=2);
+        if(fauna!=null)fauna.setRate(FilamentQuality.faunaHz(tier));
+        if(rainEffect!=null)rainEffect.setRate(FilamentQuality.rainHz(tier));
+        if(reflection!=null)reflection.setRate(tier>=3?15:8);
+        android.util.Log.i("ValeFilament","QUALITY mode="+quality.mode()+" tier="+tier+" minScale="+dr.minScale+" maxScale="+dr.maxScale+" dynamic="+dr.enabled);
+    }
+    private void resetMetrics(){frames=callbacks=skipped=0;cpuTotalNs=cpuMaxNs=0;windowStart=SystemClock.elapsedRealtime();}
     private void clearInput(){walkPointer=lookPointer=-1;forward=strafe=0;walk.stop();steps.reset();lastWalkNanos=0;}
     private void schedule(){if(ready&&resumed&&swap!=null&&world!=null&&width>0&&height>0&&!posted){posted=true;Choreographer.getInstance().postFrameCallback(this);}}
     @Override public void surfaceCreated(SurfaceHolder h){if(ready&&engine!=null&&world!=null){swap=engine.createSwapChain(h.getSurface());firstFrameComplete=false;android.util.Log.i("ValeFilament","Swap chain created");schedule();}}
@@ -237,6 +271,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
     @Override public void doFrame(long nanos){
         posted=false;
         if(!ready||!resumed||swap==null||world==null)return;
+        long cpuStart=System.nanoTime();callbacks++;
         long now=SystemClock.elapsedRealtime();
         float dt=lastWalkNanos==0?0:(nanos-lastWalkNanos)*1e-9f;lastWalkNanos=nanos;
         walk.animateDoor(dt);world.updateDoor(walk.doorOpen());
@@ -255,24 +290,32 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
         camera.lookAt(eye[0],eye[1],eye[2],eye[0]+Math.sin(yaw)*c,eye[1]+Math.sin(pitch),eye[2]-Math.cos(yaw)*c,0,1,0);
         float seconds=(now-start)/1000f;
         world.updateWind(seconds,applyClimate(seconds));
-        if(reflection!=null)reflection.render(renderer,camera,fog,seconds,(float)eye[0],(float)eye[1],(float)eye[2],yaw,pitch,reflectionAllowed);
+        if(reflection!=null)reflection.render(renderer,camera,fog,seconds,(float)eye[0],(float)eye[1],(float)eye[2],yaw,pitch,reflectionAllowed&&FilamentQuality.reflections(quality.tier()));
         if(renderer.beginFrame(swap,nanos)){
             renderer.render(view);renderer.endFrame();frames++;submittedFrames++;
             if(!firstFrameComplete){
                 engine.flushAndWait();firstFrameComplete=true;
                 android.util.Log.i("ValeFilament","FIRST_FRAME_COMPLETE "+width+"x"+height+" submitted="+submittedFrames);
-                windowStart=SystemClock.elapsedRealtime();frames=0;
+                resetMetrics();cpuStart=System.nanoTime();
             }
-        }
+        }else skipped++;
+        long cpu=System.nanoTime()-cpuStart;cpuTotalNs+=cpu;cpuMaxNs=Math.max(cpuMaxNs,cpu);
         now=SystemClock.elapsedRealtime();
         if(now-windowStart>=2000){
-            status.setText(String.format(java.util.Locale.US,"Filament | %.1f FPS | %d x %d",frames*1000.0/(now-windowStart),width,height));
+            double fps=frames*1000.0/(now-windowStart);int heat=thermal();
+            status.setText(String.format(java.util.Locale.US,"Filament | %.1f FPS | %d x %d | %s",fps,width,height,FilamentQuality.label(quality.tier())));
             android.util.Log.i("ValeFilament",status.getText().toString()+" submitted="+submittedFrames);
-            frames=0;windowStart=now;
+            android.util.Log.i("ValeFilament",String.format(java.util.Locale.US,"PERF fps=%.2f callbacks=%d skipped=%d cpuMeanMs=%.2f cpuMaxMs=%.2f thermal=%d tier=%d heapMiB=%.2f",
+                fps,callbacks,skipped,cpuTotalNs/1e6/Math.max(1,callbacks),cpuMaxNs/1e6,heat,quality.tier(),
+                (Runtime.getRuntime().totalMemory()-Runtime.getRuntime().freeMemory())/1048576.0));
+            if(++metricWindows%5==0){android.os.Debug.MemoryInfo mem=new android.os.Debug.MemoryInfo();android.os.Debug.getMemoryInfo(mem);
+                android.util.Log.i("ValeFilament","MEMORY totalPssKiB="+mem.getTotalPss()+" nativePssKiB="+mem.nativePss);}
+            if(quality.sample(fps,heat))applyQuality();
+            resetMetrics();
         }
         schedule();
     }
-    @Override protected void onResume(){super.onResume();if(audio!=null)audio.start();resumed=true;frames=0;windowStart=SystemClock.elapsedRealtime();schedule();}
+    @Override protected void onResume(){super.onResume();if(audio!=null)audio.start();resumed=true;resetMetrics();schedule();}
     @Override protected void onPause(){if(audio!=null)audio.stop();clearInput();resumed=false;if(posted){Choreographer.getInstance().removeFrameCallback(this);posted=false;}super.onPause();}
     @Override protected void onDestroy(){
         if(audio!=null){audio.close();audio=null;}

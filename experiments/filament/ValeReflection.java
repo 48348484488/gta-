@@ -10,7 +10,8 @@ final class ValeReflection implements AutoCloseable {
     private final ValeLake lake;
     private final double[] model=new double[16],reflected=new double[16],projection=new double[16],clipped=new double[16];
     private float last=-1,lastX,lastZ,lastYaw,lastPitch,lastY;
-    private boolean enabled;private int updates;
+    private boolean enabled;private int updates;private int maxHz=15;
+    void setRate(int hz){maxHz=Math.max(1,hz);}
     ValeReflection(Engine engine,Scene scene,ValeLake lake){
         this.engine=engine;this.lake=lake;
         entity=EntityManager.get().create();camera=engine.createCamera(entity);
@@ -31,7 +32,7 @@ final class ValeReflection implements AutoCloseable {
         if(!allowed||!FilamentReflectionMath.visible(x,y,z,yaw)){invalidate();return;}
         float turn=(float)Math.abs(Math.IEEEremainder(yaw-lastYaw,2*Math.PI));
         boolean moving=Math.hypot(x-lastX,z-lastZ)>.025||Math.abs(y-lastY)>.025||turn>.006||Math.abs(pitch-lastPitch)>.006;
-        float interval=moving?1f/15:1f/8;
+        float interval=1f/(moving?maxHz:Math.min(maxHz,8));
         if(last>=0&&t-last<interval)return;
         source.getModelMatrix(model);source.getCullingProjectionMatrix(projection);
         FilamentReflectionMath.mirror(model,reflected);
