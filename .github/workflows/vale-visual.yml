@@ -1,90 +1,17 @@
-name: Vale - visual comparison (desktop only)
+name: Vale - conifer asset preparation (desktop only)
 on:
   push:
     branches: [vale-visual-lab]
 permissions:
   contents: read
 jobs:
-  render:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    env:
-      EGL_PLATFORM: surfaceless
-      LIBGL_ALWAYS_SOFTWARE: "1"
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-      - name: Dependencies
-        run: |
-          /usr/bin/python3 -c 'import numpy, PIL, ctypes; ctypes.CDLL("libEGL.so.1"); ctypes.CDLL("libGLESv2.so.2")' || (sudo apt-get update && sudo apt-get install -y libegl1 libgles2 libgl1-mesa-dri python3-numpy python3-pil)
-      - name: Render baseline and current source using the same cameras
-        shell: bash
-        run: |
-          set -euo pipefail
-          git worktree add --detach "$RUNNER_TEMP/vale-before" 87a1f5af889a92df6f92fd4ad840d5b4a1b3d0c4
-          git worktree add --detach "$RUNNER_TEMP/vale-after" 2eb486ab73d636320e3c61c54c99994cfb15cc00
-          mkdir -p "$GITHUB_WORKSPACE/visual"
-          for version in after before; do
-            if [[ "$version" == before ]]; then cd "$RUNNER_TEMP/vale-before"; else cd "$RUNNER_TEMP/vale-after"; fi
-            mkdir -p build/host
-            javac -d build/host src/dev/valepaz/game/{Mesh,AssetPack,Terrain,Vegetation,Cabin,Climate,SurfaceDetail,SceneChunks,Waterfall,Fauna}.java tests/ExportValley.java
-            java -Dvale.visualRock=true -cp build/host dev.valepaz.game.ExportValley build/host | tee "$GITHUB_WORKSPACE/visual/$version-mesh.txt"
-            /usr/bin/python3 - <<'PY'
-          from pathlib import Path
-          s=Path('tests/egl_preview.py').read_text()
-          marker='a=frame([-26,4.22,29]'
-          assert marker in s
-          exec(s[:s.index(marker)],globals())
-          for name,eye,yaw,pitch,mode in [('floresta',[-26,4.22,29],-.85,.16,1),('pinheiros',[-41,17,39],.59,-.20,1),('encosta',[-5,16,-41],.20,.12,1),('solo',[-26,4.22,29],.24,-.92,1),('trilha',[-24,2.95,20],.42,-.38,1),('vale',[-26,4.22,29],.24,-.105,1)]:
-              Image.fromarray(frame(eye,yaw,pitch,12,1,mode)).save('build/'+name+'.png')
-          first=frame([-14,3.45,6],.76,-.04,12,1,1)
-          second=frame([-14,3.45,6],.76,-.04,12.7,1,1)
-          assert np.count_nonzero(np.any(first!=second,axis=-1))>1000,'no animated scene changes'
-          total=sum(map(len,meshes))
-          print('static vertices',total,'triangles',total//3)
-          assert total<720000,total
-          print('GL replay success')
-          PY
-            for name in floresta pinheiros encosta solo trilha vale; do cp "build/$name.png" "$GITHUB_WORKSPACE/visual/$version-$name.png"; done
-          done
-          cd "$GITHUB_WORKSPACE"
-          /usr/bin/python3 - <<'PY'
-          from PIL import Image,ImageDraw
-          import numpy as np
-          from pathlib import Path
-          canvas=Image.new('RGB',(2240,6*670+80),(24,26,28))
-          d=ImageDraw.Draw(canvas)
-          d.text((20,20),'VALE DA BRUMA | EGL/OpenGL ES 2 - antes / depois (mesma camera e luz)',fill='white')
-          for i,name in enumerate(['floresta','pinheiros','encosta','solo','trilha','vale']):
-              a=Image.open('visual/before-'+name+'.png').convert('RGB'); b=Image.open('visual/after-'+name+'.png').convert('RGB')
-              y=80+i*670
-              canvas.paste(a,(0,y));canvas.paste(b,(1120,y))
-              diff=np.count_nonzero(np.any(np.array(a)!=np.array(b),axis=2))
-              d.text((16,y+634),f'ANTES | {name}',fill='white')
-              d.text((1136,y+634),f'DEPOIS | {name} | pixels diferentes: {diff}',fill='white')
-          canvas.save('visual/comparacao-real.png')
-          canvas.resize((1120,2050),Image.Resampling.LANCZOS).save('visual/comparacao-preview.png')
-          for name in ['floresta','pinheiros','encosta','solo','trilha','vale']:
-              a=np.asarray(Image.open('visual/before-'+name+'.png').convert('RGB')); b=np.asarray(Image.open('visual/after-'+name+'.png').convert('RGB'))
-              print(name, 'mean luminance before/after', np.mean(a@np.array([.2126,.7152,.0722])), np.mean(b@np.array([.2126,.7152,.0722])), 'changed pixels',np.count_nonzero(np.any(a!=b,axis=2)))
-          PY
-      - uses: actions/upload-artifact@v4
-        with:
-          name: vale-triplanar-conifers
-          path: visual/
-          if-no-files-found: error
   optimize-models:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 2eb486ab73d636320e3c61c54c99994cfb15cc00
+          ref: 3c10c588a04c1891368334a11f5ec4e4fc24a518
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -98,6 +25,6 @@ jobs:
           du -sh model-lab/*
       - uses: actions/upload-artifact@v4
         with:
-          name: vale-pine-meshoptimizer-lods
+          name: vale-pine-meshoptimizer-lods-v2
           path: model-lab/
           if-no-files-found: error
