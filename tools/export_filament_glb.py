@@ -1,0 +1,89 @@
+#!/usr/bin/env python3
+"""Experimental Filament bridge: convert exact world triangles to glTF 2.0.
+Static geometry only. Encoded material channels become real UVs and PBR materials.
+"""
+import json,struct,sys
+from pathlib import Path
+import numpy as np
+from PIL import Image
+import io
+root=Path(sys.argv[1] if len(sys.argv)>1 else "build/host")
+out=Path(sys.argv[2] if len(sys.argv)>2 else "build/filament/vale.glb")
+out.parent.mkdir(parents=True,exist_ok=True)
+doc={"asset":{"version":"2.0","generator":"Vale Filament experiment"},"scene":0,"scenes":[{"nodes":[]}],"nodes":[],"meshes":[],"materials":[],"accessors":[],"bufferViews":[],"buffers":[],"images":[],"textures":[],"samplers":[{"magFilter":9729,"minFilter":9729,"wrapS":33071,"wrapT":33071}]}
+blob=bytearray()
+def view(data,target=None):
+    while len(blob)%4:blob.append(0)
+    offset=len(blob);blob.extend(data);v={"buffer":0,"byteOffset":offset,"byteLength":len(data)}
+    if target:v["target"]=target
+    doc["bufferViews"].append(v);return len(doc["bufferViews"])-1
+def accessor(a,kind,component=5126,bounds=False,target=34962):
+    a=np.ascontiguousarray(a)
+    v={"bufferView":view(a.tobytes(),target),"componentType":component,"count":len(a),"type":kind}
+    if bounds:v.update(min=a.min(axis=0).tolist(),max=a.max(axis=0).tolist())
+    doc["accessors"].append(v);return len(doc["accessors"])-1
+def texture(name):
+    a=np.fromfile(root/(name+".rgba"),np.uint8).reshape(512,512,4)
+    if name=="object":a[:,:,3]=255
+    buf=io.BytesIO();Image.fromarray(a).save(buf,format="PNG")
+    doc["images"].append({"bufferView":view(buf.getvalue()),"mimeType":"image/png","name":name})
+    doc["textures"].append({"sampler":0,"source":len(doc["images"])-1})
+    return len(doc["textures"])-1
+objecttex=texture("object");conifertex=texture("conifers")
+def material(name,rough,metal=0,tex=None,mask=False):
+    p={"baseColorFactor":[1,1,1,1],"metallicFactor":metal,"roughnessFactor":rough}
+    if tex is not None:p["baseColorTexture"]={"index":tex}
+    m={"name":name,"pbrMetallicRoughness":p,"doubleSided":True}
+    if mask:m.update(alphaMode="MASK",alphaCutoff=.48)
+    doc["materials"].append(m);return len(doc["materials"])-1
+plain=material("terrain and procedural surfaces",.84)
+metal=material("iron",.43,.72,objecttex)
+mapped=material("scanned materials",.78,0,objecttex)
+photo=material("photo conifers",.86,0,conifertex,True)
+leaf=material("procedural foliage approximation",.72)
+count=0;degenerate=0
+for i in range(5):
+    a=np.fromfile(root/("mesh%d.bin"%i),dtype="<f4").reshape(-1,3,7)
+    assert np.isfinite(a).all()
+    pos=a[:,:,:3];raw=a[:,:,3:6]
+    cross=np.cross(pos[:,1]-pos[:,0],pos[:,2]-pos[:,0])
+    norm=np.linalg.norm(cross,axis=1)
+    degenerate+=int(np.count_nonzero(norm<1e-9))
+    normals=np.where(norm[:,None]>1e-9,cross/np.maximum(norm[:,None],1e-9),np.array([0,1,0],np.float32))
+    c=raw[:,0,0];is_photo=c<-5.5;is_mapped=(c<-3)&~is_photo;is_card=(c<-.5)&~is_mapped&~is_photo
+    groups=[(~(is_photo|is_mapped|is_card),plain),(is_mapped&(raw[:,0,2]<.5),metal),(is_mapped&(raw[:,0,2]>=.5),mapped),(is_photo,photo),(is_card,leaf)]
+    primitives=[]
+    for mask,mat in groups:
+        if not np.any(mask):continue
+        p=pos[mask].reshape(-1,3).astype("<f4")
+        n=np.repeat(normals[mask],3,axis=0).astype("<f4")
+        col=raw[mask].reshape(-1,3).copy()
+        uv=None
+        if mat in (metal,mapped):
+            slot=np.floor(col[:,2]+.5)
+            uv=np.stack(((slot%2*256+4.5+np.clip(-col[:,0]-4,0,1)*247)/512,(np.floor(slot/2)*256+4.5+np.clip(col[:,1],0,1)*247)/512),axis=-1)
+            col[:]=1
+        elif mat==photo:
+            slot=np.floor(col[:,2]+.5)
+            uv=np.stack(((slot*256+.5+np.clip(-col[:,0]-6,0,1)*255)/512,(.5+np.clip(col[:,1],0,1)*511)/512),axis=-1)
+            col[:]=1
+        elif mat==leaf:
+            tone=np.clip((col[:,2]-.65)/.75,0,1)[:,None]
+            col=np.array([.073,.185,.057])*(1-tone)+np.array([.26,.41,.14])*tone
+        else:
+            r=col[:,0];r-=np.where(r>5.5,6,np.where(r>3.5,4,np.where(r>1.5,2,0)))
+        # Approximate legacy display-space colors as linear glTF vertex colors.
+        col=np.clip(col,0,1)**2.2
+        attrs={"POSITION":accessor(p,"VEC3",bounds=True),"NORMAL":accessor(n,"VEC3"),"COLOR_0":accessor(col.astype("<f4"),"VEC3")}
+        if uv is not None:attrs["TEXCOORD_0"]=accessor(uv.astype("<f4"),"VEC2")
+        primitives.append({"attributes":attrs,"material":mat,"mode":4})
+        count+=len(p)//3
+    doc["meshes"].append({"name":"world"+str(i),"primitives":primitives})
+    doc["nodes"].append({"name":"world"+str(i),"mesh":i});doc["scenes"][0]["nodes"].append(i)
+while len(blob)%4:blob.append(0)
+doc["buffers"]=[{"byteLength":len(blob)}]
+j=json.dumps(doc,separators=(",",":")).encode();j+=b" "*((-len(j))%4)
+out.write_bytes(struct.pack("<III",0x46546c67,2,12+8+len(j)+8+len(blob))+struct.pack("<I4s",len(j),b"JSON")+j+struct.pack("<I4s",len(blob),b"BIN\0")+blob)
+assert count==sum((root/("mesh%d.bin"%i)).stat().st_size//84 for i in range(5))
+report={"triangles":count,"degenerate_triangles":degenerate,"bytes":out.stat().st_size,"materials":len(doc["materials"]),"limitations":["static geometry only","approximate vertex colors","procedural leaf alpha and wind not ported","no water, weather, gameplay or lighting parity"]}
+out.with_suffix(".json").write_text(json.dumps(report,indent=2));print(json.dumps(report))
