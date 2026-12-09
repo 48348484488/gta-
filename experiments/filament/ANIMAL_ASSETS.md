@@ -13,3 +13,7 @@ CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
 CC0: https://creativecommons.org/publicdomain/zero/1.0/
 
 Target mobile budgets: 1–3k triangles for close cattle, 500–1500 for hens/birds, 300–800 for small frogs/insects, 500–1500 for fish. These are targets, not measured FPS guarantees. Preserve actual species proportions, use one shared GLB per species with instances, animation clips driven by the existing ecology, distance-based LOD. Keep the original renderer until model substitution is validated. Review licenses for each specific asset, including textures and animations; attribution accessible in game and distributed APK.
+
+## First integration
+
+Two experimental Animundo proxies: up to three near-camera fish and two frogs share per-species mesh resources. The original species behavior is unchanged; these are visual prototypes, not scientifically accurate species replacements. Original distant fauna remains in the existing batch. Runtime uses gltfio animation and bounded distance culling. Validate orientation, size, species selection and appearance on a real device before production.

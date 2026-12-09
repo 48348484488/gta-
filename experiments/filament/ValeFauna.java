@@ -12,6 +12,8 @@ final class ValeFauna implements AutoCloseable {
     private final Engine engine;
     private final Scene scene;
     private final Fauna fauna=new Fauna();
+    private final ValeAnimalModels models;
+    private final boolean[] replaced=new boolean[Fauna.animalCount()];
     private final Material material;
     private final MaterialInstance instance;
     private final VertexBuffer vertices;
@@ -35,7 +37,7 @@ final class ValeFauna implements AutoCloseable {
     void setRate(int hz){interval=1f/Math.max(1,hz);}
     private int updates,peak;
     private boolean visible,closed;
-    ValeFauna(Engine engine,Scene scene,ByteBuffer payload){
+    ValeFauna(Engine engine,Scene scene,ByteBuffer payload,android.content.res.AssetManager assets){
         this.engine=engine;this.scene=scene;
         material=new Material.Builder().payload(payload,payload.remaining()).build(engine);
         instance=material.createInstance();
@@ -56,6 +58,7 @@ final class ValeFauna implements AutoCloseable {
         renderable=engine.getRenderableManager().getInstance(entity);
         engine.getRenderableManager().setLayerMask(renderable,255,0);
         scene.addEntity(entity);
+        models=new ValeAnimalModels(engine,scene,assets);
     }
     void update(float seconds,float day,float rain,float x,float z){
         if(closed)return;
@@ -65,7 +68,8 @@ final class ValeFauna implements AutoCloseable {
         if(slot<0)return; // Never overwrite a buffer while the GPU upload is pending.
         last=seconds;
         fauna.update(seconds,day,rain,x,z);
-        FloatBuffer source=fauna.geometry(x,z);
+        models.update(fauna,seconds,x,z,replaced);
+        FloatBuffer source=fauna.geometry(x,z,replaced);
         int count=source.remaining()/7;
         RenderableManager rm=engine.getRenderableManager();
         if(count==0){
@@ -88,7 +92,7 @@ final class ValeFauna implements AutoCloseable {
         if(++updates==1||updates%30==0)Log.i("ValeFilament","FAUNA_UPLOAD count="+count+" updates="+updates+" peak="+peak);
     }
     @Override public void close(){
-        closed=true;scene.removeEntity(entity);
+        closed=true;models.close();scene.removeEntity(entity);
         engine.destroyEntity(entity);EntityManager.get().destroy(entity);
         engine.destroyVertexBuffer(vertices);engine.destroyIndexBuffer(indices);
         engine.destroyMaterialInstance(instance);engine.destroyMaterial(material);

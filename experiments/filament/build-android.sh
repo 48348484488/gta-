@@ -10,6 +10,7 @@ test -s build/host/mesh5.bin
 cp build/filament/vale.glb "$OUT/assets/"
 cp build/host/obstacles.bin "$OUT/assets/"
 python3 tools/prepare_recorded_audio.py "$OUT/assets/recorded"
+python3 tools/prepare_animal_models.py "$OUT/assets/animals"
 curl -fL --retry 3 https://github.com/google/filament/releases/download/v1.56.0/filament-v1.56.0-linux.tgz -o "$OUT/filament-linux.tgz"
 mkdir -p "$OUT/filament-sdk"
 tar -xzf "$OUT/filament-linux.tgz" -C "$OUT/filament-sdk"
@@ -64,7 +65,7 @@ java -cp build/host dev.valepaz.game.CheckFilamentWaterSteps
 java -cp build/host dev.valepaz.game.CheckFilamentAcoustics
 mkdir -p build/fauna-check
 java -cp build/host dev.valepaz.game.CheckFauna build/fauna-check
-javac -source 8 -target 8 -Xlint:-options -cp "$JAR:$CP" -d "$OUT/classes" experiments/filament/{ValeFilamentWorld,FilamentActivity,ValeLake,ValeFauna,ValeRain,ValeReflection,ValePuddles,ValeSky}.java src/dev/valepaz/game/{FilamentWalk,FilamentSteps,FilamentRain,FilamentReflectionMath,FilamentQuality,FilamentSunVisibility,FilamentWetness,FilamentPuddles,FilamentMoon,FilamentExposure,FilamentLakeDepth,FilamentWaterSteps,FilamentAcoustics,Ambience,Mesh,AssetPack,Terrain,Vegetation,Cabin,Climate,SurfaceDetail,SceneChunks,Waterfall,Fauna}.java
+javac -source 8 -target 8 -Xlint:-options -cp "$JAR:$CP" -d "$OUT/classes" experiments/filament/{ValeFilamentWorld,FilamentActivity,ValeLake,ValeFauna,ValeAnimalModels,ValeRain,ValeReflection,ValePuddles,ValeSky}.java src/dev/valepaz/game/{FilamentWalk,FilamentSteps,FilamentRain,FilamentReflectionMath,FilamentQuality,FilamentSunVisibility,FilamentWetness,FilamentPuddles,FilamentMoon,FilamentExposure,FilamentLakeDepth,FilamentWaterSteps,FilamentAcoustics,Ambience,Mesh,AssetPack,Terrain,Vegetation,Cabin,Climate,SurfaceDetail,SceneChunks,Waterfall,Fauna}.java
 jar cf "$OUT/classes.jar" -C "$OUT/classes" .
 "$BT/d8" --min-api 26 --lib "$JAR" --output "$OUT/dex" "$OUT/classes.jar" "$OUT/aar/filament-android/classes.jar" "$OUT/aar/gltfio-android/classes.jar"
 "$BT/aapt2" link -I "$JAR" --manifest "$OUT/AndroidManifest.xml" -A "$OUT/assets" -0 glb -o "$OUT/unsigned.apk"

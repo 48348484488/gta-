@@ -757,12 +757,20 @@ public final class Fauna {
         if(nearest==null)return false;
         out[0]=nearest.x;out[1]=nearest.y;out[2]=nearest.z;return true;
     }
-    public FloatBuffer geometry(float x,float z){
+    public static int animalCount(){return COUNT;}
+    /** Position, yaw, juvenile scale, activity and behavior for licensed-model rendering. */
+    public boolean modelPose(int i,int kind,float x,float z,float radius,float[] out){
+        if(i<0||i>=COUNT)return false;Pose p=poses[i];float dx=p.x-x,dz=p.z-z;
+        if(p.kind!=kind||!p.visible||!p.alive||dx*dx+dz*dz>radius*radius)return false;
+        out[0]=p.x;out[1]=p.y;out[2]=p.z;out[3]=p.yaw;out[4]=p.kind==3?.42f+.58f*clamp(p.age/180f):.45f+.55f*clamp(p.age/180f);out[5]=p.activity;out[6]=p.behavior;return true;
+    }
+    public FloatBuffer geometry(float x,float z){return geometry(x,z,null);}
+    public FloatBuffer geometry(float x,float z,boolean[] replaced){
         mesh.clear();
         for(int i=0;i<COUNT;i++){
             Pose p=poses[i];float dx=p.x-x,dz=p.z-z,dist=dx*dx+dz*dz;
             float radius=p.kind==1?95:p.kind==0?65:p.kind==2||p.kind==5?18:32;
-            if(!p.visible||dist>radius*radius)continue;
+            if(!p.visible||dist>radius*radius||(replaced!=null&&replaced[i]))continue;
             ox=p.x;oy=p.y;oz=p.z;cs=cos(p.yaw);sn=sin(p.yaw);
             modelScale=i<GROUND?.55f+.45f*clamp(p.age/(cattle(i)?540f:180f)):p.kind==3?.42f+.58f*clamp(p.age/180f):p.kind==5?.45f+.55f*clamp(p.age/180f):1;
             if(i<GROUND)modelScale*=p.sizeGene;

@@ -307,7 +307,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
                 byte[] buffer=new byte[16384];int n;
                 while((n=in.read(buffer))!=-1){bytes.write(buffer,0,n);if(bytes.size()>8*1024*1024)throw new IllegalStateException("Fauna material too large");}
                 ByteBuffer payload=ByteBuffer.allocateDirect(bytes.size());payload.put(bytes.toByteArray()).flip();
-                fauna=new ValeFauna(engine,scene,payload);
+                fauna=new ValeFauna(engine,scene,payload,getAssets());
                 // Test scenarios must always start from the same initial ecosystem.
                 saveEcology=!getIntent().hasExtra("pose")&&!getIntent().hasExtra("weather");
                 if(saveEcology){android.util.AtomicFile file=new android.util.AtomicFile(new java.io.File(getFilesDir(),"ecosystem-v1.bin"));
