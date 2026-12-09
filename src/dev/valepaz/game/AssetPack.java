@@ -96,6 +96,33 @@ final class AssetPack {
             ByteBuffer out=ByteBuffer.allocateDirect(pixels.length);out.put(pixels).flip();return out;
         }catch(IOException e){return null;}
     }
+    // Restricted KTX2 profile: one linear ASTC LDR 2D level, no supercompression.
+    ByteBuffer ktx2(String name,int n,int block){
+        int size=((n+block-1)/block)*((n+block-1)/block)*16;
+        byte[] magic={(byte)0xab,0x4b,0x54,0x58,0x20,0x32,0x30,(byte)0xbb,0x0d,0x0a,0x1a,0x0a};
+        try(DataInputStream in=new DataInputStream(new BufferedInputStream(source.open("materials/"+name+".ktx2")))){
+            byte[] header=new byte[104];in.readFully(header);
+            require(Arrays.equals(magic,Arrays.copyOf(header,12)),"KTX2 magic");
+            ByteBuffer h=ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN);
+            require(h.getInt(12)==(block==6?165:157)&&h.getInt(16)==1,"KTX2 format");
+            require(h.getInt(20)==n&&h.getInt(24)==n&&h.getInt(28)==0&&h.getInt(32)==0&&h.getInt(36)==1&&h.getInt(40)==1&&h.getInt(44)==0,"KTX2 layout");
+            long offset=h.getLong(80),length=h.getLong(88),raw=h.getLong(96);
+            require(offset>=104&&offset<=65536&&offset%16==0&&length==size&&raw==size,"KTX2 level bounds");
+            long dfd=h.getInt(48)&0xffffffffL,dfdLength=h.getInt(52)&0xffffffffL;
+            long kvd=h.getInt(56)&0xffffffffL,kvdLength=h.getInt(60)&0xffffffffL;
+            require(dfd>=104&&dfdLength>=24&&dfd+dfdLength<=offset,"KTX2 DFD");
+            require(kvdLength==0||(kvd>=dfd+dfdLength&&kvd+kvdLength<=offset),"KTX2 metadata");
+            require(h.getLong(64)==0&&h.getLong(72)==0,"KTX2 supercompression");
+            byte[] metadata=new byte[(int)offset-104];in.readFully(metadata);
+            byte[] payload=new byte[size];in.readFully(payload);
+            require(in.read()==-1,"KTX2 trailing data");
+            ByteBuffer out=ByteBuffer.allocateDirect(size);out.put(payload).flip();return out;
+        }catch(IOException e){return null;}
+    }
+    ByteBuffer compressedMaterial(String name,int n,int block){
+        ByteBuffer data=ktx2(name,n,block);
+        return data!=null?data:astc(name,n,block);
+    }
     // Read a standard 16-byte .astc header and return only the GPU block payload.
     ByteBuffer astc(String name,int n,int block){
         int bytes=((n+block-1)/block)*((n+block-1)/block)*16;
