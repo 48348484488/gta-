@@ -7,6 +7,13 @@ JAR="$SDK/platforms/android-35/android.jar"
 OUT="$PWD/build/filament-android"
 mkdir -p "$OUT"/{assets,classes,dex,package,aar}
 cp build/filament/vale.glb "$OUT/assets/"
+curl -fL --retry 3 https://github.com/google/filament/releases/download/v1.56.0/filament-v1.56.0-linux.tgz -o "$OUT/filament-linux.tgz"
+mkdir -p "$OUT/filament-sdk"
+tar -xzf "$OUT/filament-linux.tgz" -C "$OUT/filament-sdk"
+MATC="$(find "$OUT/filament-sdk" -type f -name matc -print -quit)"
+test -x "$MATC"
+"$MATC" -p mobile -a all -o "$OUT/assets/lake.filamat" experiments/filament/lake-mobile.mat
+test -s "$OUT/assets/lake.filamat"
 for artifact in filament-android gltfio-android; do
   name="${artifact%-android}"
   curl -fL --retry 3 "https://github.com/google/filament/releases/download/v1.56.0/$name-v1.56.0-android.aar" -o "$OUT/$artifact.aar"
@@ -27,7 +34,7 @@ cat > "$OUT/AndroidManifest.xml" <<'XML'
 </manifest>
 XML
 CP="$OUT/aar/filament-android/classes.jar:$OUT/aar/gltfio-android/classes.jar"
-javac -source 8 -target 8 -Xlint:-options -cp "$JAR:$CP" -d "$OUT/classes" experiments/filament/{ValeFilamentWorld,FilamentActivity}.java
+javac -source 8 -target 8 -Xlint:-options -cp "$JAR:$CP" -d "$OUT/classes" experiments/filament/{ValeFilamentWorld,FilamentActivity,ValeLake}.java
 jar cf "$OUT/classes.jar" -C "$OUT/classes" .
 "$BT/d8" --min-api 26 --lib "$JAR" --output "$OUT/dex" "$OUT/classes.jar" "$OUT/aar/filament-android/classes.jar" "$OUT/aar/gltfio-android/classes.jar"
 "$BT/aapt2" link -I "$JAR" --manifest "$OUT/AndroidManifest.xml" -A "$OUT/assets" -0 glb -o "$OUT/unsigned.apk"
@@ -38,5 +45,5 @@ keytool -genkeypair -alias valelab -keyalg RSA -keysize 2048 -validity 10000 -ke
 "$BT/apksigner" sign --ks "$OUT/lab.keystore" --ks-pass pass:valelab-test --key-pass pass:valelab-test --out "$OUT/Vale-Filament-Lab.apk" "$OUT/aligned.apk"
 "$BT/apksigner" verify --verbose "$OUT/Vale-Filament-Lab.apk"
 "$BT/aapt" dump badging "$OUT/Vale-Filament-Lab.apk" | head -25
-unzip -l "$OUT/Vale-Filament-Lab.apk" | grep -E 'assets/vale.glb|lib/arm64-v8a/|classes.*dex'
+unzip -l "$OUT/Vale-Filament-Lab.apk" | grep -E 'assets/vale.glb|assets/lake.filamat|lib/arm64-v8a/|classes.*dex'
 sha256sum "$OUT/Vale-Filament-Lab.apk"
