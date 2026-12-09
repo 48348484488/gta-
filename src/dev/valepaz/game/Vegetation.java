@@ -75,6 +75,20 @@ final class Vegetation {
             }
             if(!reeds && i%12==0) flower(m,x,y,z,h*.83f,i%4==0);
         }
+        // Dense patches of low meadow grass close to the starting trail.
+        // Independent RNG; reserve at most 5400 vertices.
+        Random meadow=new Random(86231);
+        int patches=0;
+        for(int i=0;i<1900&&patches<300;i++){
+            float x=rand(meadow,-44,1),z=rand(meadow,8,40);
+            if(!groundOK(x,z)||Math.sin(x*.73+z*.47)+Math.cos(z*.81-x*.38)<.05)continue;
+            for(int k=0;k<2;k++){
+                float gx=x+rand(meadow,-.14f,.14f),gz=z+rand(meadow,-.14f,.14f);
+                if(!groundOK(gx,gz))continue;
+                blade(m,gx,Terrain.surface(gx,gz),gz,rand(meadow,0,TAU),rand(meadow,.085f,.23f),rand(meadow,.035f,.065f),rand(meadow,.29f,.43f),false);
+            }
+            patches++;
+        }
         // Reed clusters hug the shoreline rather than being uniformly scattered in the grass.
         for(int i=0;i<180;i++){
             float a=rand(rng,0,TAU), q=rand(rng,1.005f,1.10f);
@@ -273,30 +287,40 @@ final class Vegetation {
                 rim[j][0]=x+k*c;rim[j][1]=level+h*rand(r,-.029f,.025f);rim[j][2]=z+k*d;
                 middle[j][0]=x+k*c*.60f;middle[j][1]=level+(peak-level)*.39f;middle[j][2]=z+k*d*.60f;
             }
-            if(x*x+z*z<2600){
-                for(int j=0;j<5;j++){
-                    float a=yaw+j*TAU/5+t*.48f+rand(boughs,-.15f,.15f);
-                    float dx=(float)Math.cos(a),dz=(float)Math.sin(a),reach=radius*rand(boughs,.85f,1.25f);
-                    float ex=x+dx*reach,ez=z+dz*reach,ey=level+h*rand(boughs,-.023f,.025f);
-                    limb(m,x,level+h*.075f,z,ex,ey,ez,h*.007f*(1-progress*.7f),h*.0018f,4,.25f,.18f,.11f);
-                    for(int k=1;k<=2;k++){
-                        float u=k*.32f, bx=x+dx*reach*u,bz=z+dz*reach*u,by=level+h*.075f+(ey-level-h*.075f)*u;
-                        float side=reach*(.28f-.045f*k);
+            // Individual tapered boughs, staggered around the trunk rather than concentric cones.
+            boolean close=x*x+z*z<2600;
+            if(!distant){
+                int branches=close?6:5;
+                for(int j=0;j<branches;j++){
+                    float a=yaw+j*TAU/branches+t*2.39996f+rand(boughs,-.26f,.26f);
+                    float dx=(float)Math.cos(a),dz=(float)Math.sin(a);
+                    float reach=radius*rand(boughs,.72f,1.25f),by=level+h*rand(boughs,.018f,.067f);
+                    float ex=x+dx*reach,ez=z+dz*reach,ey=by+h*rand(boughs,-.068f,.018f);
+                    if(close)limb(m,x,by,z,ex,ey,ez,h*.0048f*(1-progress*.75f),h*.0009f,4,.25f,.18f,.11f);
+                    for(int k=1;k<=(close?3:2);k++){
+                        float u=k*.27f,bx=x+dx*reach*u,bz=z+dz*reach*u,cy=by+(ey-by)*u;
+                        float side=reach*(.33f-.066f*k);
                         for(int sign=-1;sign<=1;sign+=2){
-                            float tx=bx+dx*reach*.22f-dz*side*sign,tz=bz+dz*reach*.22f+dx*side*sign;
-                            float shade=tone*rand(boughs,.8f,1.2f);
-                            m.fine(true);needleFan(m,bx,by,bz,tx,by+h*.027f,tz,side*.32f,.12f*shade,.30f*shade,.155f*shade);m.fine(false);
+                            float tx=bx+dx*reach*.24f-dz*side*sign,tz=bz+dz*reach*.24f+dx*side*sign;
+                            float shade=tone*rand(boughs,.78f,1.22f);
+                            needleFan(m,bx,cy,bz,tx,cy+h*.018f,tz,side*.46f,.105f*shade,.255f*shade,.132f*shade);
                         }
                     }
+                    needleFan(m,x+dx*reach*.57f,by+(ey-by)*.57f,z+dz*reach*.57f,ex,ey+h*.032f,ez,reach*.09f,.13f*tone,.29f*tone,.14f*tone);
                 }
-                for(int j=0;j<n;j++){rim[j][0]=x+(rim[j][0]-x)*.73f;rim[j][2]=z+(rim[j][2]-z)*.73f;}
+                // Smaller irregular central foliage, leaving visible gaps around the boughs.
+                for(int j=0;j<n;j++){
+                    rim[j][0]=x+(rim[j][0]-x)*.46f;rim[j][2]=z+(rim[j][2]-z)*.46f;
+                    middle[j][0]=x+(middle[j][0]-x)*.51f;middle[j][2]=z+(middle[j][2]-z)*.51f;
+                    middle[j][1]=level+(peak-level)*.24f;
+                }
+                peak=level+(peak-level)*.55f;
             }
             for(int j=0;j<n;j++){
                 float[] u=rim[j],v=rim[(j+1)%n],a=middle[j],b=middle[(j+1)%n];
                 float k=tone*rand(r,.87f,1.13f)*(1+t*.027f);
                 if(distant) m.tri(u[0],u[1],u[2],x+.08f,peak,z-.08f,v[0],v[1],v[2],.118f*k,.290f*k,.157f*k);
-                else {m.quad(u[0],u[1],u[2],a[0],a[1],a[2],b[0],b[1],b[2],v[0],v[1],v[2],.112f*k,.278f*k,.151f*k);
-                m.tri(a[0],a[1],a[2],x+.08f,peak,z-.08f,b[0],b[1],b[2],.125f*k,.307f*k,.164f*k);}
+                else {m.tri(u[0],u[1],u[2],x+.08f,peak,z-.08f,v[0],v[1],v[2],.112f*k,.278f*k,.151f*k);}
                 m.tri(v[0],v[1],v[2],x,level+h*.05f,z,u[0],u[1],u[2],.074f*k,.179f*k,.095f*k);
             }
         }
