@@ -53,7 +53,13 @@ final class Cabin {
         box(.58f,1.12f,1.78f,.10f,.10f,.078f,.68f,.49f,.21f);
     }
     private void make(boolean staticDoor){
-        stone(0,-.62f,0,7.9f,.63f,5.88f);
+        // Locally gathered stone piers with timber sill beams, rather than a slab.
+        for(int a=-1;a<=1;a+=2)for(int b=-1;b<=1;b++){
+            float px=a*3.42f,pz=b*2.48f;
+            m.implicit(x+px,y-.34f,z+pz,.40f,.31f,.40f,Mesh.ROCK,5,8,.31f,.31f,.27f,px+pz);
+        }
+        for(int a=-1;a<=1;a+=2)wood(a*3.55f,-.18f,0,.25f,.19f,5.88f);
+        for(int b=-1;b<=1;b+=2)wood(0,-.18f,b*2.78f,7.9f,.19f,.25f);
         for(int i=0;i<8;i++){
             stone(-3.5f+i,-.51f,2.97f,.96f,.23f,.15f);
             if(i<7)stone(-3f+i,-.25f,2.97f,.96f,.23f,.15f);
@@ -89,13 +95,18 @@ final class Cabin {
     }
     private void interior(){
         // Floor boards, ceiling beams, bed, table, chair and shelving.
-        for(int i=0;i<30;i++)board(-3.78f+i*.257f,.01f,0,.248f,.09f,5.64f,.35f+(i%5)*.018f,.235f+(i%3)*.012f,.14f);
+        for(int i=0;i<30;i++){
+            float width=.245f+.006f*(float)Math.sin(i*7.3f);
+            float tone=.30f+.055f*(float)Math.sin(i*2.41f);
+            board(-3.78f+i*.257f,.01f,0,width,.09f,5.64f,tone,tone*.67f,tone*.43f);
+        }
         for(int i=0;i<6;i++)wood(0,2.76f,-2.4f+i*.96f,7.55f,.18f,.16f);
         shapedWood(-2.56f,.10f,-1.42f,1.38f,.35f,2.12f,.34f,.21f,.12f);
         // Implicit soft surfaces: same footprint, rounded edges and subtle fabric folds.
-        m.implicit(x-2.56f,y+.54f,z-1.42f,.645f,.09f,.995f,Mesh.MATTRESS,12,20,.64f,.62f,.50f,0);
-        m.implicit(x-2.56f,y+.655f,z-.99f,.625f,.037f,.54f,Mesh.BLANKET,14,24,.24f,.38f,.42f,1.3);
-        m.implicit(x-2.56f,y+.705f,z-2.14f,.395f,.075f,.21f,Mesh.PILLOW,12,20,.83f,.80f,.67f,2.1);
+        // Thin straw-filled sack, worn blanket and a rolled cloth instead of a factory pillow.
+        m.implicit(x-2.56f,y+.495f,z-1.42f,.625f,.056f,.995f,Mesh.MATTRESS,10,16,.39f,.34f,.24f,.7);
+        m.implicit(x-2.53f,y+.565f,z-.99f,.585f,.030f,.55f,Mesh.BLANKET,12,18,.33f,.29f,.22f,2.7);
+        m.implicit(x-2.59f,y+.577f,z-2.14f,.32f,.051f,.125f,Mesh.PILLOW,8,14,.39f,.32f,.22f,4.1);
         for(int i=0;i<4;i++)wood(2.46f+(i%2==0?-.55f:.55f),.10f,-1.36f+(i<2?-.36f:.36f),.10f,.74f,.10f);
         shapedWood(2.46f,.84f,-1.36f,1.43f,.10f,1.03f,.46f,.30f,.17f);
         chair(2.46f,.10f);lantern(2.24f,.94f,-1.36f);
@@ -155,13 +166,13 @@ final class Cabin {
                 quad(0,5.12f,face*3.66f,e,slope(e)+.06f,face*3.66f,e,slope(e)-.13f,face*3.66f,0,4.92f,face*3.66f,.40f,.262f,.151f);
             for(int i=0;i<13;i++){
                 float a=s*i*.358f, c=s*(i+1)*.358f;
-                for(int j=-1;j<21;j++){
-                    float d=Math.max(-3.65f,-3.65f+j*.37f+(i%2)*.185f);
-                    float f=Math.min(3.65f,-3.65f+(j+1)*.37f+(i%2)*.185f-.012f);
+                for(int j=-1;j<8;j++){
+                    float d=Math.max(-3.65f,-3.65f+j*1.05f+(i%2)*.525f);
+                    float f=Math.min(3.65f,-3.65f+(j+1)*1.05f+(i%2)*.525f-.012f);
                     if(f<=d)continue;
                     float v=((i*73+j*17+s*103)&15)*.0038f;
-                    if(s>0)quad(a,slope(a)+.033f,d,a,slope(a)+.033f,f,c,slope(c)+.051f,f,c,slope(c)+.051f,d,.195f+v,.176f+v,.148f+v);
-                    else quad(a,slope(a)+.033f,d,c,slope(c)+.051f,d,c,slope(c)+.051f,f,a,slope(a)+.033f,f,.195f+v,.176f+v,.148f+v);
+                    if(s>0)quad(a,slope(a)+.033f,d,a,slope(a)+.033f,f,c,slope(c)+.051f,f,c,slope(c)+.051f,d,.235f+v,.168f+v*.65f,.105f+v*.45f);
+                    else quad(a,slope(a)+.033f,d,c,slope(c)+.051f,d,c,slope(c)+.051f,f,a,slope(a)+.033f,f,.235f+v,.168f+v*.65f,.105f+v*.45f);
                 }
             }
             wood(e,slope(e)-.18f,0,.13f,.20f,7.32f);
@@ -200,7 +211,11 @@ final class Cabin {
         chair(-2.39f,4.12f);
         trim(2.49f,.07f,4.24f,.48f,.42f,.46f);
         lantern(2.49f,.49f,4.24f);
-        lantern(1.10f,1.63f,3.16f);
+        // Small stock of split firewood under the covered porch, clear of the entrance.
+        for(int row=0;row<3;row++)for(int i=0;i<4;i++){
+            float a=3.22f+(i-1.5f)*.14f,c=3.40f+(row%2)*.035f;
+            log(a,.08f+row*.13f,c,.12f,.11f,.43f,.26f+i*.022f,.16f,.085f);
+        }
     }
     private void chair(float a,float c){
         for(int i=0;i<4;i++){
