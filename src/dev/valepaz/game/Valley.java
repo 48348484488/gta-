@@ -37,6 +37,7 @@ final class Valley implements GLSurfaceView.Renderer,ObserverHud.Input {
     private float dragX,dragY;
     private float speedX,speedZ;
     private float eyeBase=4.22f,walkPhase,walkBob;
+    private boolean rightFoot;
     private static final float WALK_SPEED=1.40f, SPECTATOR_SPEED=4.0f;
     private static final float WATER_LIMIT=-.32f;
     private float x=-26,z=29,y=4.22f,yaw=.24f,pitch=-.105f,raised=1.70f,seconds;
@@ -244,6 +245,20 @@ final class Valley implements GLSurfaceView.Renderer,ObserverHud.Input {
         float next=Terrain.surface(toX,toZ);
         return next>=WATER_LIMIT||next>Terrain.surface(fromX,fromZ);
     }
+    // Match the cabin floor and porch footprint; outside, use the rendered terrain.
+    private static int footSurface(float x,float z){
+        float a=Math.abs(x+29f), b=z-2f;
+        if((a<3.85f&&b>-2.82f&&b<5.2f)||(a<1.22f&&b>=5.2f&&b<6f))
+            return Ambience.STEP_WOOD;
+        float h=Terrain.surface(x,z);
+        if(h<0)return Ambience.STEP_WATER;
+        float slopeX=Terrain.surface(x+.3f,z)-Terrain.surface(x-.3f,z);
+        float slopeZ=Terrain.surface(x,z+.3f)-Terrain.surface(x,z-.3f);
+        float slope=(float)Math.hypot(slopeX,slopeZ)/.6f;
+        if(h>30||(h>8&&slope>.85f)||Waterfall.ridge(x,z)>1.4f)return Ambience.STEP_STONE;
+        if(Terrain.pathDistance(x,z)<.85f||Terrain.radius(x,z)<1.12f)return Ambience.STEP_EARTH;
+        return Ambience.STEP_GRASS;
+    }
     private void camera(float dt){
         float dx,dy,forward,strafe;boolean spot;
         synchronized(this){dx=dragX;dy=dragY;spot=nextSpot;forward=fwd;strafe=lat;dragX=dragY=0;nextSpot=false;}
@@ -256,7 +271,7 @@ final class Valley implements GLSurfaceView.Renderer,ObserverHud.Input {
                 case 4: x=-6;z=-19;yaw=.785f;pitch=.055f;raised=5.5f;break;
                 default: x=-26;z=29;yaw=.24f;pitch=-.105f;raised=1.70f;break;
             }
-            speedX=speedZ=walkPhase=walkBob=0;
+            speedX=speedZ=walkPhase=walkBob=0;rightFoot=false;
             eyeBase=y=Math.max(1.32f,Cabin.floorHeight(x,z)+raised);
             Log.i("ValeBruma","MIRANTE "+preset);
         }
@@ -283,7 +298,14 @@ final class Valley implements GLSurfaceView.Renderer,ObserverHud.Input {
         float distance=(float)Math.hypot(x-oldX,z-oldZ);
         // Drive the subtle head motion by actual distance, not by the joystick.
         float moving=spectator||dt<=0?0:Math.min(1f,distance/(dt*WALK_SPEED));
-        walkPhase=(walkPhase+distance*9.0f)%6.2831855f;
+        if(!spectator){
+            float phase=walkPhase+distance*9.0f;
+            if(phase>=6.2831855f&&moving>.08f){
+                rightFoot=!rightFoot;
+                audio.footstep(footSurface(x,z),rightFoot?1f:-1f,.40f+.60f*moving);
+            }
+            walkPhase=phase%6.2831855f;
+        }
         float targetBob=moving*.024f*(float)Math.sin(walkPhase);
         walkBob+=(targetBob-walkBob)*(1f-(float)Math.exp(-dt*14f));
         float ideal=Math.max(1.32f,Cabin.floorHeight(x,z)+raised);
