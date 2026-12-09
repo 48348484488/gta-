@@ -69,6 +69,9 @@ def material(name,rough,metal=0,tex=None,mask=False,mr=None):
     doc["materials"].append(m);return len(doc["materials"])-1
 plain=material("procedural surfaces",.84)
 groundmat=material("terrain microdetail",.86,tex=groundtex)
+if mobile_chunks:
+    # Terrain grid has upward-facing winding; avoid rasterizing the back faces.
+    doc["materials"][groundmat]["doubleSided"]=False
 rockmat=material("rock microdetail",.80,tex=rocktex)
 woodmat=material("wood grain",.72,tex=woodtex)
 clothmat=material("fabric",.93,tex=clothtex)
@@ -126,7 +129,7 @@ for i in range(mesh_count):
             work.append((mask,mat,moving))
     if mobile_chunks and i in (0,1,3):
         center=pos.mean(axis=1)
-        coords=np.floor(center[:,[0,2]]/32).astype(np.int32)
+        coords=np.floor(center[:,[0,2]]/(16 if i==3 else 32)).astype(np.int32)
         cells,inverse=np.unique(coords,axis=0,return_inverse=True)
         work=[(mask&(inverse==j),mat,moving,"-%d_%d"%tuple(cell))
               for j,cell in enumerate(cells) for mask,mat,moving in work

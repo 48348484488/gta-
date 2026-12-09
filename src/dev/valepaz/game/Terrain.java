@@ -154,11 +154,23 @@ final class Terrain {
 
     private static final float[] GRID_X=axis(-140,-42,45,140),GRID_Z=axis(-140,-39,40,140);
     private static int cell(float[] a,float v){int lo=0,hi=a.length-1;while(hi-lo>1){int m=(lo+hi)/2;if(a[m]<=v)lo=m;else hi=m;}return lo;}
+    // Lazy immutable grid: height is deterministic and must never be recomputed for every collision query.
+    private static final class Heights {
+        static final float[][] VALUES=compute();
+        private static float[][] compute(){
+            float[][] grid=new float[GRID_X.length][GRID_Z.length];
+            for(int i=0;i<GRID_X.length;i++)for(int j=0;j<GRID_Z.length;j++)grid[i][j]=height(GRID_X[i],GRID_Z[j]);
+            return grid;
+        }
+    }
+    static float surfaceUncached(float x,float z){return surfaceAt(x,z,false);}
     // Interpolate the exact triangle rendered by the shared terrain grid; no floating props on slopes.
-    static float surface(float x,float z){
+    static float surface(float x,float z){return surfaceAt(x,z,true);}
+    private static float surfaceAt(float x,float z,boolean cached){
         int i=cell(GRID_X,x),j=cell(GRID_Z,z);float x0=GRID_X[i],x1=GRID_X[i+1],z0=GRID_Z[j],z1=GRID_Z[j+1];
         float u=clamp((x-x0)/(x1-x0)),v=clamp((z-z0)/(z1-z0));
-        float a=height(x0,z0),b=height(x0,z1),c=height(x1,z1),d=height(x1,z0);
+        float[][] grid=cached?Heights.VALUES:null;
+        float a=cached?grid[i][j]:height(x0,z0),b=cached?grid[i][j+1]:height(x0,z1),c=cached?grid[i+1][j+1]:height(x1,z1),d=cached?grid[i+1][j]:height(x1,z0);
         if(((i+j)&1)==0)return v>=u?a*(1-v)+b*(v-u)+c*u:a*(1-u)+c*v+d*(u-v);
         return u+v<=1?a*(1-u-v)+b*v+d*u:b*(1-u)+c*(u+v-1)+d*(1-v);
     }
@@ -166,8 +178,7 @@ final class Terrain {
         // 1.2m sampling at the lake and trail, 3m farther away; a shared grid avoids seams.
         float[] xs=GRID_X;
         float[] zs=GRID_Z;
-        float[][] ys=new float[xs.length][zs.length];
-        for(int i=0;i<xs.length;i++) for(int j=0;j<zs.length;j++) ys[i][j]=height(xs[i],zs[j]);
+        float[][] ys=Heights.VALUES;
         // Shared vertex colours and smooth terrain normals eliminate square trail tiles.
         float[][][] colors=new float[xs.length][zs.length][3];
         for(int i=0;i<xs.length;i++) for(int j=0;j<zs.length;j++) {

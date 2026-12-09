@@ -27,8 +27,9 @@ public final class ValeFilamentWorld implements AutoCloseable {
         if(tier==lastTier&&seconds-lastCull<.2f)return -1;
         lastCull=seconds;lastTier=tier;int visible=0;
         com.google.android.filament.RenderableManager rm=engine.getRenderableManager();
-        for(Sector s:sectors){float dist=(float)Math.hypot(x-s.x,z-s.z);float limit=s.kind==3?(tier==1?40:tier==2?56:85):(tier==1?85:tier==2?120:210);
-            boolean show=dist<limit+23;
+        for(Sector s:sectors){float dist=(float)Math.hypot(x-s.x,z-s.z);float limit=s.kind==3?(tier==1?22:tier==2?36:68):(tier==1?85:tier==2?120:210);
+            float padding=s.kind==3?12:23;
+            boolean show=dist<limit+padding+(s.visible?4:0);
             if(show!=s.visible){rm.setLayerMask(s.instance,255,show?1:0);s.visible=show;}
             boolean casts=show&&tier==3&&dist<75&&s.kind!=3;
             if(casts!=s.casts){rm.setCastShadows(s.instance,casts);s.casts=casts;}
@@ -80,7 +81,8 @@ public final class ValeFilamentWorld implements AutoCloseable {
                 String name=asset.getName(entity);
                 if(name!=null&&name.matches("world[13]-(wind|static)--?\\d+_-?\\d+")){
                     int split=name.indexOf("-",7);String[] xy=name.substring(split+1).split("_");
-                    Sector sector=new Sector(instance,name.charAt(5)-48,(Integer.parseInt(xy[0])+.5f)*32,(Integer.parseInt(xy[1])+.5f)*32);
+                    int kind=name.charAt(5)-48;int size=kind==3?16:32;
+                    Sector sector=new Sector(instance,kind,(Integer.parseInt(xy[0])+.5f)*size,(Integer.parseInt(xy[1])+.5f)*size);
                     sectors.add(sector);windSectors.put(instance,sector);
                 }
                 int targets=rm.getMorphTargetCount(instance);
