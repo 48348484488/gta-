@@ -226,7 +226,7 @@ final class Vegetation {
             limb(m,mx,my,mz,tx,ty,tz,radius*.56f,radius*.19f,5,.29f,.205f,.13f);
             float k=rand(r,.83f,1.16f);
             clump(m,r,tx,ty,tz,rand(r,.13f,.21f)*h*(near?.58f:1),rand(r,.15f,.22f)*h*(near?.67f:1),rand(r,.13f,.20f)*h*(near?.58f:1),
-                (x*x+z*z<3200?14:9),(x*x+z*z<3200?4:2),cr*k,cg*k,cb*k);
+                (x*x+z*z<3200?10:7),(x*x+z*z<3200?3:2),cr*k,cg*k,cb*k);
             if(near) for(int q=0;q<3;q++){
                 float angle=a+(q-1)*.76f, spread=h*.09f;
                 float ex=tx+(float)Math.cos(angle)*spread,ez=tz+(float)Math.sin(angle)*spread,ey=ty+h*rand(twig,-.025f,.09f);
