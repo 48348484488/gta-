@@ -27,6 +27,7 @@ run_case(){
   grep -E 'FPS.*submitted=([2-9]|[1-9][0-9]+)($|[^0-9])' "$OUT/$name-progress.txt"
   ! grep -q 'Initialization failed' "$OUT/$name-progress.txt"
   if [[ "$name" == day ]]; then grep -E 'FAUNA_UPLOAD count=[1-9][0-9]* updates=[1-9][0-9]*' "$OUT/$name-progress.txt"; fi
+  if [[ "$name" == rain ]]; then grep -E 'RAIN_UPLOAD drops=[1-9][0-9]* updates=[1-9][0-9]*' "$OUT/$name-progress.txt"; else ! grep -q RAIN_UPLOAD "$OUT/$name-progress.txt"; fi
   /usr/bin/python3 - "$OUT/$name.png" <<'PY'
 from PIL import Image
 import numpy as np,sys
@@ -40,6 +41,7 @@ PY
 run_case day 0 1
 run_case night 2 3
 run_case lake 3 1
+run_case rain 0 4
 /usr/bin/python3 - <<'PY'
 from PIL import Image
 import numpy as np,json
