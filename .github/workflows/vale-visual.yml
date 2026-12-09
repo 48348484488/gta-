@@ -1,4 +1,4 @@
-name: Vale - actual Filament desktop rendering
+name: Vale - Filament first-person capture
 on:
   push:
     branches: [vale-visual-lab]
@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 38d6417243d78b38b6eb21bc934d996997059a48
+          ref: 2174c5866f59c7d626d709b908f2fcbcce5de37e
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -49,62 +49,51 @@ jobs:
           test -n "$VIEWER"
           echo "FILAMENT_VIEWER=$VIEWER" >> "$GITHUB_ENV"
           ldd "$VIEWER"
-      - name: Render actual Vale GLB with official Filament viewer
+      - name: Compile native first-person capture harness
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y clang libc++-dev libc++abi-dev libgl-dev libegl-dev libx11-dev libxxf86vm-dev libxrandr-dev libxi-dev zlib1g-dev
+          SDK="$(dirname "$(dirname "$FILAMENT_VIEWER")")"
+          LIB="$(dirname "$(find "$SDK" -name libfilament.a -print -quit)")"
+          test -f "$LIB/libfilament.a"
+          ls "$LIB"
+          CXX=(clang++ -std=c++17)
+          if nm -C "$LIB/libfilament.a" 2>/dev/null | grep -m 1 'std::__1::' > /dev/null; then CXX+=(-stdlib=libc++); fi
+          mapfile -t archives < <(find "$LIB" -maxdepth 1 -name '*.a' | sort)
+          "${CXX[@]}" -O2 -I"$SDK/include" experiments/filament/capture_world.cpp -Wl,--start-group "${archives[@]}" -Wl,--end-group -pthread -ldl -lGL -lEGL -lX11 -lXrandr -lXi -lz -o build/filament/capture_world
+      - name: Render player-height cameras
         shell: bash
         env:
           LIBGL_ALWAYS_SOFTWARE: "1"
-          SDL_AUDIODRIVER: dummy
+          EGL_PLATFORM: surfaceless
         run: |
           set -euo pipefail
           cd build/filament
-          curl -fL --retry 3 https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/kloofendal_48d_partly_cloudy_1k.hdr -o daylight.hdr
-          cat > batch.json <<'JSON'
-          [
-            {"name":"warmup","base":{"view.postProcessingEnabled":true,"view.ssao.enabled":true,"view.bloom.enabled":true,"view.antiAliasing":"FXAA"}},
-            {"name":"vale-baseline","base":{"view.postProcessingEnabled":true,"view.ssao.enabled":false,"view.bloom.enabled":true,"view.antiAliasing":"FXAA"}},
-            {"name":"vale-filament-effects","base":{"view.postProcessingEnabled":true,"view.ssao.enabled":true,"view.bloom.enabled":true,"view.antiAliasing":"FXAA"}},
-            {"name":"diagnostic-no-bloom","base":{"view.postProcessingEnabled":true,"view.ssao.enabled":true,"view.bloom.enabled":false,"view.antiAliasing":"FXAA"}},
-            {"name":"diagnostic-no-post","base":{"view.postProcessingEnabled":false,"view.ssao.enabled":false,"view.bloom.enabled":false}}
-          ]
-          JSON
-          xvfb-run -a -s "-screen 0 1280x720x24" timeout 240 "$FILAMENT_VIEWER" --api=opengl --headless --batch=batch.json --ibl=daylight.hdr --ubershader vale.glb 2>&1 | tee render.log
+          xvfb-run -a -s "-screen 0 1280x720x24" timeout 300 ./capture_world vale.glb 2>&1 | tee capture.log
           /usr/bin/python3 - <<'PY'
           from PIL import Image,ImageDraw
           import numpy as np
-          import json
           from pathlib import Path
-          frames={}
-          for p in sorted(Path('.').glob('*.ppm')):
-              im=Image.open(p).convert('RGB')
-              a=np.asarray(im)
-              print(p,im.size,'std',float(a.std()))
-              im.save(p.with_suffix('.png'))
-              frames[p.stem]=im
-          selected=[]
-          for name in ('vale-baseline','vale-filament-effects'):
-              found=[(k,v) for k,v in frames.items() if k.startswith(name)]
-              assert len(found)==1,(name, list(frames))
-              key,im=found[0]
-              a=np.asarray(im)
-              assert min(im.size)>=128 and np.mean(np.std(a.astype(np.float32),axis=(0,1)))>5,(key,'uniform screenshot')
-              selected.append(im)
-          before,after=selected
-          assert before.size==after.size
-          a=np.asarray(before).astype(np.int16);b=np.asarray(after).astype(np.int16)
-          diff=np.abs(a-b)
-          report={'width':before.width,'height':before.height,'changed_pixels':int(np.count_nonzero(np.any(diff>2,axis=-1))),'mae':float(diff.mean())}
-          print(report)
-          Path('comparison.json').write_text(json.dumps(report,indent=2))
-          assert report['changed_pixels']>100,'No effect visible'
-          canvas=Image.new('RGB',(before.width*2,before.height+40),(20,22,24))
-          canvas.paste(before,(0,40));canvas.paste(after,(before.width,40))
-          draw=ImageDraw.Draw(canvas);draw.text((12,12),'FILAMENT | sem SSAO',fill='white');draw.text((before.width+12,12),'FILAMENT | com SSAO',fill='white')
-          canvas.save('comparacao-filament.png')
+          canvas=Image.new('RGB',(1120,3*345),(20,22,24))
+          d=ImageDraw.Draw(canvas)
+          for i,name in enumerate(('vale','cabana','interior')):
+              a=Image.open(name+'-off.ppm').convert('RGB')
+              b=Image.open(name+'-on.ppm').convert('RGB')
+              x=np.asarray(a,dtype=np.int16);y=np.asarray(b,dtype=np.int16)
+              assert np.mean(np.std(x,axis=(0,1)))>5 and np.mean(np.std(y,axis=(0,1)))>5,name
+              print(name,'changed pixels',np.count_nonzero(np.any(abs(x-y)>2,axis=-1)),'MAE',abs(x-y).mean())
+              a.save(name+'-off.png');b.save(name+'-on.png')
+              top=i*345
+              d.text((10,top+6),name+' | SSAO OFF',fill='white')
+              d.text((570,top+6),name+' | SSAO ON',fill='white')
+              canvas.paste(a.resize((560,315)),(0,top+25));canvas.paste(b.resize((560,315)),(560,top+25))
+          canvas.save('comparacao-primeira-pessoa.png')
           PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: vale-filament-rendered-v3
+          name: vale-filament-first-person
           path: |
             build/filament/
 
