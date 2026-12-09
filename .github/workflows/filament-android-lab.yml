@@ -1,0 +1,37 @@
+name: Vale - Android Filament isolated prototype
+on:
+  push:
+    branches: [vale-visual-lab]
+    paths: ['.github/workflows/filament-android-lab.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 4bc84e069ed3e6f5db487103ee7a2baabccc9e6f
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Export validated world
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-numpy python3-pil
+          mkdir -p build/host build/filament
+          javac -d build/host src/dev/valepaz/game/{Mesh,AssetPack,Terrain,Vegetation,Cabin,Climate,SurfaceDetail,SceneChunks,Waterfall,Fauna}.java tests/ExportValley.java
+          java -Dvale.verifyIndexed=true -cp build/host dev.valepaz.game.ExportValley build/host
+          /usr/bin/python3 tools/export_filament_glb.py
+      - name: Compile and sign separate Android test application
+        run: |
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+          bash experiments/filament/build-android.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Vale-Filament-Lab-APK
+          path: build/filament-android/Vale-Filament-Lab.apk
+          if-no-files-found: error
