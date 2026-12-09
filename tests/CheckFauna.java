@@ -12,7 +12,7 @@ public final class CheckFauna {
     check(Float.isFinite(p.x)&&Float.isFinite(p.y)&&Float.isFinite(p.z)&&Float.isFinite(p.yaw),"finite");
     check(p.x==q.x&&p.y==q.y&&p.z==q.z&&p.visible==q.visible,"deterministic");
     float surface=Terrain.surface(p.x,p.z);
-    if(p.kind==0||p.kind==4){check(Math.abs(p.y-surface-.025f)<.0001f,"grounded");check(surface>0&&Cabin.walkable(p.x,p.z),"dry route");}
+    if((p.kind==0||p.kind==4)&&p.alive){check(Math.abs(p.y-surface-.025f)<.0001f,"grounded");check(surface>0&&Cabin.walkable(p.x,p.z),"dry route");}
     if(p.kind==1||p.kind==2)check(p.y>surface+.3f,"flight clearance");
     if(p.kind==3&&p.visible){check(p.y<-.16f&&p.y>surface+.089f,"underwater");fish++;}
    }
@@ -29,7 +29,13 @@ public final class CheckFauna {
   ecology.update(.1f,1,0,cx+.2f,cz);check(cow.behavior==Fauna.FLEE,"player avoidance");
   ecology.update(.2f,0,0);check(cow.behavior==Fauna.REST,"night rest");
   for(int k=1;k<150;k++)ecology.update(.2f+k*.1f,1,0);
-  for(int k=0;k<6;k++)check(ecology.forage(k)>=0&&ecology.forage(k)<=1,"resource bounds");
+  for(int k=0;k<6;k++){check(ecology.forage(k)>=0&&ecology.forage(k)<=1,"resource bounds");check(ecology.soilMoisture(k)>=0&&ecology.soilMoisture(k)<=1&&ecology.soilNutrients(k)>=0&&ecology.soilNutrients(k)<=1,"soil bounds");}
+  Fauna cycle=new Fauna();cycle.update(0,1,0);check(cycle.livingGround()==6,"initial population");
+  Fauna.Pose female=cycle.poses[1],male=cycle.poses[0];male.x=female.x;male.z=female.z;female.hunger=female.thirst=.1f;female.energy=1;
+  cycle.lifeTick(1);check(female.gestation>0,"mating");
+  female.gestation=283;cycle.lifeTick(1);check(cycle.births==1&&cycle.livingGround()==7&&cycle.poses[2].age<=1,"birth and juvenile");
+  male.age=6571;cycle.lifeTick(1);check(!male.alive&&cycle.deaths==1,"natural death");
+  System.out.println("LIFE_CYCLE PASS birth, juvenile, aging, death and soil bounds");
   System.out.println("ECOSYSTEM PASS cattle, hens, frogs, avoidance, rest and bounded forage");
   StringBuilder csv=new StringBuilder();int[] ids={0,Fauna.GROUND,Fauna.GROUND+Fauna.BIRDS,Fauna.GROUND+Fauna.BIRDS+Fauna.BUTTERFLIES};String[] names={"Vaca","Passaros","Borboletas","Peixes"};other.update(12,1,0);
   for(int j=0;j<ids.length;j++)for(int k=0;k<2;k++){
