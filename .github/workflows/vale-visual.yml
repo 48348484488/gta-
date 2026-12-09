@@ -26,8 +26,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git worktree add --detach "$RUNNER_TEMP/vale-before" 21aacae90cd1ccf415b217a002d91e9b0cad4690
-          git worktree add --detach "$RUNNER_TEMP/vale-after" 55d39b2e0e1967e58adcf76053f66bab92f606b8
+          git worktree add --detach "$RUNNER_TEMP/vale-before" 55d39b2e0e1967e58adcf76053f66bab92f606b8
+          git worktree add --detach "$RUNNER_TEMP/vale-after" 8e6997c08f1ba752e93cb9f89d6ef98262ac501d
           mkdir -p "$GITHUB_WORKSPACE/visual"
           for version in after before; do
             if [[ "$version" == before ]]; then cd "$RUNNER_TEMP/vale-before"; else cd "$RUNNER_TEMP/vale-after"; fi
@@ -40,6 +40,17 @@ jobs:
           marker='a=frame([-26,4.22,29]'
           assert marker in s
           exec(s[:s.index(marker)],globals())
+          assert hdr_ready and ao_ready,'HDR depth texture required for AO validation'
+          eye=[-29.35,3.97,4.05]
+          a=frame(eye,-.30,-.20,12,1,1,ao=False)
+          b=frame(eye,-.30,-.20,12,1,1,ao=True)
+          delta=a.astype(np.int16)-b.astype(np.int16)
+          changed=np.count_nonzero(np.any(delta!=0,axis=-1))
+          print('AO on/off changed pixels',changed,'mean darkening',float(delta.mean()))
+          assert changed>1000 and delta.mean()>0
+          assert delta.min()>=-2,'AO unexpectedly brightens pixels'
+          Image.fromarray(a).save(str(Path(os.environ['GITHUB_WORKSPACE'])/'visual'/(Path.cwd().name+'-ao-off.png')))
+          Image.fromarray(b).save(str(Path(os.environ['GITHUB_WORKSPACE'])/'visual'/(Path.cwd().name+'-ao-on.png')))
           for name,eye,yaw,pitch,mode in [('interior',[-29.35,3.97,4.05],-.30,-.20,1),('varanda',[-29.8,3.82,8.3],.12,-.24,1),('solo',[-26,4.22,29],.24,-.80,1),('banco',[-14.3,2.5,8.8],0.,-.38,1),('margem',[-14,3.45,6],1.02,-.40,4),('floresta',[-26,4.22,29],-.85,.16,1)]:
               Image.fromarray(frame(eye,yaw,pitch,12,1,mode)).save('build/'+name+'.png')
           first=frame([-14,3.45,6],.76,-.04,12,1,1)
@@ -75,6 +86,6 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: vale-mobile-brdf
+          name: vale-horizon-ao
           path: visual/
           if-no-files-found: error
