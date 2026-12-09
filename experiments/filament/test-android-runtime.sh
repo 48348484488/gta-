@@ -14,6 +14,9 @@ run_case(){
   for i in $(seq 1 60); do
     adb logcat -d -s ValeFilament:I > "$OUT/$name-progress.txt"
     if grep -q 'Initialization failed' "$OUT/$name-progress.txt"; then break; fi
+    if ! adb shell pidof dev.valepaz.experimental >/dev/null; then
+      echo "Application process exited during $name"; break
+    fi
     if grep -q FIRST_FRAME_COMPLETE "$OUT/$name-progress.txt" &&
        grep -Eq 'FPS.*submitted=([2-9]|[1-9][0-9]+)($|[^0-9])' "$OUT/$name-progress.txt"; then break; fi
     sleep 2
@@ -22,7 +25,10 @@ run_case(){
   adb exec-out screencap -p > "$OUT/$name.png"
   adb shell dumpsys meminfo dev.valepaz.experimental > "$OUT/$name-memory.txt"
   adb shell pidof dev.valepaz.experimental > "$OUT/$name-pid.txt" || true
-  test -s "$OUT/$name-pid.txt"
+  if ! test -s "$OUT/$name-pid.txt"; then
+    grep -E 'FATAL EXCEPTION|Fatal signal|Precondition|reason:|Initialization failed' "$OUT/$name-logcat.txt" | tail -30 || true
+    echo "Application failed in $name"; return 1
+  fi
   grep FIRST_FRAME_COMPLETE "$OUT/$name-progress.txt"
   grep -E 'FPS.*submitted=([2-9]|[1-9][0-9]+)($|[^0-9])' "$OUT/$name-progress.txt"
   ! grep -q 'Initialization failed' "$OUT/$name-progress.txt"
@@ -30,7 +36,10 @@ run_case(){
   grep -E "PERF fps=" "$OUT/$name-progress.txt"
   if [[ "$name" == day ]]; then grep -E 'FAUNA_UPLOAD count=[1-9][0-9]* updates=[1-9][0-9]*' "$OUT/$name-progress.txt"; fi
   if [[ "$name" == rain ]]; then grep -E 'RAIN_UPLOAD drops=[1-9][0-9]* updates=[1-9][0-9]*' "$OUT/$name-progress.txt"; else ! grep -q RAIN_UPLOAD "$OUT/$name-progress.txt"; fi
-  if [[ "$name" == lake ]]; then grep -E "REFLECTION_PASS.*updates=[1-9][0-9]*" "$OUT/$name-progress.txt"; fi
+  if [[ "$name" == lake ]]; then
+    grep -E 'REFLECTION_FORMAT color=RGBA8 depth=DEPTH(16|24|32F)' "$OUT/$name-progress.txt"
+    grep -E "REFLECTION_PASS.*updates=[1-9][0-9]*" "$OUT/$name-progress.txt"
+  fi
   if [[ "$name" == lake-no-reflection || "$name" == economy ]]; then ! grep -q REFLECTION_PASS "$OUT/$name-progress.txt"; fi
   /usr/bin/python3 - "$OUT/$name.png" <<'PY'
 from PIL import Image

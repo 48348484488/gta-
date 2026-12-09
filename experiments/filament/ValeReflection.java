@@ -11,9 +11,24 @@ final class ValeReflection implements AutoCloseable {
     private final double[] model=new double[16],reflected=new double[16],projection=new double[16],clipped=new double[16];
     private float last=-1,lastX,lastZ,lastYaw,lastPitch,lastY;
     private boolean enabled;private int updates;private int maxHz=15;
+    private final boolean supported;
+    private static Texture.InternalFormat depthFormat(Engine engine){
+        for(Texture.InternalFormat format:new Texture.InternalFormat[]{Texture.InternalFormat.DEPTH24,Texture.InternalFormat.DEPTH32F,Texture.InternalFormat.DEPTH16})
+            if(Texture.isTextureFormatSupported(engine,format))return format;
+        return null;
+    }
     void setRate(int hz){maxHz=Math.max(1,hz);}
     ValeReflection(Engine engine,Scene scene,ValeLake lake){
         this.engine=engine;this.lake=lake;
+        Texture.InternalFormat format=depthFormat(engine);
+        supported=format!=null&&Texture.isTextureFormatSupported(engine,Texture.InternalFormat.RGBA8);
+        if(!supported){
+            // Keep the analytic water shader and avoid any unsupported native allocation.
+            entity=0;camera=null;view=null;target=null;depth=null;color=null;
+            lake.enableReflection(false);
+            Log.w("ValeFilament","REFLECTION_UNSUPPORTED no compatible attachment formats");return;
+        }
+        Log.i("ValeFilament","REFLECTION_FORMAT color=RGBA8 depth="+format);
         entity=EntityManager.get().create();camera=engine.createCamera(entity);
         view=engine.createView();view.setScene(scene);view.setCamera(camera);view.setViewport(new Viewport(0,0,640,360));
         view.setPostProcessingEnabled(false);view.setShadowingEnabled(false);view.setFrontFaceWindingInverted(true);
@@ -21,7 +36,7 @@ final class ValeReflection implements AutoCloseable {
         color=new Texture.Builder().width(640).height(360).levels(1)
             .usage(Texture.Usage.COLOR_ATTACHMENT|Texture.Usage.SAMPLEABLE).format(Texture.InternalFormat.RGBA8).build(engine);
         depth=new Texture.Builder().width(640).height(360).levels(1)
-            .usage(Texture.Usage.DEPTH_ATTACHMENT).format(Texture.InternalFormat.DEPTH24).build(engine);
+            .usage(Texture.Usage.DEPTH_ATTACHMENT).format(format).build(engine);
         target=new RenderTarget.Builder().texture(RenderTarget.AttachmentPoint.COLOR,color)
             .texture(RenderTarget.AttachmentPoint.DEPTH,depth).build(engine);
         view.setRenderTarget(target);lake.bindReflection(color);
@@ -29,7 +44,7 @@ final class ValeReflection implements AutoCloseable {
     void invalidate(){last=-1;setEnabled(false);}
     private void setEnabled(boolean value){if(enabled!=value){enabled=value;lake.enableReflection(value);}}
     void render(Renderer renderer,Camera source,View.FogOptions fog,float t,float x,float y,float z,float yaw,float pitch,boolean allowed){
-        if(!allowed||!FilamentReflectionMath.visible(x,y,z,yaw)){invalidate();return;}
+        if(!supported||!allowed||!FilamentReflectionMath.visible(x,y,z,yaw)){invalidate();return;}
         float turn=(float)Math.abs(Math.IEEEremainder(yaw-lastYaw,2*Math.PI));
         boolean moving=Math.hypot(x-lastX,z-lastZ)>.025||Math.abs(y-lastY)>.025||turn>.006||Math.abs(pitch-lastPitch)>.006;
         float interval=1f/(moving?maxHz:Math.min(maxHz,8));
@@ -47,6 +62,7 @@ final class ValeReflection implements AutoCloseable {
         if(++updates==1||updates%60==0)Log.i("ValeFilament","REFLECTION_PASS size=640x360 updates="+updates);
     }
     @Override public void close(){
+        if(!supported)return;
         engine.destroyView(view);engine.destroyRenderTarget(target);
         engine.destroyTexture(color);engine.destroyTexture(depth);
         engine.destroyCameraComponent(entity);EntityManager.get().destroy(entity);
