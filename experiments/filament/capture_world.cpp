@@ -1,0 +1,112 @@
+// Experimental desktop Filament capture at the same first-person world cameras as EGL.
+// Uses the official SDK; does not replace the Android renderer.
+#include <filament/Engine.h>
+#include <filament/Renderer.h>
+#include <filament/SwapChain.h>
+#include <filament/View.h>
+#include <filament/Viewport.h>
+#include <filament/Camera.h>
+#include <filament/Scene.h>
+#include <filament/LightManager.h>
+#include <filament/IndirectLight.h>
+#include <filament/Skybox.h>
+#include <backend/PixelBufferDescriptor.h>
+#include <gltfio/AssetLoader.h>
+#include <gltfio/FilamentAsset.h>
+#include <gltfio/MaterialProvider.h>
+#include <gltfio/ResourceLoader.h>
+#include <gltfio/TextureProvider.h>
+#include <utils/EntityManager.h>
+#include <cmath>
+#include <fstream>
+#include <iostream>
+#include <iterator>
+#include <vector>
+#include <stdexcept>
+using namespace filament;
+using namespace filament::math;
+using namespace filament::gltfio;
+constexpr unsigned W=1120,H=630;
+static void capture(Engine* engine,Renderer* renderer,SwapChain* swap,View* view,const char* path){
+    // Allow shader compilation and view history to settle before synchronous readback.
+    unsigned rendered=0;
+    for(unsigned tries=0;tries<60&&rendered<6;tries++){
+        if(!renderer->beginFrame(swap))continue;
+        renderer->render(view);renderer->endFrame();engine->flushAndWait();rendered++;
+    }
+    if(rendered<6)throw std::runtime_error("Unable to warm up frame");
+    std::vector<uint8_t> pixels(W*H*4);
+    bool done=false;
+    for(unsigned tries=0;tries<60&&!done;tries++){
+        if(!renderer->beginFrame(swap))continue;
+        renderer->render(view);
+        renderer->readPixels(0,0,W,H,backend::PixelBufferDescriptor(pixels.data(),pixels.size(),backend::PixelDataFormat::RGBA,backend::PixelDataType::UBYTE));
+        renderer->endFrame();engine->flushAndWait();done=true;
+    }
+    if(!done)throw std::runtime_error("Unable to capture frame");
+    std::ofstream out(path,std::ios::binary);
+    out<<"P6\n"<<W<<" "<<H<<"\n255\n";
+    for(int y=H-1;y>=0;y--)for(unsigned x=0;x<W;x++)out.write(reinterpret_cast<char*>(pixels.data()+(y*W+x)*4),3);
+    if(!out)throw std::runtime_error("Screenshot write failed");
+    std::cout<<"Captured "<<path<<std::endl;
+}
+int main(int argc,char** argv){
+    if(argc!=2)return 2;
+    std::ifstream in(argv[1],std::ios::binary);
+    std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)),{});
+    if(bytes.empty())return 3;
+    Engine* engine=Engine::create(Engine::Backend::OPENGL);
+    if(!engine)return 4;
+    auto* swap=engine->createSwapChain(W,H,SwapChain::CONFIG_READABLE);
+    auto* renderer=engine->createRenderer();
+    auto* scene=engine->createScene();auto* view=engine->createView();
+    auto& em=utils::EntityManager::get();auto cameraEntity=em.create();
+    auto* camera=engine->createCamera(cameraEntity);
+    view->setScene(scene);view->setCamera(camera);view->setViewport({0,0,W,H});
+    camera->setProjection(57.0,double(W)/H,.22,360.,Camera::Fov::VERTICAL);
+    camera->setExposure(16.f,1.f/125.f,100.f);
+    auto* sky=Skybox::Builder().color({.18f,.27f,.42f,1.f}).build(*engine);
+    scene->setSkybox(sky);
+    // Controlled sun + constant diffuse ambient; the earlier HDRI viewer is a separate test.
+    float3 sh[1]={{.7f,.8f,1.f}};
+    auto* indirect=IndirectLight::Builder().irradiance(1,sh).intensity(10000.f).build(*engine);
+    scene->setIndirectLight(indirect);
+    auto sun=em.create();
+    LightManager::Builder(LightManager::Type::SUN).direction({-.45f,-.8f,-.35f}).color({1.f,.94f,.84f}).intensity(80000.f).castShadows(true).build(*engine,sun);
+    scene->addEntity(sun);
+    auto* materials=createJitShaderProvider(engine,false);
+    auto* decoder=createStbProvider(engine);
+    auto* loader=AssetLoader::create({engine,materials});
+    auto* asset=loader->createAsset(bytes.data(),uint32_t(bytes.size()));
+    if(!asset)throw std::runtime_error("GLB parse failed");
+    {
+        ResourceLoader resources({engine,argv[1],true});
+        resources.addTextureProvider("image/png",decoder);
+        if(!resources.loadResources(asset))throw std::runtime_error("GLB resource loading failed");
+        scene->addEntities(asset->getEntities(),asset->getEntityCount());
+        asset->releaseSourceData();
+        engine->flushAndWait();
+        View::BloomOptions bloom; bloom.enabled=true;view->setBloomOptions(bloom);
+        view->setPostProcessingEnabled(true);
+        view->setAntiAliasing(View::AntiAliasing::FXAA);
+        struct Pose{const char* name;double3 eye;double yaw,pitch;};
+        const Pose poses[]={{"vale",{-26,4.22,29},.24,-.105},{"cabana",{-29.8,3.82,8.3},.12,-.24},{"interior",{-29.35,3.97,4.05},-.30,-.20}};
+        for(auto const& p:poses){
+            double3 f={std::sin(p.yaw)*std::cos(p.pitch),std::sin(p.pitch),-std::cos(p.yaw)*std::cos(p.pitch)};
+            camera->lookAt(p.eye,p.eye+f,{0,1,0});
+            View::AmbientOcclusionOptions ao;ao.enabled=false;view->setAmbientOcclusionOptions(ao);
+            capture(engine,renderer,swap,view,(std::string(p.name)+"-off.ppm").c_str());
+            ao.enabled=true;view->setAmbientOcclusionOptions(ao);
+            capture(engine,renderer,swap,view,(std::string(p.name)+"-on.ppm").c_str());
+        }
+        scene->removeEntities(asset->getEntities(),asset->getEntityCount());
+        loader->destroyAsset(asset);
+    }
+    engine->flushAndWait();
+    AssetLoader::destroy(&loader);materials->destroyMaterials();delete materials;delete decoder;
+    scene->remove(sun);engine->destroy(sun);em.destroy(sun);
+    scene->setIndirectLight(nullptr);scene->setSkybox(nullptr);
+    engine->destroy(indirect);engine->destroy(sky);
+    engine->destroy(view);engine->destroy(scene);engine->destroyCameraComponent(cameraEntity);em.destroy(cameraEntity);
+    engine->destroy(renderer);engine->destroy(swap);Engine::destroy(&engine);
+}
