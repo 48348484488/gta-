@@ -1,4 +1,4 @@
-name: Vale - isolated Filament compatibility
+name: Vale - actual Filament desktop rendering
 on:
   push:
     branches: [vale-visual-lab]
@@ -36,22 +36,56 @@ jobs:
             if(report.issues.numErrors)process.exitCode=1;
           }).catch(e=>{console.error(e);process.exitCode=1;});
           JS
-      - name: Compile isolated Android bridge against pinned official Filament AARs
+      - name: Install Filament desktop distribution
+        shell: bash
         run: |
           set -euo pipefail
-          mkdir -p build/filament-sdk build/filament-classes
-          for name in filament gltfio; do
-            curl -fL --retry 3 "https://github.com/google/filament/releases/download/v1.56.0/${name}-v1.56.0-android.aar" -o "build/filament-sdk/$name.aar"
-            unzip -p "build/filament-sdk/$name.aar" classes.jar > "build/filament-sdk/$name.jar"
-          done
-          SDK="$(find "$ANDROID_HOME/platforms" -name android.jar | sort -V | tail -1)"
-          test -f "$SDK"
-          javac --release 8 -cp "$SDK:build/filament-sdk/filament.jar:build/filament-sdk/gltfio.jar" -d build/filament-classes experiments/filament/ValeFilamentWorld.java
-          ls -lh build/filament-sdk/*.aar
+          sudo apt-get install -y xvfb libgl1-mesa-dri libegl1 libvulkan1 mesa-vulkan-drivers libxrandr2 libxcursor1 libxi6 libxinerama1
+          curl -fL --retry 3 https://github.com/google/filament/releases/download/v1.56.0/filament-v1.56.0-linux.tgz -o "$RUNNER_TEMP/filament.tgz"
+          mkdir -p "$RUNNER_TEMP/filament"
+          tar -xzf "$RUNNER_TEMP/filament.tgz" -C "$RUNNER_TEMP/filament"
+          find "$RUNNER_TEMP/filament" -maxdepth 4 -type f -executable | head -n 80 || true
+          VIEWER="$(find "$RUNNER_TEMP/filament" -type f -name gltf_viewer -print -quit)"
+          test -n "$VIEWER"
+          echo "FILAMENT_VIEWER=$VIEWER" >> "$GITHUB_ENV"
+          ldd "$VIEWER"
+      - name: Render actual Vale GLB with official Filament viewer
+        shell: bash
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          SDL_AUDIODRIVER: dummy
+        run: |
+          set -euo pipefail
+          cd build/filament
+          curl -fL --retry 3 https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/kloofendal_48d_partly_cloudy_1k.hdr -o daylight.hdr
+          cat > batch.json <<'JSON'
+          [
+            {"name":"vale-baseline","base":{"view.postProcessingEnabled":true,"view.ssao.enabled":false,"view.bloom.enabled":false}},
+            {"name":"vale-filament-effects","base":{"view.postProcessingEnabled":true,"view.ssao.enabled":true,"view.bloom.enabled":true,"view.antiAliasing":"FXAA"}}
+          ]
+          JSON
+          xvfb-run -a -s "-screen 0 1280x720x24" timeout 240 "$FILAMENT_VIEWER" --api=opengl --headless --batch=batch.json --ibl=daylight.hdr --ubershader vale.glb 2>&1 | tee render.log
+          /usr/bin/python3 - <<'PY'
+          from PIL import Image
+          import numpy as np
+          from pathlib import Path
+          images=[p for p in Path('.').rglob('*') if p.is_file() and p.suffix.lower() in ('.ppm','.png')]
+          assert images,'Filament viewer produced no screenshot'
+          results=[]
+          for p in images:
+              im=Image.open(p).convert('RGB')
+              a=np.asarray(im)
+              print(p,im.size,'std',float(a.std()))
+              assert min(im.size)>=128 and a.std()>5
+              if p.suffix.lower()!='.png':im.save(p.with_suffix('.png'))
+              results.append(str(p))
+          assert len(results)>=2,'Expected both batch configurations'
+          print('Filament real screenshot PASS',results)
+          PY
       - uses: actions/upload-artifact@v4
         with:
-          name: vale-filament-static-prototype
+          name: vale-filament-rendered
           path: |
             build/filament/
-            build/filament-classes/
+
           if-no-files-found: error
