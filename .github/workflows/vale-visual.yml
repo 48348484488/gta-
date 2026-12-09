@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 8822e981a7a68992c84e23fc4b0b007eba838096
+          ref: 38d6417243d78b38b6eb21bc934d996997059a48
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -60,11 +60,11 @@ jobs:
           curl -fL --retry 3 https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/kloofendal_48d_partly_cloudy_1k.hdr -o daylight.hdr
           cat > batch.json <<'JSON'
           [
-            {"name":"warmup","base":{"view.postProcessingEnabled":true,"view.ssao.enabled":false,"view.bloom.enabled":false,"view.antiAliasing":"FXAA"}},
-            {"name":"baseline-warmup","base":{"view.postProcessingEnabled":true,"view.ssao.enabled":false,"view.bloom.enabled":false,"view.antiAliasing":"FXAA"}},
-            {"name":"vale-baseline","base":{"view.postProcessingEnabled":true,"view.ssao.enabled":false,"view.bloom.enabled":false,"view.antiAliasing":"FXAA"}},
-            {"name":"effects-warmup","base":{"view.postProcessingEnabled":true,"view.ssao.enabled":true,"view.bloom.enabled":true,"view.antiAliasing":"FXAA"}},
-            {"name":"vale-filament-effects","base":{"view.postProcessingEnabled":true,"view.ssao.enabled":true,"view.bloom.enabled":true,"view.antiAliasing":"FXAA"}}
+            {"name":"warmup","base":{"view.postProcessingEnabled":true,"view.ssao.enabled":true,"view.bloom.enabled":true,"view.antiAliasing":"FXAA"}},
+            {"name":"vale-baseline","base":{"view.postProcessingEnabled":true,"view.ssao.enabled":false,"view.bloom.enabled":true,"view.antiAliasing":"FXAA"}},
+            {"name":"vale-filament-effects","base":{"view.postProcessingEnabled":true,"view.ssao.enabled":true,"view.bloom.enabled":true,"view.antiAliasing":"FXAA"}},
+            {"name":"diagnostic-no-bloom","base":{"view.postProcessingEnabled":true,"view.ssao.enabled":true,"view.bloom.enabled":false,"view.antiAliasing":"FXAA"}},
+            {"name":"diagnostic-no-post","base":{"view.postProcessingEnabled":false,"view.ssao.enabled":false,"view.bloom.enabled":false}}
           ]
           JSON
           xvfb-run -a -s "-screen 0 1280x720x24" timeout 240 "$FILAMENT_VIEWER" --api=opengl --headless --batch=batch.json --ibl=daylight.hdr --ubershader vale.glb 2>&1 | tee render.log
@@ -98,13 +98,13 @@ jobs:
           assert report['changed_pixels']>100,'No effect visible'
           canvas=Image.new('RGB',(before.width*2,before.height+40),(20,22,24))
           canvas.paste(before,(0,40));canvas.paste(after,(before.width,40))
-          draw=ImageDraw.Draw(canvas);draw.text((12,12),'FILAMENT | efeitos desligados',fill='white');draw.text((before.width+12,12),'FILAMENT | SSAO + Bloom',fill='white')
+          draw=ImageDraw.Draw(canvas);draw.text((12,12),'FILAMENT | sem SSAO',fill='white');draw.text((before.width+12,12),'FILAMENT | com SSAO',fill='white')
           canvas.save('comparacao-filament.png')
           PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: vale-filament-rendered-v2
+          name: vale-filament-rendered-v3
           path: |
             build/filament/
 
