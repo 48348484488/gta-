@@ -98,9 +98,9 @@ final class Vegetation {
                 // Consume the exact old random sequence so unrelated vegetation is unchanged.
                 discardRock.clear();
                 clump(discardRock,rng,x,y+k*.13f,z,k,k*.49f,sz,7,2,tone,tone*.96f,tone*.86f);
-                m.implicit(x,y+k*.13f,z,k,k*.49f,sz,Mesh.ROCK,7,12,tone,tone*.96f,tone*.86f,i*.73);
+                m.implicit(x,Math.max(y+k*.28f,rootBase(x,z,k*.50f,.02f)+k*.34f),z,k,k*.49f,sz,Mesh.ROCK,7,12,tone,tone*.96f,tone*.86f,i*.73);
                 detailedRocks++;
-                if(Boolean.getBoolean("vale.visualRock"))System.out.println("implicit rock "+x+" "+(y+k*.13f)+" "+z+" "+k);
+                if(Boolean.getBoolean("vale.visualRock"))System.out.println("implicit rock "+x+" "+(y+k*.28f)+" "+z+" "+k);
             }else clump(m,rng,x,y+k*.13f,z,k,k*.49f,sz,7,2,tone,tone*.96f,tone*.86f);
         }
 
@@ -166,7 +166,7 @@ final class Vegetation {
         if(!reed){w*=.42f+.25f*patch;h*=.80f+.36f*patch;}
         m.wind(y,h,reed?.22f:.13f);
         float dx=(float)Math.cos(a),dz=(float)Math.sin(a);
-        float tx=x+dx*h*.47f,tz=z+dz*h*.47f,mx=x+dx*h*.13f,mz=z+dz*h*.13f,my=y+h*.60f;
+        float curl=.72f+.48f*patch;float tx=x+dx*h*.47f*curl-dz*h*.085f*(patch-.5f),tz=z+dz*h*.47f*curl+dx*h*.085f*(patch-.5f),mx=x+dx*h*.13f,mz=z+dz*h*.13f,my=y+h*.60f;
         float dry=reed?.15f:Math.max(0f,(patch-.62f)*2.3f);
         float r=(reed?.22f:.12f)+dry*.15f,b=(reed?.10f:.075f)+dry*.018f;
         g*=.89f+.13f*patch-dry*.15f;
@@ -349,7 +349,7 @@ final class Vegetation {
                 float k=rand(r,.90f,1.10f);
                 // Organic asymmetry for foliage only: leave rock footprints unchanged.
                 boolean foliage=green>red*1.35f&&green>blue*1.45f;
-                float lobes=foliage?1f+.13f*(float)Math.sin(a*3+yaw)+.075f*(float)Math.cos(a*5-yaw+j*.45f):1f;
+                float lobes=foliage?Mesh.crownRadius((float)Math.cos(a)*radius,height,(float)Math.sin(a)*radius,yaw):1f;
                 pts[j][i][0]=x+(float)Math.cos(a)*sx*radius*k*lobes;
                 pts[j][i][1]=y+sy*(height+rand(r,-.19f,.19f)+(foliage?.08f*(float)Math.sin(a*2+j*.7f):0f));
                 pts[j][i][2]=z+(float)Math.sin(a)*sz*radius*k*lobes;
