@@ -1,0 +1,23 @@
+[
+  {
+    "name": "object",
+    "astc_bytes": 118352,
+    "ktx2_bytes": 118544,
+    "gpu_bytes": 118336,
+    "payload_sha256": "bae9512f0a1177b2c2bb6dcb498ce8092ee89c7a42e490611f19ffa44638841b"
+  },
+  {
+    "name": "normal",
+    "astc_bytes": 262160,
+    "ktx2_bytes": 262352,
+    "gpu_bytes": 262144,
+    "payload_sha256": "6ffdd7fb73c58eb13c95bed6fdd8c354b504c848870aeaf1a7e34348e2051b17"
+  },
+  {
+    "name": "specular",
+    "astc_bytes": 16400,
+    "ktx2_bytes": 16592,
+    "gpu_bytes": 16384,
+    "payload_sha256": "94e9659b4703877812ddece2b140b4f15e7dc54e24fa7ab065a30e43a89c9d66"
+  }
+]
