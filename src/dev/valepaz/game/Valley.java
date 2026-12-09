@@ -15,8 +15,8 @@ final class Valley implements GLSurfaceView.Renderer,ObserverHud.Input {
     private int shadowFB, shadowRB, shadowProg, shPos, shFlex, shColor, shClock, shWind, shLight, wClip, shConifer;
     private int reflectionFB, reflectionRB, reflectionTex, reflectionW, reflectionH;
     private boolean shadowReady, reflectionReady;
-    private boolean hdrSupported,hdrReady;
-    private int hdrFB,hdrRB,hdrTex,hdrW,hdrH,toneProg,tonePos,toneSampler,wHdr;
+    private boolean hdrSupported,hdrReady,aoReady;
+    private int hdrFB,hdrRB,hdrTex,hdrDepth,hdrW,hdrH,toneProg,tonePos,toneSampler,wHdr,toneDepth,toneAO,toneTexel,toneProjection;
     private float shadowAt=-100, shadowX,shadowZ;
     private final Ambience audio;
     private final AssetPack assets;
@@ -127,7 +127,13 @@ final class Valley implements GLSurfaceView.Renderer,ObserverHud.Input {
       +"float lowSun=(1.-smoothstep(.12,.65,sun.y))*daylight*(1.-rain);sky=mix(sky,vec3(.91,.65,.43),lowSun*(1.-smoothstep(.0,.38,height))*(.35+.48*pow(sd,4.)));vec3 cloudColor=mix(vec3(.77,.80,.81),vec3(.98,.97,.91),smoothstep(.56,.83,cloud));cloudColor=mix(cloudColor,vec3(1.,.76,.51),lowSun*(.45+.45*pow(sd,3.)));sky=mix(sky,mix(vec3(.06,.08,.14),mix(cloudColor,vec3(.29,.34,.39),rain),daylight),mask);"
       +"float birds=0.;float travel=fract(time*.007);vec2 bp=vec2(atan(ray.x,-ray.z),ray.y);for(int i=0;i<5;i++){float j=float(i);vec2 q=bp-vec2(-.85+travel*2.0-j*.035,.20+sin(j*2.4)*.021+sin(time*.2)*.014);float wing=abs(q.x);float arch=wing*(.40+.25*sin(time*7.+j));float line=1.-smoothstep(.0013,.003,abs(q.y-arch));birds=max(birds,line*(1.-smoothstep(.008,.014,wing)));}sky=mix(sky,vec3(.12,.16,.17),birds*daylight*(1.-rain)*smoothstep(0.,.06,travel)*(1.-smoothstep(.94,1.,travel)));gl_FragColor=vec4(sky,1.);}";
     static final String TONE_F=
-      "precision mediump float;varying mediump vec2 uv;uniform sampler2D scene;void main(){vec3 c=max(vec3(0.),texture2D(scene,uv*.5+.5).rgb);float p=max(c.r,max(c.g,c.b));float s=max(0.,p-.72);float m=min(p,.72)+s/(1.+s/.28);gl_FragColor=vec4(c*m/max(.0001,p),1.);}";
+      "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n"
+      +"varying mediump vec2 uv;uniform sampler2D scene,sceneDepth;uniform float aoEnabled;uniform vec2 texel,projectionScale;"
+      +"float linearDepth(vec2 st){float d=texture2D(sceneDepth,clamp(st,texel*.5,1.-texel*.5)).r;return .22/(1.-d*(1.-.22/360.));}"
+      +"vec3 viewPoint(vec2 st,float z){return vec3((st*2.-1.)*projectionScale*z,-z);}"
+      +"float tapAO(vec2 st,vec3 p,vec3 n,float z){if(st.x<0.||st.x>1.||st.y<0.||st.y>1.)return 0.;float qz=linearDepth(st);vec3 delta=viewPoint(st,qz)-p;float d=length(delta);return max(0.,dot(n,delta)/max(.001,d)-.12)*(1.-smoothstep(.20,1.15,d))*smoothstep(.025,.09,d);}"
+      +"float contactAO(vec2 st){float z=linearDepth(st);if(z>36.||z<.25)return 1.;vec3 p=viewPoint(st,z);vec2 x=vec2(texel.x,0.),y=vec2(0.,texel.y);vec3 a=viewPoint(st+x,linearDepth(st+x))-p,b=p-viewPoint(st-x,linearDepth(st-x)),c=viewPoint(st+y,linearDepth(st+y))-p,d=p-viewPoint(st-y,linearDepth(st-y));vec3 dx=length(a)<length(b)?a:b,dy=length(c)<length(d)?c:d;vec3 n=cross(dx,dy);float nl=length(n);if(nl<.000001)return 1.;n/=nl;float r=clamp(.65/(2.*projectionScale.y*z*texel.y),3.,22.);vec2 u=texel*r;float o=0.;o+=tapAO(st+vec2(u.x,0.),p,n,z);o+=tapAO(st-vec2(u.x,0.),p,n,z);o+=tapAO(st+vec2(0.,u.y),p,n,z);o+=tapAO(st-vec2(0.,u.y),p,n,z);o+=tapAO(st+u*.7071,p,n,z);o+=tapAO(st-u*.7071,p,n,z);o+=tapAO(st+vec2(u.x,-u.y)*.7071,p,n,z);o+=tapAO(st+vec2(-u.x,u.y)*.7071,p,n,z);return 1.-clamp(o*.19,0.,.36)*(1.-smoothstep(18.,36.,z));}"
+      +"void main(){vec2 st=uv*.5+.5;vec3 c=max(vec3(0.),texture2D(scene,st).rgb);if(aoEnabled>.5)c*=contactAO(st);float p=max(c.r,max(c.g,c.b));float s=max(0.,p-.72);float m=min(p,.72)+s/(1.+s/.28);gl_FragColor=vec4(c*m/max(.0001,p),1.);}";
     static final String RAIN_F=
       "precision mediump float;varying mediump vec2 uv;uniform float time,rain,wind,aspect,daylight;"
       +"float hash(vec2 p){return fract(sin(dot(mod(p,97.),vec2(23.31,61.7)))*175.7);}"
@@ -186,12 +192,12 @@ final class Valley implements GLSurfaceView.Renderer,ObserverHud.Input {
     }
     @Override public void onSurfaceCreated(GL10 gl,EGLConfig cfg){
         String extensions=GLES20.glGetString(GLES20.GL_EXTENSIONS);
-        hdrSupported=extensions!=null&&extensions.contains("GL_OES_texture_half_float")&&(extensions.contains("GL_EXT_color_buffer_half_float")||extensions.contains("GL_EXT_color_buffer_float"));hdrFB=hdrRB=hdrTex=0;hdrReady=false;
+        hdrSupported=extensions!=null&&extensions.contains("GL_OES_texture_half_float")&&(extensions.contains("GL_EXT_color_buffer_half_float")||extensions.contains("GL_EXT_color_buffer_float"));hdrFB=hdrRB=hdrTex=hdrDepth=0;hdrReady=aoReady=false;
         boolean derivatives=extensions!=null&&(" "+extensions+" ").contains(" GL_OES_standard_derivatives ");
         try{worldProg=program(derivatives?RELIEF_VERTEX_PREFIX+WORLD_V:WORLD_V,derivatives?RELIEF_PREFIX+WORLD_F:WORLD_F);}catch(IllegalStateException error){if(!derivatives)throw error;Log.w("ValeBruma","Relief fallback",error);worldProg=program(WORLD_V,WORLD_F);}skyProg=program(SKY_V,SKY_F);rainProg=program(SKY_V,RAIN_F);rainPos=GLES20.glGetAttribLocation(rainProg,"pos");wFlex=GLES20.glGetAttribLocation(worldProg,"flex");wClock=uniform(worldProg,"clock");wWind=uniform(worldProg,"wind");cacheEnvironment(worldProg,worldEnv);cacheEnvironment(skyProg,skyEnv);rTime=uniform(rainProg,"time");rRain=uniform(rainProg,"rain");rWind=uniform(rainProg,"wind");rAspect=uniform(rainProg,"aspect");rDay=uniform(rainProg,"daylight");
         wPos=GLES20.glGetAttribLocation(worldProg,"pos");wCol=GLES20.glGetAttribLocation(worldProg,"rgb");
         wVP=uniform(worldProg,"vp");wLight=uniform(worldProg,"light");wLightNear=uniform(worldProg,"lightNear");wEye=uniform(worldProg,"eye");wMat=uniform(worldProg,"material");
-        toneProg=program(SKY_V,TONE_F);tonePos=GLES20.glGetAttribLocation(toneProg,"pos");toneSampler=uniform(toneProg,"scene");wHdr=uniform(worldProg,"hdrOutput");wTex=uniform(worldProg,"detail");wObject=uniform(worldProg,"objectAtlas");wNormal=uniform(worldProg,"normalAtlas");wConifer=uniform(worldProg,"coniferAtlas");irradiance=assets.irradiance();wHasSpecular=uniform(worldProg,"hasSpecular");wSpecular=uniform(worldProg,"specularAtlas");wHasIrradiance=uniform(worldProg,"hasIrradiance");String[] directions={"PX","NX","PY","NY","PZ","NZ"};for(int i=0;i<6;i++)wIrradiance[i]=uniform(worldProg,"irradiance"+directions[i]);wShadow=uniform(worldProg,"shadow");wUseShadow=uniform(worldProg,"shadowEnabled");wClip=uniform(worldProg,"clipWater");
+        toneProg=program(SKY_V,TONE_F);tonePos=GLES20.glGetAttribLocation(toneProg,"pos");toneSampler=uniform(toneProg,"scene");toneDepth=uniform(toneProg,"sceneDepth");toneAO=uniform(toneProg,"aoEnabled");toneTexel=uniform(toneProg,"texel");toneProjection=uniform(toneProg,"projectionScale");wHdr=uniform(worldProg,"hdrOutput");wTex=uniform(worldProg,"detail");wObject=uniform(worldProg,"objectAtlas");wNormal=uniform(worldProg,"normalAtlas");wConifer=uniform(worldProg,"coniferAtlas");irradiance=assets.irradiance();wHasSpecular=uniform(worldProg,"hasSpecular");wSpecular=uniform(worldProg,"specularAtlas");wHasIrradiance=uniform(worldProg,"hasIrradiance");String[] directions={"PX","NX","PY","NY","PZ","NZ"};for(int i=0;i<6;i++)wIrradiance[i]=uniform(worldProg,"irradiance"+directions[i]);wShadow=uniform(worldProg,"shadow");wUseShadow=uniform(worldProg,"shadowEnabled");wClip=uniform(worldProg,"clipWater");
         sPos=GLES20.glGetAttribLocation(skyProg,"pos");sLook=uniform(skyProg,"look");sRight=uniform(skyProg,"side");sUp=uniform(skyProg,"up");sScale=uniform(skyProg,"scale");sTime=uniform(skyProg,"time");
         GLES20.glGenBuffers(5,world,0);
         int[] faunaId={0};GLES20.glGenBuffers(1,faunaId,0);faunaBuffer=faunaId[0];
@@ -271,7 +277,8 @@ final class Valley implements GLSurfaceView.Renderer,ObserverHud.Input {
         int[] id={hdrFB};if(hdrFB!=0)GLES20.glDeleteFramebuffers(1,id,0);
         id[0]=hdrRB;if(hdrRB!=0)GLES20.glDeleteRenderbuffers(1,id,0);
         id[0]=hdrTex;if(hdrTex!=0)GLES20.glDeleteTextures(1,id,0);
-        hdrFB=hdrRB=hdrTex=0;hdrReady=false;
+        id[0]=hdrDepth;if(hdrDepth!=0)GLES20.glDeleteTextures(1,id,0);
+        hdrFB=hdrRB=hdrTex=hdrDepth=0;hdrReady=aoReady=false;
     }
     private void initHDR(){
         releaseHDR();if(!hdrSupported)return;
@@ -290,13 +297,33 @@ final class Valley implements GLSurfaceView.Renderer,ObserverHud.Input {
         int status=GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER),error=GLES20.glGetError();
         hdrReady=status==GLES20.GL_FRAMEBUFFER_COMPLETE&&error==GLES20.GL_NO_ERROR;
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,0);GLES20.glBindRenderbuffer(GLES20.GL_RENDERBUFFER,0);
-        if(!hdrReady)releaseHDR();
+        if(!hdrReady)releaseHDR();else if(extensions!=null&&extensions.contains("GL_OES_depth_texture")&&fragmentHighp())initAODepth();
         Log.i("ValeBruma","HDR half-float enabled="+hdrReady+" "+hdrW+"x"+hdrH);
+    }
+    private static boolean fragmentHighp(){
+        int[] range=new int[2],precision=new int[1];
+        GLES20.glGetShaderPrecisionFormat(GLES20.GL_FRAGMENT_SHADER,GLES20.GL_HIGH_FLOAT,range,0,precision,0);
+        return precision[0]>0;
+    }
+    private void initAODepth(){
+        // Use the existing HDR depth attachment as a texture instead of an extra geometry pass.
+        int[] id={0};GLES20.glGenTextures(1,id,0);hdrDepth=id[0];GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,hdrDepth);
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MIN_FILTER,GLES20.GL_NEAREST);GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MAG_FILTER,GLES20.GL_NEAREST);
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_WRAP_S,GLES20.GL_CLAMP_TO_EDGE);GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_WRAP_T,GLES20.GL_CLAMP_TO_EDGE);
+        GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D,0,GLES20.GL_DEPTH_COMPONENT,hdrW,hdrH,0,GLES20.GL_DEPTH_COMPONENT,GLES20.GL_UNSIGNED_SHORT,null);
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,hdrFB);
+        GLES20.glFramebufferTexture2D(GLES20.GL_FRAMEBUFFER,GLES20.GL_DEPTH_ATTACHMENT,GLES20.GL_TEXTURE_2D,hdrDepth,0);
+        int status=GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER),error=GLES20.glGetError();
+        aoReady=status==GLES20.GL_FRAMEBUFFER_COMPLETE&&error==GLES20.GL_NO_ERROR;
+        if(aoReady){id[0]=hdrRB;GLES20.glDeleteRenderbuffers(1,id,0);hdrRB=0;}
+        else{GLES20.glFramebufferRenderbuffer(GLES20.GL_FRAMEBUFFER,GLES20.GL_DEPTH_ATTACHMENT,GLES20.GL_RENDERBUFFER,hdrRB);id[0]=hdrDepth;GLES20.glDeleteTextures(1,id,0);hdrDepth=0;}
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,0);
+        Log.i("ValeBruma","Screen-space contact AO enabled="+aoReady);
     }
     private void presentHDR(){
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,0);GLES20.glViewport(0,0,width,height);
         GLES20.glDisable(GLES20.GL_DEPTH_TEST);GLES20.glDepthMask(false);GLES20.glDisable(GLES20.GL_BLEND);
-        GLES20.glUseProgram(toneProg);GLES20.glActiveTexture(GLES20.GL_TEXTURE0);GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,hdrTex);GLES20.glUniform1i(toneSampler,0);
+        GLES20.glUseProgram(toneProg);GLES20.glActiveTexture(GLES20.GL_TEXTURE0);GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,hdrTex);GLES20.glUniform1i(toneSampler,0);GLES20.glActiveTexture(GLES20.GL_TEXTURE1);GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,aoReady?hdrDepth:hdrTex);GLES20.glUniform1i(toneDepth,1);GLES20.glUniform1f(toneAO,aoReady?1:0);GLES20.glUniform2f(toneTexel,1f/hdrW,1f/hdrH);GLES20.glUniform2f(toneProjection,.543f*aspect,.543f);GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER,0);skyVertices.position(0);GLES20.glEnableVertexAttribArray(tonePos);GLES20.glVertexAttribPointer(tonePos,2,GLES20.GL_FLOAT,false,0,skyVertices);
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP,0,4);GLES20.glDisableVertexAttribArray(tonePos);GLES20.glDepthMask(true);GLES20.glEnable(GLES20.GL_DEPTH_TEST);
     }
