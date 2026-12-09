@@ -13,7 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: fe124f7ccd72946dca221f5ab3000963d2a4aa1c
+          ref: 4e9a067e6e7e22a4d20692dde25ef5d9bc8fd7c1
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -24,7 +24,7 @@ jobs:
           sudo apt-get install -y python3-numpy python3-pil
           mkdir -p build/host build/filament
           javac -d build/host src/dev/valepaz/game/{Mesh,AssetPack,Terrain,Vegetation,Cabin,Climate,SurfaceDetail,SceneChunks,Waterfall,Fauna}.java tests/ExportValley.java
-          java -Dvale.verifyIndexed=true -cp build/host dev.valepaz.game.ExportValley build/host
+          java -Dvale.verifyIndexed=true -Dvale.interactiveDoor=true -cp build/host dev.valepaz.game.ExportValley build/host
           /usr/bin/python3 tools/export_filament_glb.py
       - name: Compile and sign separate Android test application
         run: |
