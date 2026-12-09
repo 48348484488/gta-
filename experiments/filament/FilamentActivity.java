@@ -36,6 +36,8 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
     private float lastClimate=-1;
     private boolean resumed,posted;
     private int width,height,frames;
+    private long submittedFrames;
+    private boolean ready,firstFrameComplete;
     private long start,windowStart;
     private float yaw=.24f,pitch=-.105f,lastX,lastY;
     private final double[] eye={-26,4.22,29};
@@ -99,6 +101,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
             Engine.Backend selected="opengl".equals(backend)?Engine.Backend.OPENGL:Engine.Backend.VULKAN;
             android.util.Log.i("ValeFilament","Requested backend "+selected);
             engine=Engine.create(selected);
+            android.util.Log.i("ValeFilament","Engine created: "+selected);
             renderer=engine.createRenderer();view=engine.createView();scene=engine.createScene();
             cameraEntity=EntityManager.get().create();camera=engine.createCamera(cameraEntity);
             camera.setExposure(16,1f/125,100);
@@ -125,6 +128,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
                 while((n=in.read(buffer))!=-1)data.put(buffer,0,n);
                 if(data.position()!=size)throw new IllegalStateException("Truncated GLB");
                 data.flip();world=new ValeFilamentWorld(engine,scene);world.load(data);
+                android.util.Log.i("ValeFilament","World loaded: "+world.renderableCount()+" renderables, "+size+" GLB bytes");
             }
             try(InputStream in=getAssets().open("lake.filamat")){
                 java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();
@@ -132,8 +136,10 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
                 while((n=in.read(buffer))!=-1){bytes.write(buffer,0,n);if(bytes.size()>8*1024*1024)throw new IllegalStateException("Lake material too large");}
                 ByteBuffer payload=ByteBuffer.allocateDirect(bytes.size());payload.put(bytes.toByteArray()).flip();
                 lake=new ValeLake(engine,scene,payload);
+                android.util.Log.i("ValeFilament","Lake material loaded");
             }
             start=windowStart=SystemClock.elapsedRealtime();
+            ready=true;
             surface.getHolder().addCallback(this);
             surface.setOnTouchListener((v,event)->{
                 if(event.getActionMasked()==MotionEvent.ACTION_DOWN){lastX=event.getX();lastY=event.getY();return true;}
@@ -150,8 +156,8 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
             status.setText("Falha Filament: "+error.toString());
         }
     }
-    private void schedule(){if(resumed&&swap!=null&&world!=null&&width>0&&height>0&&!posted){posted=true;Choreographer.getInstance().postFrameCallback(this);}}
-    @Override public void surfaceCreated(SurfaceHolder h){if(engine!=null&&world!=null){swap=engine.createSwapChain(h.getSurface());schedule();}}
+    private void schedule(){if(ready&&resumed&&swap!=null&&world!=null&&width>0&&height>0&&!posted){posted=true;Choreographer.getInstance().postFrameCallback(this);}}
+    @Override public void surfaceCreated(SurfaceHolder h){if(ready&&engine!=null&&world!=null){swap=engine.createSwapChain(h.getSurface());firstFrameComplete=false;android.util.Log.i("ValeFilament","Swap chain created");schedule();}}
     @Override public void surfaceChanged(SurfaceHolder h,int format,int w,int hgt){
         width=w;height=hgt;
         if(view!=null&&w>0&&hgt>0){view.setViewport(new Viewport(0,0,w,hgt));camera.setProjection(57,(double)w/hgt,.22,360,Camera.Fov.VERTICAL);}
@@ -163,24 +169,32 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
     }
     @Override public void doFrame(long nanos){
         posted=false;
-        if(!resumed||swap==null||world==null)return;
+        if(!ready||!resumed||swap==null||world==null)return;
         long now=SystemClock.elapsedRealtime();
         double c=Math.cos(pitch);
         camera.lookAt(eye[0],eye[1],eye[2],eye[0]+Math.sin(yaw)*c,eye[1]+Math.sin(pitch),eye[2]-Math.cos(yaw)*c,0,1,0);
         float seconds=(now-start)/1000f;
         world.updateWind(seconds,applyClimate(seconds));
-        if(renderer.beginFrame(swap,nanos)){renderer.render(view);renderer.endFrame();frames++;}
+        if(renderer.beginFrame(swap,nanos)){
+            renderer.render(view);renderer.endFrame();frames++;submittedFrames++;
+            if(!firstFrameComplete){
+                engine.flushAndWait();firstFrameComplete=true;
+                android.util.Log.i("ValeFilament","FIRST_FRAME_COMPLETE "+width+"x"+height+" submitted="+submittedFrames);
+                windowStart=SystemClock.elapsedRealtime();frames=0;
+            }
+        }
+        now=SystemClock.elapsedRealtime();
         if(now-windowStart>=2000){
             status.setText(String.format(java.util.Locale.US,"Filament | %.1f FPS | %d x %d",frames*1000.0/(now-windowStart),width,height));
-            android.util.Log.i("ValeFilament",status.getText().toString());
+            android.util.Log.i("ValeFilament",status.getText().toString()+" submitted="+submittedFrames);
             frames=0;windowStart=now;
         }
         schedule();
     }
-    @Override protected void onResume(){super.onResume();resumed=true;schedule();}
+    @Override protected void onResume(){super.onResume();resumed=true;frames=0;windowStart=SystemClock.elapsedRealtime();schedule();}
     @Override protected void onPause(){resumed=false;if(posted){Choreographer.getInstance().removeFrameCallback(this);posted=false;}super.onPause();}
     @Override protected void onDestroy(){
-        resumed=false;if(posted){Choreographer.getInstance().removeFrameCallback(this);posted=false;}
+        ready=false;resumed=false;if(posted){Choreographer.getInstance().removeFrameCallback(this);posted=false;}
         if(engine!=null){
             if(swap!=null){engine.destroySwapChain(swap);swap=null;}
             engine.flushAndWait();
