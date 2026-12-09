@@ -21,7 +21,19 @@ public final class ExportValley {
             Mesh m=new Mesh();
             if(i==0)Terrain.build(m);else if(i==1){m=new Mesh(fine);Vegetation.build(m,assets!=null&&assets.uvAvailable(),assets!=null&&assets.conifersAvailable());}else if(i==2)Cabin.build(m,assets);else if(i==3)m=fine;else Waterfall.build(m);
             ByteBuffer out=ByteBuffer.allocate(m.size()*28).order(ByteOrder.LITTLE_ENDIAN);
-            SceneChunks chunks=new SceneChunks(m.buffer(),i==3?8f:32f);StringBuilder bounds=new StringBuilder();for(SceneChunks.Part p:chunks.parts)bounds.append(p.first+","+p.count+","+p.minX+","+p.minY+","+p.minZ+","+p.maxX+","+p.maxY+","+p.maxZ+"\n");Files.write(Paths.get(args[0],"chunks"+i+".csv"),bounds.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));FloatBuffer f=chunks.data;while(f.hasRemaining()){float v=f.get();if(!Float.isFinite(v))throw new AssertionError(i);out.putFloat(v);}
+            SceneChunks chunks=new SceneChunks(m.buffer(),i==3?8f:32f);StringBuilder bounds=new StringBuilder();for(SceneChunks.Part p:chunks.parts)bounds.append(p.first+","+p.count+","+p.minX+","+p.minY+","+p.minZ+","+p.maxX+","+p.maxY+","+p.maxZ+"\n");Files.write(Paths.get(args[0],"chunks"+i+".csv"),bounds.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));if(Boolean.getBoolean("vale.verifyIndexed")){
+                if(assets==null)throw new AssertionError("Assets disabled");
+                AssetPack.Indexed packed=assets.indexed(i,chunks);
+                if(packed==null)throw new AssertionError("Indexed asset rejected: "+i);
+                System.out.println("Indexed runtime loader PASS "+i+" bytes "+(packed.vertices.remaining()+packed.indices.remaining()));
+                byte[] bad=Files.readAllBytes(Paths.get("assets/geometry/mesh"+i+".vmi"));bad[bad.length-1]^=1;
+                AssetPack corrupt=new AssetPack(p->new ByteArrayInputStream(bad));
+                if(corrupt.indexed(i,chunks)!=null)throw new AssertionError("Corrupt geometry accepted");
+                float old=chunks.data.get(0);chunks.data.put(0,old+1);
+                if(assets.indexed(i,chunks)!=null)throw new AssertionError("Stale geometry accepted");
+                chunks.data.put(0,old);
+            }
+            FloatBuffer f=chunks.data;while(f.hasRemaining()){float v=f.get();if(!Float.isFinite(v))throw new AssertionError(i);out.putFloat(v);}
             Files.write(Paths.get(args[0],"mesh"+i+".bin"),out.array());System.out.println("mesh "+i+" "+m.size()+" vertices");
         }
     }
