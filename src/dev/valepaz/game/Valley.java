@@ -20,7 +20,13 @@ final class Valley implements GLSurfaceView.Renderer,ObserverHud.Input {
     private final AssetPack assets;
     private final Water water=new Water();
     private final Fauna fauna=new Fauna();
-    private int faunaBuffer,faunaCount;
+    private int faunaBuffer,faunaCount,doorBuffer,doorCount;
+    private FloatBuffer doorSource,doorVertices;
+    private float doorOpen=1f,doorTarget=1f,uploadedDoor=-1;
+    private boolean nextInteraction,seated;
+    private float standX,standZ;
+    private volatile int interaction;
+    private static final int DOOR=1, PORCH_SEAT=2, INSIDE_SEAT=3, STAND=4;
     private final Climate climate=new Climate();
     private volatile int climatePreset;
     private int rainProg,rainPos,wFlex,wClock,wWind,rTime,rRain,rWind,rAspect;
@@ -48,6 +54,9 @@ final class Valley implements GLSurfaceView.Renderer,ObserverHud.Input {
     @Override public synchronized void move(float s,float f){lat=s;fwd=f;}
     @Override public synchronized void look(float dx,float dy){dragX+=dx;dragY+=dy;}
     @Override public synchronized void spot(){nextSpot=true;}
+    @Override public synchronized void interact(){nextInteraction=true;}
+    @Override public String interactionLabel(){switch(interaction){case DOOR:return doorTargetLabel;case PORCH_SEAT:case INSIDE_SEAT:return "Sentar";case STAND:return "Levantar";default:return "";}}
+    private volatile String doorTargetLabel="Fechar porta";
     @Override public void sound(){audio.toggle();}
     void resume(){resumed=true;}
     @Override public void climate(int mode){climatePreset=mode;}
@@ -180,10 +189,38 @@ final class Valley implements GLSurfaceView.Renderer,ObserverHud.Input {
         int[] faunaId={0};GLES20.glGenBuffers(1,faunaId,0);faunaBuffer=faunaId[0];
         Mesh m=new Mesh();Terrain.build(m);mesh(0,m);
         Mesh fine=new Mesh();m=new Mesh(fine);Vegetation.build(m,assets.uvAvailable());mesh(1,m);mesh(3,fine);
-        m=new Mesh();Cabin.build(m,assets);mesh(2,m);
+        m=new Mesh();Cabin.buildInteractive(m,assets);mesh(2,m);
+        initDoor();
         m=new Mesh();Waterfall.build(m);mesh(4,m);
         detail=detailTex();objectTex=texture(AssetPack.UV_SIZE,assets.uvAtlasOrDefault(),false);GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MAG_FILTER,GLES20.GL_LINEAR);GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MIN_FILTER,GLES20.GL_LINEAR);normalTex=texture(AssetPack.UV_SIZE,assets.normalAtlasOrDefault(),false);GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MAG_FILTER,GLES20.GL_LINEAR);GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MIN_FILTER,GLES20.GL_LINEAR);initShadow();water.init();reflectionFB=reflectionRB=reflectionTex=0;reflectionReady=false;last=0;
         Log.i("ValeBruma","VALE_3D pronto shadow="+cast+" verts="+(vertices[0]+vertices[1]+vertices[2]+vertices[3]+vertices[4]));
+    }
+    private void initDoor(){
+        Mesh door=Cabin.doorMesh();doorCount=door.size();doorSource=door.buffer();
+        doorVertices=ByteBuffer.allocateDirect(doorCount*28).order(ByteOrder.nativeOrder()).asFloatBuffer();
+        int[] id={0};GLES20.glGenBuffers(1,id,0);doorBuffer=id[0];uploadedDoor=-1;
+        uploadDoor();
+    }
+    private void uploadDoor(){
+        if(uploadedDoor==doorOpen)return;
+        double angle=(doorOpen-1)*Math.PI*.5;
+        float c=(float)Math.cos(angle),sn=(float)Math.sin(angle);
+        doorSource.position(0);doorVertices.clear();
+        while(doorSource.hasRemaining()){
+            float px=doorSource.get()-Cabin.HINGE_X,py=doorSource.get(),pz=doorSource.get()-Cabin.HINGE_Z;
+            doorVertices.put(Cabin.HINGE_X+px*c-pz*sn).put(py).put(Cabin.HINGE_Z+px*sn+pz*c);
+            for(int k=0;k<4;k++)doorVertices.put(doorSource.get());
+        }
+        doorVertices.flip();GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER,doorBuffer);
+        GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER,doorCount*28,doorVertices,GLES20.GL_DYNAMIC_DRAW);
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER,0);uploadedDoor=doorOpen;
+    }
+    private void drawDoor(int pos,int color,int flex){
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER,doorBuffer);
+        GLES20.glVertexAttribPointer(pos,3,GLES20.GL_FLOAT,false,28,0);
+        GLES20.glVertexAttribPointer(color,3,GLES20.GL_FLOAT,false,28,12);
+        GLES20.glVertexAttribPointer(flex,1,GLES20.GL_FLOAT,false,28,24);
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLES,0,doorCount);
     }
     private void initShadow(){
         int[] fb={0},rb={0};GLES20.glGenFramebuffers(1,fb,0);GLES20.glGenRenderbuffers(1,rb,0);
@@ -212,6 +249,7 @@ final class Valley implements GLSurfaceView.Renderer,ObserverHud.Input {
         GLES20.glEnable(GLES20.GL_POLYGON_OFFSET_FILL);GLES20.glPolygonOffset(1.5f,3f);
         GLES20.glEnableVertexAttribArray(shPos);GLES20.glEnableVertexAttribArray(shFlex);GLES20.glEnableVertexAttribArray(shColor);
         for(int i=0;i<4;i++){GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER,world[i]);GLES20.glVertexAttribPointer(shPos,3,GLES20.GL_FLOAT,false,28,0);GLES20.glVertexAttribPointer(shFlex,1,GLES20.GL_FLOAT,false,28,24);GLES20.glVertexAttribPointer(shColor,3,GLES20.GL_FLOAT,false,28,12);drawVisible(i,light);}
+        drawDoor(shPos,shColor,shFlex);
         GLES20.glDisable(GLES20.GL_POLYGON_OFFSET_FILL);GLES20.glDisableVertexAttribArray(shPos);GLES20.glDisableVertexAttribArray(shFlex);GLES20.glDisableVertexAttribArray(shColor);GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER,0);
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,0);shadowReady=true;
     }
@@ -240,8 +278,9 @@ final class Valley implements GLSurfaceView.Renderer,ObserverHud.Input {
     }
     // Preserve the open cabin route; only reject entry into deeper water.
     // If a spawn is already in water, allow movement toward shallower ground.
-    private static boolean walkingAllowed(float fromX,float fromZ,float toX,float toZ){
-        if(!Cabin.walkable(toX,toZ))return false;
+    private boolean walkingAllowed(float fromX,float fromZ,float toX,float toZ){
+        if(!Cabin.walkable(toX,toZ,doorOpen))return false;
+        if(Math.hypot(toX+31.39f,toZ-6.12f)<.42f)return false;
         float next=Terrain.surface(toX,toZ);
         return next>=WATER_LIMIT||next>Terrain.surface(fromX,fromZ);
     }
@@ -259,10 +298,44 @@ final class Valley implements GLSurfaceView.Renderer,ObserverHud.Input {
         if(Terrain.pathDistance(x,z)<.85f||Terrain.radius(x,z)<1.12f)return Ambience.STEP_EARTH;
         return Ambience.STEP_GRASS;
     }
+    private boolean facing(float tx,float tz,float reach){
+        float dx=tx-x,dz=tz-z,d=(float)Math.hypot(dx,dz);
+        return d<=reach&&(d<.25f||(dx*Math.sin(yaw)-dz*Math.cos(yaw))/d>.35);
+    }
+    private int availableInteraction(){
+        if(seated)return STAND;
+        if(raised>3)return 0;
+        if(facing(-29.05f,4.75f,1.8f)&&Math.abs(x+29f)<1.6f)return DOOR;
+        if(z>5.35f&&facing(-31.39f,6.12f,1.25f))return PORCH_SEAT;
+        if(z<3.5f&&z>1.55f&&x>-28.0f&&facing(-26.54f,2.10f,1.25f))return INSIDE_SEAT;
+        return 0;
+    }
+    private void stand(){
+        x=standX;z=standZ;seated=false;speedX=speedZ=walkBob=walkPhase=0;
+    }
+    private void useInteraction(int action){
+        if(action==DOOR){doorTarget=doorTarget>.5f?0f:1f;doorTargetLabel=doorTarget>.5f?"Fechar porta":"Abrir porta";}
+        else if(action==STAND)stand();
+        else if(action==PORCH_SEAT||action==INSIDE_SEAT){
+            standX=x;standZ=z;seated=true;speedX=speedZ=walkBob=walkPhase=0;
+            x=action==PORCH_SEAT?-31.39f:-26.54f;
+            z=action==PORCH_SEAT?6.12f:2.10f;
+            yaw=(float)Math.PI;pitch=0;
+        }
+    }
+    private void animateDoor(float dt){
+        float next=doorOpen+Math.copySign(Math.min(Math.abs(doorTarget-doorOpen),dt*1.5f),doorTarget-doorOpen);
+        if(next!=doorOpen&&raised<=3&&Cabin.doorBlocks(x,z,next)){
+            doorTarget=doorOpen;doorTargetLabel=doorOpen>.5f?"Fechar porta":"Abrir porta";
+            // Reverse to the nearest safe endpoint if the player blocks the sweep.
+            doorTarget=next<doorOpen?1f:0f;doorTargetLabel=doorTarget>.5f?"Fechar porta":"Abrir porta";
+        }else doorOpen=next;
+    }
     private void camera(float dt){
-        float dx,dy,forward,strafe;boolean spot;
-        synchronized(this){dx=dragX;dy=dragY;spot=nextSpot;forward=fwd;strafe=lat;dragX=dragY=0;nextSpot=false;}
+        float dx,dy,forward,strafe;boolean spot,use;
+        synchronized(this){dx=dragX;dy=dragY;spot=nextSpot;use=nextInteraction;forward=fwd;strafe=lat;dragX=dragY=0;nextSpot=nextInteraction=false;}
         if(spot){
+            seated=false;
             preset=(preset+1)%5;
             switch(preset){
                 case 1: x=-14;z=6;yaw=.76f;pitch=-.04f;raised=1.70f;break;
@@ -276,6 +349,9 @@ final class Valley implements GLSurfaceView.Renderer,ObserverHud.Input {
             Log.i("ValeBruma","MIRANTE "+preset);
         }
         yaw=(yaw+dx*.0055f)%6.2831855f;pitch=Math.max(-1.18f,Math.min(1.04f,pitch-dy*.0051f));
+        if(use&&!spot)useInteraction(availableInteraction());
+        if(seated){forward=strafe=0;speedX=speedZ=0;}
+        animateDoor(dt);
         float sy=(float)Math.sin(yaw),cy=(float)Math.cos(yaw);
         boolean spectator=raised>3;
         float norm=Math.max(1f,(float)Math.hypot(forward,strafe));
@@ -308,10 +384,11 @@ final class Valley implements GLSurfaceView.Renderer,ObserverHud.Input {
         }
         float targetBob=moving*.024f*(float)Math.sin(walkPhase);
         walkBob+=(targetBob-walkBob)*(1f-(float)Math.exp(-dt*14f));
-        float ideal=Math.max(1.32f,Cabin.floorHeight(x,z)+raised);
+        float ideal=Math.max(1.32f,Cabin.floorHeight(x,z)+(seated?1.20f:raised));
         eyeBase+=(ideal-eyeBase)*(1f-(float)Math.exp(-dt*5f));
         // Keep the camera above the floor even during a sudden uphill step.
         eyeBase=Math.max(ideal-.12f,eyeBase);
+        interaction=availableInteraction();
         y=eyeBase+walkBob;
         float cp=(float)Math.cos(pitch),sp=(float)Math.sin(pitch);
         fx=sy*cp;fy=sp;fz=-cy*cp;rx=cy;rz=sy;ux=-sy*sp;uy=cp;uz=cy*sp;
@@ -339,6 +416,7 @@ final class Valley implements GLSurfaceView.Renderer,ObserverHud.Input {
             GLES20.glVertexAttribPointer(wPos,3,GLES20.GL_FLOAT,false,28,0);GLES20.glVertexAttribPointer(wCol,3,GLES20.GL_FLOAT,false,28,12);
             GLES20.glVertexAttribPointer(wFlex,1,GLES20.GL_FLOAT,false,28,24);drawVisible(i,matrix);
         }
+        GLES20.glUniform1f(wMat,2);drawDoor(wPos,wCol,wFlex);
         // Same geometry in main and reflected passes; underwater fish are clipped in reflection.
         if(faunaCount>0){GLES20.glUniform1f(wMat,3);GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER,faunaBuffer);
             GLES20.glVertexAttribPointer(wPos,3,GLES20.GL_FLOAT,false,28,0);GLES20.glVertexAttribPointer(wCol,3,GLES20.GL_FLOAT,false,28,12);GLES20.glVertexAttribPointer(wFlex,1,GLES20.GL_FLOAT,false,28,24);GLES20.glDrawArrays(GLES20.GL_TRIANGLES,0,faunaCount);}
@@ -350,7 +428,7 @@ final class Valley implements GLSurfaceView.Renderer,ObserverHud.Input {
         camera(dt);climate.update(seconds,climatePreset);audio.environment(climate.rain,climate.daylight,climate.wind,x,z);
         fauna.update(seconds,climate.daylight,climate.rain);FloatBuffer animals=fauna.geometry(x,z);faunaCount=animals.remaining()/7;
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER,faunaBuffer);GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER,faunaCount*28,animals,GLES20.GL_DYNAMIC_DRAW);GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER,0);
-        updateShadow();boolean reflected=reflectLake();
+        uploadDoor();updateShadow();boolean reflected=reflectLake();
         GLES20.glViewport(0,0,width,height);GLES20.glClear(GLES20.GL_DEPTH_BUFFER_BIT);
         sky(false);solids(vp,false);water.render(vp,x,y,z,seconds,climate,reflectionTex,reflected);rain();
         if(frames++==0)Log.i("ValeBruma","QUADRO_3D glError="+GLES20.glGetError());
