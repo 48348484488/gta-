@@ -3,7 +3,8 @@ package dev.valepaz.game;
 /** Shares original terrain, cabin geometry and walking constraints with the Filament lab. */
 public final class FilamentWalk {
     public static final float SPEED=1.40f, EYE_HEIGHT=1.70f;
-    private float x,z,vx,vz,eye,standX,standZ;
+    private float x,z,vx,vz,eye,standX,standZ,travelGrade;
+    public float travelGrade(){return travelGrade;}
     private boolean seated;
     public boolean seated(){return seated;}
     public static final int NONE=0,DOOR=1,PORCH_SEAT=2,INSIDE_SEAT=3,STAND=4;
@@ -62,7 +63,7 @@ public final class FilamentWalk {
         return true;
     }
     public void reset(float x,float z,float eye) {
-        this.x=x;this.z=z;this.eye=eye;vx=vz=0;seated=false;
+        this.x=x;this.z=z;this.eye=eye;vx=vz=travelGrade=0;seated=false;
     }
     public float x(){return x;}
     public float z(){return z;}
@@ -76,7 +77,7 @@ public final class FilamentWalk {
         float next=Terrain.surface(nx,nz);
         return next>=-.32f||next>Terrain.surface(x,z);
     }
-    public void stop(){vx=vz=0;}
+    public void stop(){vx=vz=travelGrade=0;}
     public float speed(){return (float)Math.hypot(vx,vz);}
     private static float clamp01(float v){return Math.max(0,Math.min(1,v));}
     private static float smooth01(float v){float t=clamp01(v);return t*t*(3-2*t);}
@@ -117,6 +118,7 @@ public final class FilamentWalk {
         float blend=1f-(float)Math.exp(-dt*(braking?11f:7f));
         vx+=(tx-vx)*blend;vz+=(tz-vz)*blend;
         if(Math.hypot(vx,vz)<.015f&&input<.01f)stop();
+        float oldX=x,oldZ=z;
         int steps=Math.max(1,(int)Math.ceil(Math.hypot(vx,vz)*dt/.08f));
         for(int i=0;i<steps;i++){
             float nx=Math.max(-126,Math.min(126,x+vx*dt/steps));
@@ -124,6 +126,8 @@ public final class FilamentWalk {
             if(allowedAt(x,z,nx,z,doorOpen)&&environmentAllows(x,z,nx,z))x=nx;else vx=0;
             if(allowedAt(x,z,x,nz,doorOpen)&&environmentAllows(x,z,x,nz))z=nz;else vz=0;
         }
+        float moved=(float)Math.hypot(x-oldX,z-oldZ);
+        travelGrade=moved>.0001f?(walkingHeight(x,z)-walkingHeight(oldX,oldZ))/moved:0;
         float ideal=Math.max(1.32f,Cabin.floorHeight(x,z)+EYE_HEIGHT);
         eye=Math.max(ideal-.12f,eye+(ideal-eye)*(1f-(float)Math.exp(-dt*5f)));
     }

@@ -81,10 +81,12 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
     private double renderedX,renderedY,renderedZ;
     private long lastCameraInput;
     private void commitCamera(){
-        if(yaw==renderedYaw&&pitch==renderedPitch&&eye[0]==renderedX&&eye[1]==renderedY&&eye[2]==renderedZ)return;
-        double cp=Math.cos(pitch);
-        camera.lookAt(eye[0],eye[1],eye[2],eye[0]+Math.sin(yaw)*cp,eye[1]+Math.sin(pitch),eye[2]-Math.cos(yaw)*cp,0,1,0);
-        renderedX=eye[0];renderedY=eye[1];renderedZ=eye[2];renderedYaw=yaw;renderedPitch=pitch;cameraUpdates++;
+        // Preserve input yaw/pitch for interactions; reflections use the rendered pose.
+        float visualPitch=Math.max(-1.48f,Math.min(1.48f,pitch+steps.pitchOffset()));
+        if(yaw==renderedYaw&&visualPitch==renderedPitch&&eye[0]==renderedX&&eye[1]==renderedY&&eye[2]==renderedZ)return;
+        double cp=Math.cos(visualPitch);
+        camera.lookAt(eye[0],eye[1],eye[2],eye[0]+Math.sin(yaw)*cp,eye[1]+Math.sin(visualPitch),eye[2]-Math.cos(yaw)*cp,0,1,0);
+        renderedX=eye[0];renderedY=eye[1];renderedZ=eye[2];renderedYaw=yaw;renderedPitch=visualPitch;cameraUpdates++;
     }
     private long simulationNs,reflectionNs,renderNs;
     private int profileFrames;
@@ -403,7 +405,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
             float oldX=walk.x(),oldZ=walk.z();
             walk.update(forward,strafe,yaw,dt);
             float d=(float)Math.hypot(walk.x()-oldX,walk.z()-oldZ);
-            if(steps.advance(d,dt)){
+            if(steps.advance(d,dt,walk.travelGrade())){
                 int surface=FilamentSteps.surface(walk.x(),walk.z());
                 float speed=FilamentSteps.moving(d,Math.min(.1f,dt));
                 float depth=surface==FilamentSteps.WATER?dev.valepaz.game.FilamentLakeDepth.depth(walk.x(),walk.z()):0;
