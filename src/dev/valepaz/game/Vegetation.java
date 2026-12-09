@@ -209,24 +209,29 @@ final class Vegetation {
         float yaw=rand(r,0,TAU);
         boolean near=x*x+z*z<1900;
         Random twig=new Random(Float.floatToIntBits(x)*31L+Float.floatToIntBits(z));
+        // Reallocate twig triangles to leaf cards, keeping the total vertex budget.
+        Mesh discarded=near?new Mesh():null;
         for(int j=0;j<7;j++){
             float a=yaw+j*TAU/7+rand(r,-.31f,.31f), reach=rand(r,.14f,.27f)*h;
             float tx=x+dx+(float)Math.cos(a)*reach,tz=z+dz+(float)Math.sin(a)*reach;
             float ty=y+h*rand(r,.64f,.83f), by=y+h*rand(r,.34f,.53f);
             limb(m,x+dx*.7f,by,z+dz*.7f,tx,ty,tz,h*.021f,h*.008f,5,.29f,.205f,.13f);
             float k=rand(r,.83f,1.16f);
-            clump(m,r,tx,ty,tz,rand(r,.13f,.21f)*h*(near?.73f:1),rand(r,.15f,.22f)*h*(near?.80f:1),rand(r,.13f,.20f)*h*(near?.73f:1),
+            clump(m,r,tx,ty,tz,rand(r,.13f,.21f)*h*(near?.58f:1),rand(r,.15f,.22f)*h*(near?.67f:1),rand(r,.13f,.20f)*h*(near?.58f:1),
                 (x*x+z*z<3200?14:9),(x*x+z*z<3200?4:2),cr*k,cg*k,cb*k);
             if(near) for(int q=0;q<3;q++){
                 float angle=a+(q-1)*.76f, spread=h*.09f;
                 float ex=tx+(float)Math.cos(angle)*spread,ez=tz+(float)Math.sin(angle)*spread,ey=ty+h*rand(twig,-.025f,.09f);
                 limb(m,tx,ty,tz,ex,ey,ez,h*.008f,h*.002f,4,.27f,.19f,.11f);
                 float tint=rand(twig,.90f,1.15f);
-                clump(m,twig,ex,ey,ez,h*.063f,h*.070f,h*.060f,7,2,cr*k*tint,cg*k*tint,cb*k*tint);
-                foliageSpray(m,twig,ex,ey,ez,h*.115f,cr*k,cg*k,cb*k,16);
+                discarded.clear();
+                clump(discarded,twig,ex,ey,ez,h*.063f,h*.070f,h*.060f,7,2,cr*k*tint,cg*k*tint,cb*k*tint);
+                // Retain a smaller opaque core for coarse distance rendering.
+                clump(m,new Random(Float.floatToIntBits(ex)*31L+Float.floatToIntBits(ez)),ex,ey,ez,h*.042f,h*.048f,h*.044f,5,1,cr*k*tint,cg*k*tint,cb*k*tint);
+                foliageSpray(m,twig,ex,ey,ez,h*.139f,cr*k,cg*k,cb*k,25);
             }
         }
-        clump(m,r,x+dx,y+h*.89f,z+dz,h*.23f,h*.23f,h*.21f,(x*x+z*z<3200?15:9),(x*x+z*z<3200?4:2),cr*1.07f,cg*1.07f,cb*1.07f);
+        clump(m,r,x+dx,y+h*.89f,z+dz,h*(near?.17f:.23f),h*(near?.18f:.23f),h*(near?.16f:.21f),(x*x+z*z<3200?15:9),(x*x+z*z<3200?4:2),cr*1.07f,cg*1.07f,cb*1.07f);
         if(near)foliageSpray(m,twig,x+dx,y+h*.96f,z+dz,h*.20f,cr,cg,cb,32);
         m.wind(0,1,0);
     }
@@ -292,7 +297,7 @@ final class Vegetation {
             float a=az+rand(r,-.45f,.45f), dx=(float)Math.cos(a),dz=(float)Math.sin(a),l=radius*rand(r,.13f,.23f),w=l*.46f;
             float k=rand(r,.85f,1.38f)*(u>0?1.08f:.90f);
             // UV packed in a reserved negative red range, preserving 28-byte stride.
-            float L=l*(2.1f+.27f*(1-u*u)),W=w*(2.1f+.45f*(1-u*u)),tilt=(u*.66f+.24f)*L;
+            float L=l*(1.92f+.30f*(1-u*u)),W=w*(1.84f+.40f*(1-u*u)),tilt=(u*.82f+.15f)*L;
             float ax=px-dx*L+dz*W,az0=pz-dz*L-dx*W;
             float bx=px+dx*L+dz*W,bz=pz+dz*L-dx*W;
             float cx=px+dx*L-dz*W,cz=pz+dz*L+dx*W;
