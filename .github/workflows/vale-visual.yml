@@ -26,14 +26,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git worktree add --detach "$RUNNER_TEMP/vale-before" 8f800446fcd7f93e0610adbb3fb0270c1fcdfac5
-          git worktree add --detach "$RUNNER_TEMP/vale-after" 22357533030bc0a5e23bc97b03f9df4d32f0c1b2
+          git worktree add --detach "$RUNNER_TEMP/vale-before" ded9a3878e1e8310e5a91adfd2013e245c62da5e
+          git worktree add --detach "$RUNNER_TEMP/vale-after" a49d108e05947e800b7138a01ab374035d037664
           mkdir -p "$GITHUB_WORKSPACE/visual"
           for version in after before; do
             if [[ "$version" == before ]]; then cd "$RUNNER_TEMP/vale-before"; else cd "$RUNNER_TEMP/vale-after"; fi
             if [[ "$version" == after ]]; then
-              /usr/bin/python3 tools/bake_hdr_irradiance.py
-              cp assets/materials/irradiance-sources.json "$GITHUB_WORKSPACE/visual/"
+              /usr/bin/python3 tools/bake_hdr_specular.py
+              cp assets/materials/specular-sources.json "$GITHUB_WORKSPACE/visual/"
             fi
             mkdir -p build/host
             javac -d build/host src/dev/valepaz/game/{Mesh,AssetPack,Terrain,Vegetation,Cabin,Climate,SurfaceDetail,SceneChunks,Waterfall,Fauna}.java tests/ExportValley.java
@@ -45,8 +45,8 @@ jobs:
           assert marker in s
           exec(s[:s.index(marker)],globals())
           if 'vale-after' in str(Path.cwd()):
-              assert irradiance is not None and irradiance.shape==(2,6,3)
-          for name,eye,yaw,pitch,mode in [('cabana',[-26,4.22,29],.24,-.105,1),('varanda',[-29.8,3.82,8.3],.12,-.24,1),('chuva',[-26,4.22,29],.24,-.105,4),('copa',[-32,3.5,27],-.54,.36,1),('floresta',[-26,4.22,29],-.85,.16,1),('entardecer',[-26,4.22,29],.24,-.105,2)]:
+              assert irradiance is not None and irradiance.shape==(2,6,3) and speculartex!=0
+          for name,eye,yaw,pitch,mode in [('cabana',[-26,4.22,29],.24,-.105,1),('varanda',[-29.8,3.82,8.3],.12,-.24,1),('chuva',[-26,4.22,29],.24,-.80,4),('banco',[-14.3,2.5,8.8],0.,-.38,1),('margem',[-14,3.45,6],1.02,-.40,4),('entardecer',[-26,4.22,29],.24,-.105,2)]:
               Image.fromarray(frame(eye,yaw,pitch,12,1,mode)).save('build/'+name+'.png')
           first=frame([-14,3.45,6],.76,-.04,12,1,1)
           second=frame([-14,3.45,6],.76,-.04,12.7,1,1)
@@ -56,7 +56,7 @@ jobs:
           assert total<720000,total
           print('GL replay success')
           PY
-            for name in cabana varanda chuva copa floresta entardecer; do cp "build/$name.png" "$GITHUB_WORKSPACE/visual/$version-$name.png"; done
+            for name in cabana varanda chuva banco margem entardecer; do cp "build/$name.png" "$GITHUB_WORKSPACE/visual/$version-$name.png"; done
           done
           cd "$GITHUB_WORKSPACE"
           /usr/bin/python3 - <<'PY'
@@ -66,7 +66,7 @@ jobs:
           canvas=Image.new('RGB',(2240,6*670+80),(24,26,28))
           d=ImageDraw.Draw(canvas)
           d.text((20,20),'VALE DA BRUMA | EGL/OpenGL ES 2 - antes / depois (mesma camera e luz)',fill='white')
-          for i,name in enumerate(['cabana','varanda','chuva','copa','floresta','entardecer']):
+          for i,name in enumerate(['cabana','varanda','chuva','banco','margem','entardecer']):
               a=Image.open('visual/before-'+name+'.png').convert('RGB'); b=Image.open('visual/after-'+name+'.png').convert('RGB')
               y=80+i*670
               canvas.paste(a,(0,y));canvas.paste(b,(1120,y))
@@ -75,22 +75,22 @@ jobs:
               d.text((1136,y+634),f'DEPOIS | {name} | pixels diferentes: {diff}',fill='white')
           canvas.save('visual/comparacao-real.png')
           canvas.resize((1120,2050),Image.Resampling.LANCZOS).save('visual/comparacao-preview.png')
-          for name in ['cabana','varanda','chuva','copa','floresta','entardecer']:
+          for name in ['cabana','varanda','chuva','banco','margem','entardecer']:
               a=np.asarray(Image.open('visual/before-'+name+'.png').convert('RGB')); b=np.asarray(Image.open('visual/after-'+name+'.png').convert('RGB'))
               print(name, 'mean luminance before/after', np.mean(a@np.array([.2126,.7152,.0722])), np.mean(b@np.array([.2126,.7152,.0722])), 'changed pixels',np.count_nonzero(np.any(a!=b,axis=2)))
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: vale-hdr-irradiance
+          name: vale-hdr-specular
           path: visual/
           if-no-files-found: error
-      - name: Publish validated irradiance
+      - name: Publish validated specular atlas
         shell: bash
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/vale-after"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add assets/materials/irradiance.bin assets/materials/irradiance-sources.json
-          git commit -m "Bundle validated CC0 HDR diffuse irradiance [skip ci]"
+          git add assets/materials/specular.rgba assets/materials/irradiance-sources.json
+          git commit -m "Bundle validated CC0 GGX reflection atlas [skip ci]"
           git push origin HEAD:refs/heads/vale-da-bruma
