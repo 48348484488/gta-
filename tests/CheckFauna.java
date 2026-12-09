@@ -51,7 +51,7 @@ public final class CheckFauna {
   check(web.food.plankton>=0&&web.food.plankton<=1&&web.food.oxygen>=0&&web.food.oxygen<=1,"aquatic bounds");
   System.out.println("FOOD_WEB PASS insect consumption, pollination, aquatic feeding, fish recruitment and bounded resources");
   Fauna individuals=new Fauna();individuals.update(0,.35f,0);
-  int frogStart=Fauna.COUNT-Fauna.FROGS;Fauna.Pose f0=individuals.poses[frogStart],f1=individuals.poses[frogStart+1];
+  int frogStart=Fauna.HERON_START-Fauna.FROGS;Fauna.Pose f0=individuals.poses[frogStart],f1=individuals.poses[frogStart+1];
   check(f0.boldness!=f1.boldness&&f0.pace!=f1.pace,"individual traits");
   float startX=f0.x,startZ=f0.z;
   individuals.update(.1f,.35f,0,startX+.1f,startZ);check(f0.behavior==Fauna.FLEE&&f0.fear>0,"frog player avoidance");
@@ -61,6 +61,17 @@ public final class CheckFauna {
   check(f0.behavior!=f1.behavior||f0.decision!=f1.decision,"asynchronous behavior");
   for(int i=0;i<6;i++){check(web.food.seeds[i]>=0&&web.food.seeds[i]<=1,"seed bounds");check(web.food.nectar[i]>=0&&web.food.nectar[i]<=1,"nectar bounds");}
   System.out.println("INDIVIDUALS PASS independent traits, frog fear, decisions, seed and nectar bounds");
+  Fauna predator=new Fauna();predator.update(0,.5f,0);
+  Fauna.Pose heron=predator.poses[Fauna.HERON_START],prey=predator.poses[fishStart];
+  heron.behavior=Fauna.HUNT;heron.mealWait=0;prey.alive=prey.visible=true;
+  heron.x=prey.x+3;heron.z=prey.z;heron.y=prey.y+.5f;
+  check(!predator.capture(heron,fishStart)&&prey.alive,"no remote capture");
+  heron.x=prey.x+.2f;check(predator.capture(heron,fishStart)&&!prey.alive&&heron.carry>0,"local capture");
+  check(!predator.capture(heron,fishStart+1)&&predator.captures==1,"no immediate repeated capture");
+  Fauna social=new Fauna();social.update(0,.35f,0);
+  Fauna.Pose caller=social.poses[frogStart],listener=social.poses[frogStart+1];listener.x=caller.x+.3f;listener.z=caller.z;caller.alarm=3;listener.fear=0;
+  social.update(.1f,.35f,0);check(listener.fear>0&&social.alarmResponses>0,"neighbor alarm");
+  System.out.println("PREDATOR_SOCIAL PASS local capture, visible carried prey, meal cooldown and neighbor alarm");
   System.out.println("ECOSYSTEM PASS cattle, hens, frogs, avoidance, rest and bounded forage");
   StringBuilder csv=new StringBuilder();int[] ids={0,Fauna.GROUND,Fauna.GROUND+Fauna.BIRDS,Fauna.GROUND+Fauna.BIRDS+Fauna.BUTTERFLIES};String[] names={"Vaca","Passaros","Borboletas","Peixes"};other.update(12,1,0);
   for(int j=0;j<ids.length;j++)for(int k=0;k<2;k++){
