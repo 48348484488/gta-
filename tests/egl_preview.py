@@ -121,6 +121,17 @@ G('BindRenderbuffer',None,U,U)(0x8D41,hdrrb);G('RenderbufferStorage',None,U,U,I,
 bf(0x8D40,hdrfb);G('FramebufferTexture2D',None,U,U,U,U,I)(0x8D40,0x8CE0,0x0DE1,hdrtex,0);G('FramebufferRenderbuffer',None,U,U,U,U)(0x8D40,0x8D00,0x8D41,hdrrb)
 hdr_status=G('CheckFramebufferStatus',U,U)(0x8D40);hdr_error=G('GetError',U)()
 hdr_ready=hdr_status==0x8CD5 and hdr_error==0
+# Try the same depth texture path as Android; retain the renderbuffer if unsupported.
+ao_ready=False;hdrdepth=0
+if hdr_ready:
+    hdrdepth=generated('Textures');bindtex(0x0DE1,hdrdepth)
+    for param,val in [(0x2800,0x2600),(0x2801,0x2600),(0x2802,0x812F),(0x2803,0x812F)]:G('TexParameteri',None,U,U,I)(0x0DE1,param,val)
+    G('TexImage2D',None,U,I,I,I,I,I,U,U,V)(0x0DE1,0,0x1902,w,h,0,0x1902,0x1403,None)
+    G('FramebufferTexture2D',None,U,U,U,U,I)(0x8D40,0x8D00,0x0DE1,hdrdepth,0)
+    ao_status=G('CheckFramebufferStatus',U,U)(0x8D40);ao_error=G('GetError',U)()
+    ao_ready=ao_status==0x8CD5 and ao_error==0
+    if not ao_ready:G('FramebufferRenderbuffer',None,U,U,U,U)(0x8D40,0x8D00,0x8D41,hdrrb)
+    print('AO depth texture',ao_ready,hex(ao_status),hex(ao_error))
 bf(0x8D40,0)
 print('HDR half-float framebuffer',hdr_ready,hex(hdr_status),hex(hdr_error))
 climates=np.loadtxt('build/host/climate.csv',delimiter=',')
@@ -133,7 +144,7 @@ if speculartex:
     G("TexParameteri",None,U,U,I)(0x0DE1,0x2803,0x812F)
 irradiance_path=Path('build/host/irradiance.bin')
 irradiance=np.fromfile(irradiance_path,dtype='>f4').reshape(2,6,3) if irradiance_path.is_file() else None
-def frame(eye,yaw,pitch,t,cast,mode=2,wind_override=None,reflection=True,cull=True,lod=True,relief=True,fauna=None,hdr=True):
+def frame(eye,yaw,pitch,t,cast,mode=2,wind_override=None,reflection=True,cull=True,lod=True,relief=True,fauna=None,hdr=True,ao=True):
     hdr=hdr and hdr_ready
     world=globals()["world"] if relief else world_fallback
     sunx,suny,sunz,day,rain,wind=climates[mode]
@@ -183,7 +194,7 @@ def frame(eye,yaw,pitch,t,cast,mode=2,wind_override=None,reflection=True,cull=Tr
         disable(0x0B71);enable(0x0BE2);G('DepthMask',None,C.c_ubyte)(0);use(rainprog);bindbuf(0x8892,vsky);a=attrib(rainprog,'pos',2,0);s(rainprog,'time',t);s(rainprog,'rain',rain);s(rainprog,'wind',wind);s(rainprog,'aspect',w/h);s(rainprog,'daylight',day);draw(5,0,4);clearattrib(a);disable(0x0BE2);G('DepthMask',None,C.c_ubyte)(1);enable(0x0B71)
     if hdr:
         bf(0x8D40,0);vp(0,0,w,h);disable(0x0B71);disable(0x0BE2);G('DepthMask',None,C.c_ubyte)(0)
-        use(tone);active(0x84C0);bindtex(0x0DE1,hdrtex);si(tone,'scene',0);bindbuf(0x8892,vsky);a=attrib(tone,'pos',2,0);draw(5,0,4);clearattrib(a)
+        use(tone);active(0x84C0);bindtex(0x0DE1,hdrtex);si(tone,'scene',0);active(0x84C1);bindtex(0x0DE1,hdrdepth if ao_ready else hdrtex);si(tone,'sceneDepth',1);s(tone,'aoEnabled',float(ao and ao_ready));s(tone,'texel',1/w,1/h);s(tone,'projectionScale',tan*w/h,tan);active(0x84C0);bindbuf(0x8892,vsky);a=attrib(tone,'pos',2,0);draw(5,0,4);clearattrib(a)
         G('DepthMask',None,C.c_ubyte)(1);enable(0x0B71)
     a=np.empty((h,w,4),dtype=np.uint8);G('ReadPixels',None,I,I,I,I,U,U,V)(0,0,w,h,0x1908,0x1401,a.ctypes.data)
     assert G('GetError',U)()==0
