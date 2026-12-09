@@ -54,7 +54,7 @@ final class ValeFauna implements AutoCloseable {
         int slot=-1;for(int i=0;i<busy.length;i++)if(!busy[i]){slot=i;break;}
         if(slot<0)return; // Never overwrite a buffer while the GPU upload is pending.
         last=seconds;
-        fauna.update(seconds,day,rain);
+        fauna.update(seconds,day,rain,x,z);
         FloatBuffer source=fauna.geometry(x,z);
         int count=source.remaining()/7;
         RenderableManager rm=engine.getRenderableManager();

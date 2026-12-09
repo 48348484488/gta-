@@ -12,7 +12,7 @@ public final class CheckFauna {
     check(Float.isFinite(p.x)&&Float.isFinite(p.y)&&Float.isFinite(p.z)&&Float.isFinite(p.yaw),"finite");
     check(p.x==q.x&&p.y==q.y&&p.z==q.z&&p.visible==q.visible,"deterministic");
     float surface=Terrain.surface(p.x,p.z);
-    if(p.kind==0){check(Math.abs(p.y-surface-.025f)<.0001f,"grounded");check(surface>0&&Cabin.walkable(p.x,p.z),"dry route");}
+    if(p.kind==0||p.kind==4){check(Math.abs(p.y-surface-.025f)<.0001f,"grounded");check(surface>0&&Cabin.walkable(p.x,p.z),"dry route");}
     if(p.kind==1||p.kind==2)check(p.y>surface+.3f,"flight clearance");
     if(p.kind==3&&p.visible){check(p.y<-.16f&&p.y>surface+.089f,"underwater");fish++;}
    }
@@ -23,8 +23,15 @@ public final class CheckFauna {
   f.update(12,1,1);for(Fauna.Pose p:f.poses)if(p.kind==1||p.kind==2)check(!p.visible,"rain");
   f.update(12,0,0);for(Fauna.Pose p:f.poses)if(p.kind==1||p.kind==2)check(!p.visible,"night");
   f.update(12,1,0);check(f.geometry(130,130).remaining()==0,"distance cutoff");
-  System.out.println("PASS fauna: 45000 poses, habitat, weather, deterministic, animation, distance; peak sampled "+peak+" vertices; fish visible samples="+fish);
-  StringBuilder csv=new StringBuilder();int[] ids={0,3,10,22};String[] names={"Cervo","Passaros","Borboletas","Peixes"};other.update(12,1,0);
+  System.out.println("PASS fauna: bounded poses, habitat, weather, deterministic, animation, distance; peak sampled "+peak+" vertices; fish visible samples="+fish);
+  check(Fauna.COWS==2&&Fauna.HENS==4&&Fauna.FROGS==4,"rural population");
+  Fauna ecology=new Fauna();ecology.update(0,1,0);Fauna.Pose cow=ecology.poses[0];float cx=cow.x,cz=cow.z;
+  ecology.update(.1f,1,0,cx+.2f,cz);check(cow.behavior==Fauna.FLEE,"player avoidance");
+  ecology.update(.2f,0,0);check(cow.behavior==Fauna.REST,"night rest");
+  for(int k=1;k<150;k++)ecology.update(.2f+k*.1f,1,0);
+  for(int k=0;k<6;k++)check(ecology.forage(k)>=0&&ecology.forage(k)<=1,"resource bounds");
+  System.out.println("ECOSYSTEM PASS cattle, hens, frogs, avoidance, rest and bounded forage");
+  StringBuilder csv=new StringBuilder();int[] ids={0,Fauna.GROUND,Fauna.GROUND+Fauna.BIRDS,Fauna.GROUND+Fauna.BIRDS+Fauna.BUTTERFLIES};String[] names={"Vaca","Passaros","Borboletas","Peixes"};other.update(12,1,0);
   for(int j=0;j<ids.length;j++)for(int k=0;k<2;k++){
    float t=k==0?12:12.3f;f.update(t,1,0);Fauna.Pose target=other.poses[ids[j]];
    float dx=j==0?2.6f:j==1?2f:j==2?.95f:1.2f,dz=j==0?3.9f:j==1?3.4f:j==2?1.4f:1.25f;
