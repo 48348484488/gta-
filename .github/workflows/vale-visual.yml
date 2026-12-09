@@ -26,8 +26,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git worktree add --detach "$RUNNER_TEMP/vale-before" a79df0431901faa8089bf4dcd40a746f72523123
-          git worktree add --detach "$RUNNER_TEMP/vale-after" ade3014c9618067d7d3c3f564bd8fa3f5af811bb
+          git worktree add --detach "$RUNNER_TEMP/vale-before" ade3014c9618067d7d3c3f564bd8fa3f5af811bb
+          git worktree add --detach "$RUNNER_TEMP/vale-after" 704f76100860f7dfa81241e3d8fce10e4d0a58f8
           mkdir -p "$GITHUB_WORKSPACE/visual"
           for version in after before; do
             if [[ "$version" == before ]]; then cd "$RUNNER_TEMP/vale-before"; else cd "$RUNNER_TEMP/vale-after"; fi
@@ -40,7 +40,11 @@ jobs:
           marker='a=frame([-26,4.22,29]'
           assert marker in s
           exec(s[:s.index(marker)],globals())
-          for name,eye,yaw,pitch,mode in [('cabana',[-26,4.22,29],.24,-.105,1),('varanda',[-29.8,3.82,8.3],.12,-.24,1),('cama',[-29.35,3.97,4.05],-.30,-.20,1),('piso',[-29.35,3.97,4.05],-.25,-.55,1),('copa',[-32,3.5,27],-.54,.36,1),('floresta',[-26,4.22,29],-.85,.16,1)]:
+          # Replay the same combined night/rain conditions as the phone screenshot.
+          night_rain=climates[3].copy()
+          night_rain[4]=1.;night_rain[5]=.79
+          climates=np.vstack([climates,night_rain])
+          for name,eye,yaw,pitch,mode in [('noite-chuva',[-26,4.22,29],.24,-.105,5),('solo-noite',[-26,4.22,29],.24,-1.15,3),('solo-dia',[-26,4.22,29],.24,-1.15,1),('chuva-dia',[-26,4.22,29],.24,-.105,4),('cabana-noite',[-29.8,3.82,8.3],.12,-.24,3),('lago-chuva',[-14,3.45,6],.76,-.04,4)]:
               Image.fromarray(frame(eye,yaw,pitch,12,1,mode)).save('build/'+name+'.png')
           first=frame([-14,3.45,6],.76,-.04,12,1,1)
           second=frame([-14,3.45,6],.76,-.04,12.7,1,1)
@@ -50,7 +54,7 @@ jobs:
           assert total<720000,total
           print('GL replay success')
           PY
-            for name in cabana varanda cama piso copa floresta; do cp "build/$name.png" "$GITHUB_WORKSPACE/visual/$version-$name.png"; done
+            for name in noite-chuva solo-noite solo-dia chuva-dia cabana-noite lago-chuva; do cp "build/$name.png" "$GITHUB_WORKSPACE/visual/$version-$name.png"; done
           done
           cd "$GITHUB_WORKSPACE"
           /usr/bin/python3 - <<'PY'
@@ -60,7 +64,7 @@ jobs:
           canvas=Image.new('RGB',(2240,6*670+80),(24,26,28))
           d=ImageDraw.Draw(canvas)
           d.text((20,20),'VALE DA BRUMA | EGL/OpenGL ES 2 - antes / depois (mesma camera e luz)',fill='white')
-          for i,name in enumerate(['cabana','varanda','cama','piso','copa','floresta']):
+          for i,name in enumerate(['noite-chuva','solo-noite','solo-dia','chuva-dia','cabana-noite','lago-chuva']):
               a=Image.open('visual/before-'+name+'.png').convert('RGB'); b=Image.open('visual/after-'+name+'.png').convert('RGB')
               y=80+i*670
               canvas.paste(a,(0,y));canvas.paste(b,(1120,y))
@@ -69,12 +73,12 @@ jobs:
               d.text((1136,y+634),f'DEPOIS | {name} | pixels diferentes: {diff}',fill='white')
           canvas.save('visual/comparacao-real.png')
           canvas.resize((1120,2050),Image.Resampling.LANCZOS).save('visual/comparacao-preview.png')
-          for name in ['cabana','varanda','cama','piso','copa','floresta']:
+          for name in ['noite-chuva','solo-noite','solo-dia','chuva-dia','cabana-noite','lago-chuva']:
               a=np.asarray(Image.open('visual/before-'+name+'.png').convert('RGB')); b=np.asarray(Image.open('visual/after-'+name+'.png').convert('RGB'))
               print(name, 'mean luminance before/after', np.mean(a@np.array([.2126,.7152,.0722])), np.mean(b@np.array([.2126,.7152,.0722])), 'changed pixels',np.count_nonzero(np.any(a!=b,axis=2)))
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: vale-rustic-cabin-tree-fix
+          name: vale-rain-night-ground
           path: visual/
           if-no-files-found: error
