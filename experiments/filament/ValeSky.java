@@ -8,7 +8,7 @@ final class ValeSky implements AutoCloseable {
     private final Engine engine;private final Scene scene;
     private final Material material;private final MaterialInstance instance;
     private final VertexBuffer vertices;private final IndexBuffer indices;
-    private final Texture noise;private final int entity;
+    private final Texture noise,stars;private final int entity;
     private float last=-1;
     ValeSky(Engine engine,Scene scene,ByteBuffer payload){
         this.engine=engine;this.scene=scene;
@@ -23,6 +23,15 @@ final class ValeSky implements AutoCloseable {
         }
         pixels.flip();noise.setImage(engine,0,new Texture.PixelBufferDescriptor(pixels,Texture.Format.RGBA,Texture.Type.UBYTE));
         instance.setParameter("cloudNoise",noise,new TextureSampler(TextureSampler.MinFilter.LINEAR,TextureSampler.MagFilter.LINEAR,TextureSampler.WrapMode.REPEAT));
+        stars=new Texture.Builder().width(512).height(256).levels(1).format(Texture.InternalFormat.RGBA8).build(engine);
+        ByteBuffer starPixels=ByteBuffer.allocateDirect(512*256*4);
+        for(int yy=0;yy<256;yy++)for(int xx=0;xx<512;xx++){
+            float random=hash(xx,yy,291);int brightness=random>.989f?Math.round(70+185*hash(xx,yy,487)):0;
+            starPixels.put((byte)brightness).put((byte)brightness).put((byte)brightness).put((byte)255);
+        }
+        starPixels.flip();stars.setImage(engine,0,new Texture.PixelBufferDescriptor(starPixels,Texture.Format.RGBA,Texture.Type.UBYTE));
+        instance.setParameter("stars",stars,new TextureSampler(TextureSampler.MinFilter.LINEAR,TextureSampler.MagFilter.LINEAR,TextureSampler.WrapMode.REPEAT));
+        setMoon(new float[]{0,1,0,1,0});
         vertices=new VertexBuffer.Builder().vertexCount(3).bufferCount(1)
             .attribute(VertexBuffer.VertexAttribute.POSITION,0,VertexBuffer.AttributeType.FLOAT4,0,16).build(engine);
         ByteBuffer vb=ByteBuffer.allocateDirect(48).order(ByteOrder.nativeOrder());
@@ -47,6 +56,7 @@ final class ValeSky implements AutoCloseable {
         int a=i%n,b=j%n,c=(a+1)%n,d=(b+1)%n;
         return mix(mix(hash(a,b,seed),hash(c,b,seed),u),mix(hash(a,d,seed),hash(c,d,seed),u),v);
     }
+    void setMoon(float[] m){instance.setParameter("moonDir",m[0],m[1],m[2]);instance.setParameter("moonPhase",m[3],m[4]);}
     void update(float seconds,float r,float g,float b,float sx,float sy,float sz,float day,float rain,float warm){
         if(last>=0&&seconds-last<.1f)return;last=seconds;
         instance.setParameter("horizonColor",r,g,b);
@@ -56,6 +66,6 @@ final class ValeSky implements AutoCloseable {
     }
     @Override public void close(){
         scene.removeEntity(entity);engine.destroyEntity(entity);EntityManager.get().destroy(entity);
-        engine.destroyMaterialInstance(instance);engine.destroyMaterial(material);engine.destroyTexture(noise);engine.destroyVertexBuffer(vertices);engine.destroyIndexBuffer(indices);
+        engine.destroyMaterialInstance(instance);engine.destroyMaterial(material);engine.destroyTexture(noise);engine.destroyTexture(stars);engine.destroyVertexBuffer(vertices);engine.destroyIndexBuffer(indices);
     }
 }

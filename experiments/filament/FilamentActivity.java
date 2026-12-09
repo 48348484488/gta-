@@ -53,6 +53,8 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
     private int doorEndpoint=1;
     private final com.google.android.filament.View.FogOptions fog=new com.google.android.filament.View.FogOptions();
     private float lastClimate=-1;
+    private final float[] moon=new float[5];
+    private float lastMoonReport=-100;
     private boolean resumed,posted;
     private int width,height,frames;
     private SurfaceView renderSurface;
@@ -129,13 +131,16 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
         float b=((.42f*(1-rain)+.23f*rain)*(1-warm*.6f)+.075f*warm*.6f)*day+.032f*(1-day);
         // Update slow atmospheric parameters at 5 Hz, wind at frame rate.
         if(lastClimate<0||seconds-lastClimate>=.2f){
-            if(atmosphere!=null)atmosphere.update(seconds,r,g,b,x,y,z,day,rain,warm);
+            dev.valepaz.game.FilamentMoon.sample(hour,weather==0?(17+seconds/30)/24:0,moon);
+            float moonlight=dev.valepaz.game.FilamentMoon.light(moon,day,rain);
+            if(atmosphere!=null){atmosphere.update(seconds,r,g,b,x,y,z,day,rain,warm);atmosphere.setMoon(moon);}
+            if(seconds-lastMoonReport>=10){lastMoonReport=seconds;android.util.Log.i("ValeFilament",String.format(java.util.Locale.US,"MOON_STATE elevation=%.3f illumination=%.3f phase=%.3f",moon[1],moonlight,.5f+.5f*moon[3]));}
             LightManager lm=engine.getLightManager();int li=lm.getInstance(sun);
-            float sign=day>.01f?-1:1;
-            lm.setDirection(li,sign*x,sign*y,sign*z);
-            lm.setColor(li,1,.94f-.27f*warm,.84f-.43f*warm);
-            lm.setIntensity(li,80000*smooth(0,.12f,y)*(1-.76f*rain));
-            ambient.setIntensity(2200+23800*day*(1-.30f*rain));
+            float solar=80000*smooth(0,.12f,y)*(1-.76f*rain);
+            // One existing light and shadow map; artistic night exposure, not calibrated lunar lux.
+            if(y<=0){lm.setDirection(li,-moon[0],-moon[1],-moon[2]);lm.setColor(li,.59f,.73f,1);lm.setIntensity(li,180*moonlight);}
+            else {lm.setDirection(li,-x,-y,-z);lm.setColor(li,1,.94f-.27f*warm,.84f-.43f*warm);lm.setIntensity(li,solar);}
+            ambient.setIntensity(1000+1200*moonlight+25000*day*(1-.30f*rain));
             lm.setIntensity(lm.getInstance(lamp),1200+1800*(1-day));
             fog.enabled=true;fog.distance=7f;fog.cutOffDistance=350;fog.maximumOpacity=.70f+.12f*rain;fog.height=0;
             fog.inScatteringSize=-1;fog.inScatteringStart=0; // Directional scattering ignores terrain occlusion.

@@ -9,6 +9,9 @@ material {
     parameters : [
         { type : float3, name : horizonColor },
         { type : float3, name : sunDir },
+        { type : float3, name : moonDir },
+        { type : float2, name : moonPhase },
+        { type : sampler2d, name : stars },
         { type : float, name : daylight },
         { type : float, name : rain },
         { type : float, name : warm },
@@ -38,6 +41,24 @@ fragment {
         float sunset=materialParams.warm*smoothstep(.4,.99,facing)*(1.-h);
         sky+=vec3(.14,.052,.012)*sunset;
         float sun=smoothstep(.99993,.999986,facing)*day*(1.-materialParams.rain)*smoothstep(0.,.025,materialParams.sunDir.y);
+        float night=(1.-smoothstep(.02,.22,day))*(1.-materialParams.rain);
+        vec3 celestial=vec3(0.);
+        if(night>.001&&altitude>.015){
+            vec2 starUV=vec2(atan(d.z,d.x)*.15915494+.5,asin(clamp(d.y,0.,1.))*.63661977);
+            float st=texture(materialParams_stars,starUV).r;
+            celestial+=vec3(.68,.79,1.)*st*night*smoothstep(.015,.15,altitude)*.36;
+            float md=dot(d,materialParams.moonDir);
+            if(md>.99994&&materialParams.moonDir.y>0.){
+                vec3 right=normalize(cross(vec3(0.,1.,0.),materialParams.moonDir)+vec3(.00001,0.,0.));
+                vec3 up=cross(materialParams.moonDir,right);
+                vec2 q=vec2(dot(d,right),dot(d,up))/.00465;
+                float rr=dot(q,q);
+                float disc=1.-smoothstep(.86,1.,rr);
+                float illumination=smoothstep(-.035,.035,sqrt(max(0.,1.-rr))*materialParams.moonPhase.x+q.x*materialParams.moonPhase.y);
+                float mare=.84+.16*sin(q.x*13.+q.y*8.)*cos(q.y*16.);
+                celestial=mix(celestial,vec3(.54,.64,.79)*illumination*mare*night,disc);
+            }
+        }
         // Clouds stay in world-direction coordinates when the player turns.
         if(altitude>.015){
             vec2 plane=d.xz/(altitude+.24);
@@ -50,7 +71,8 @@ fragment {
             cloud+=vec3(.12,.055,.012)*sunset;
             sky=mix(sky,cloud,cover*.90);
             sun*=1.-cover;
+            celestial*=1.-cover;
         }
-        material.baseColor=vec4(sky+vec3(1.2,.89,.52)*sun,1.);
+        material.baseColor=vec4(sky+celestial+vec3(1.2,.89,.52)*sun,1.);
     }
 }
