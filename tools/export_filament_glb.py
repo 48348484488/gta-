@@ -74,7 +74,7 @@ metal=material("iron",.43,.72,objecttex,mr=mrtex)
 mapped=material("scanned materials",.78,0,objecttex,mr=mrtex)
 photo=material("photo conifers",.86,0,conifertex,True)
 leaf=material("procedural foliage alpha-mask",.72,0,leaftex,True)
-count=0;degenerate=0;unique_total=0;source_total=0
+count=0;degenerate=0;unique_total=0;source_total=0;wind_vertices=0;wind_error=0.
 for i in range(5):
     a=np.fromfile(root/("mesh%d.bin"%i),dtype="<f4").reshape(-1,3,7)
     assert np.isfinite(a).all()
@@ -100,6 +100,7 @@ for i in range(5):
         normals_per_vertex=np.repeat(normals[:,None,:],3,axis=1)
     groups=[(basic&~(wood|stone|cloth|ground),plain),(ground,groundmat),(wood,woodmat),(stone,rockmat),(cloth,clothmat),(is_mapped&(raw[:,0,2]<.5),metal),(is_mapped&(raw[:,0,2]>=.5),mapped),(is_photo,photo),(is_card,leaf)]
     primitives=[]
+    moving=bool(np.any(a[:,:,6]!=0))
     for mask,mat in groups:
         if not np.any(mask):continue
         p=pos[mask].reshape(-1,3).astype("<f4")
@@ -130,7 +131,8 @@ for i in range(5):
         # Approximate legacy display-space colors as linear glTF vertex colors.
         col=np.clip(col,0,1)**2.2
         # Exact attribute deduplication without triangle reorder or quantization.
-        full=np.ascontiguousarray(np.concatenate([p,n,col.astype("<f4")]+([uv.astype("<f4")] if uv is not None else []),axis=1),dtype="<f4")
+        flex=a[mask,:,6].reshape(-1,1)
+        full=np.ascontiguousarray(np.concatenate([p,n,col.astype("<f4")]+([uv.astype("<f4")] if uv is not None else [])+([flex] if moving else []),axis=1),dtype="<f4")
         key=full.view(np.dtype((np.void,full.shape[1]*4))).reshape(-1)
         _,first,inv=np.unique(key,return_index=True,return_inverse=True)
         unique=full[first]
@@ -140,14 +142,36 @@ for i in range(5):
         if uv is not None:attrs["TEXCOORD_0"]=accessor(unique[:,9:11],"VEC2")
         dtype,component=("<u2",5123) if len(unique)<65536 else ("<u4",5125)
         indices=accessor(inv.astype(dtype),"SCALAR",component,target=34963)
-        primitives.append({"attributes":attrs,"material":mat,"indices":indices,"mode":4})
+        primitive={"attributes":attrs,"material":mat,"indices":indices,"mode":4}
+        if moving:
+            x,z=unique[:,0],unique[:,2]
+            flex=unique[:,-1]
+            px=x*.19+z*.14;pz=x*.12+z*.17
+            # Five position-only targets exactly decompose the legacy sinusoidal displacement.
+            coeffs=[(.65*flex,0),(.35*flex*np.sin(px),0),(.35*flex*np.cos(px),0),(0,.30*flex*np.sin(pz)),(0,.30*flex*np.cos(pz))]
+            targets=[]
+            for dx,dz in coeffs:
+                delta=np.zeros((len(unique),3),dtype="<f4")
+                delta[:,0]=dx;delta[:,2]=dz
+                targets.append(delta)
+            t=12.7;w=.6
+            weights=[w,w*np.cos(t*1.8),w*np.sin(t*1.8),w*np.cos(t*2.2),w*np.sin(t*2.2)]
+            recon=sum(d*q for d,q in zip(targets,weights))
+            expected=np.stack((flex*w*(.65+.35*np.sin(t*1.8+px)),np.zeros_like(x),flex*w*.30*np.sin(t*2.2+pz)),axis=-1)
+            err=float(np.max(np.abs(recon-expected)))
+            assert err<1e-4,err
+            wind_error=max(wind_error,err);wind_vertices+=int(np.count_nonzero(flex))
+            primitive["targets"]=[{"POSITION":accessor(delta,"VEC3",bounds=True)} for delta in targets]
+        primitives.append(primitive)
         count+=len(p)//3
-    doc["meshes"].append({"name":"world"+str(i),"primitives":primitives})
+    mesh={"name":"world"+str(i),"primitives":primitives}
+    if moving:mesh["weights"]=[0.]*5
+    doc["meshes"].append(mesh)
     doc["nodes"].append({"name":"world"+str(i),"mesh":i});doc["scenes"][0]["nodes"].append(i)
 while len(blob)%4:blob.append(0)
 doc["buffers"]=[{"byteLength":len(blob)}]
 j=json.dumps(doc,separators=(",",":")).encode();j+=b" "*((-len(j))%4)
 out.write_bytes(struct.pack("<III",0x46546c67,2,12+8+len(j)+8+len(blob))+struct.pack("<I4s",len(j),b"JSON")+j+struct.pack("<I4s",len(blob),b"BIN\0")+blob)
 assert count==sum((root/("mesh%d.bin"%i)).stat().st_size//84 for i in range(5))
-report={"triangles":count,"degenerate_triangles":degenerate,"bytes":out.stat().st_size,"materials":len(doc["materials"]),"source_vertices":source_total,"unique_vertices":unique_total,"limitations":["static geometry only","approximate vertex colors","procedural leaf alpha approximated with texture; wind not ported","no water, weather, gameplay or lighting parity"]}
+report={"triangles":count,"degenerate_triangles":degenerate,"bytes":out.stat().st_size,"materials":len(doc["materials"]),"source_vertices":source_total,"unique_vertices":unique_total,"wind_vertices":wind_vertices,"wind_max_error_m":wind_error,"limitations":["static geometry only","approximate vertex colors","procedural leaf alpha approximated with texture; wind uses position morphs, normals remain static","no water, weather, gameplay or lighting parity"]}
 out.with_suffix(".json").write_text(json.dumps(report,indent=2));print(json.dumps(report))
