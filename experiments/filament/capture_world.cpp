@@ -69,11 +69,14 @@ int main(int argc,char** argv){
     scene->setSkybox(sky);
     // Controlled sun + constant diffuse ambient; the earlier HDRI viewer is a separate test.
     float3 sh[1]={{.7f,.8f,1.f}};
-    auto* indirect=IndirectLight::Builder().irradiance(1,sh).intensity(10000.f).build(*engine);
+    auto* indirect=IndirectLight::Builder().irradiance(1,sh).intensity(22000.f).build(*engine);
     scene->setIndirectLight(indirect);
     auto sun=em.create();
     LightManager::Builder(LightManager::Type::SUN).direction({-.45f,-.8f,-.35f}).color({1.f,.94f,.84f}).intensity(80000.f).castShadows(true).build(*engine,sun);
     scene->addEntity(sun);
+    auto lamp=em.create();
+    LightManager::Builder(LightManager::Type::POINT).position({-26.76f,3.34f,.64f}).color({1.f,.63f,.31f}).intensity(650.f).falloff(4.5f).castShadows(false).build(*engine,lamp);
+    scene->addEntity(lamp);
     auto* materials=createJitShaderProvider(engine,false);
     auto* decoder=createStbProvider(engine);
     auto* loader=AssetLoader::create({engine,materials});
@@ -104,6 +107,7 @@ int main(int argc,char** argv){
     }
     engine->flushAndWait();
     AssetLoader::destroy(&loader);materials->destroyMaterials();delete materials;delete decoder;
+    scene->remove(lamp);engine->destroy(lamp);em.destroy(lamp);
     scene->remove(sun);engine->destroy(sun);em.destroy(sun);
     scene->setIndirectLight(nullptr);scene->setSkybox(nullptr);
     engine->destroy(indirect);engine->destroy(sky);
