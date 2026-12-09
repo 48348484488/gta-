@@ -11,13 +11,21 @@ fragment {
         prepareMaterial(material);
         vec2 uv=getUV0();
         float u=uv.x,z=uv.y,t=materialParams.phase;
-        float flow=.5+.5*sin(u*37.+sin(z*2.9-t*2.4)*2.1+sin(u*71.-z*3.2+t));
-        float streak=.5+.5*sin(u*83.+sin(z*5.1-t*7.5)*1.7-z*1.8+t*2.);
-        float eddy=.5+.5*sin(u*19.+z*8.-t*5.+sin(z*3.2-t*1.7));
-        float edge=smoothstep(.63,1.,abs(u*2.-1.));
-        float impact=smoothstep(-31.5,-29.3,z);
-        float foam=clamp(smoothstep(.36,.75,.45*flow+.55*streak)*.72+edge*.17*eddy+impact*(.25+.35*eddy),0.,1.);
-        vec3 color=mix(vec3(.18,.38,.42),vec3(.87,.95,.96),foam);
+        // Downstream travelling patterns in the existing cross-channel UVs.
+        // Accelerate in the central chute and spread turbulent foam at the mouth.
+        float impact=smoothstep(-32.1,-29.3,z);
+        float edge=smoothstep(.62,.99,abs(u*2.-1.));
+        float s=z+40.;
+        float speed=2.1+materialParams.rain*.55;
+        float travel=s+.038*s*s-t*speed;
+        float flow=.5+.5*sin(u*39.+sin(travel*3.1+u*6.)*1.45);
+        float streak=.5+.5*sin(u*87.+sin(travel*5.4-u*11.)*1.3);
+        float eddy=.5+.5*sin(travel*9.2+u*21.);
+        float ribbons=smoothstep(.43,.82,.53*flow+.47*streak);
+        float foam=clamp(ribbons*(.58+.12*materialParams.rain)+edge*(.10+.16*eddy)+impact*(.22+.29*eddy),0.,1.);
+        vec3 water=mix(vec3(.105,.235,.245),vec3(.30,.48,.46),flow);
+        water*=1.-.16*edge;
+        vec3 color=mix(water,vec3(.79,.86,.83),foam);
         color*=mix(vec3(.22,.30,.44),vec3(1.),materialParams.daylight)*(1.-.22*materialParams.rain);
         material.baseColor=vec4(pow(color,vec3(2.2)),1.);
     }
