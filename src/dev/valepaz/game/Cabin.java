@@ -83,9 +83,10 @@ final class Cabin {
         for(int i=0;i<30;i++)box(-3.78f+i*.257f,.01f,0,.248f,.09f,5.64f,.39f+(i%3)*.018f,.25f,.15f);
         for(int i=0;i<6;i++)wood(0,2.76f,-2.4f+i*.96f,7.55f,.18f,.16f);
         wood(-2.56f,.10f,-1.42f,1.38f,.35f,2.12f);
-        box(-2.56f,.45f,-1.42f,1.29f,.18f,1.99f,.64f,.62f,.50f);
-        box(-2.56f,.63f,-.99f,1.25f,.055f,1.08f,.24f,.38f,.42f);
-        box(-2.56f,.64f,-2.14f,.79f,.13f,.42f,.83f,.80f,.67f);
+        // Implicit soft surfaces: same footprint, rounded edges and subtle fabric folds.
+        m.implicit(x-2.56f,y+.54f,z-1.42f,.645f,.09f,.995f,Mesh.MATTRESS,12,20,.64f,.62f,.50f,0);
+        m.implicit(x-2.56f,y+.655f,z-.99f,.625f,.037f,.54f,Mesh.BLANKET,14,24,.24f,.38f,.42f,1.3);
+        m.implicit(x-2.56f,y+.705f,z-2.14f,.395f,.075f,.21f,Mesh.PILLOW,12,20,.83f,.80f,.67f,2.1);
         for(int i=0;i<4;i++)wood(2.46f+(i%2==0?-.55f:.55f),.10f,-1.36f+(i<2?-.36f:.36f),.10f,.74f,.10f);
         trim(2.46f,.84f,-1.36f,1.43f,.10f,1.03f);
         chair(2.46f,.10f);lantern(2.24f,.94f,-1.36f);
