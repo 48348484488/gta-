@@ -15,6 +15,9 @@ public final class ValeFilamentWorld implements AutoCloseable {
     private final AssetLoader loader;
     private final ResourceLoader resources;
     private FilamentAsset asset;
+    private int[] windInstances=new int[0];
+    private int renderables;
+    private final float[] weights=new float[5];
     public ValeFilamentWorld(Engine engine,Scene scene){
         this.scene=scene;this.engine=engine;
         materials=new UbershaderProvider(engine);
@@ -28,24 +31,36 @@ public final class ValeFilamentWorld implements AutoCloseable {
         try{
             if(asset.getResourceUris().length!=0)throw new IllegalArgumentException("External resources not allowed");
             resources.loadResources(asset);
-            scene.addEntities(asset.getEntities());
+            com.google.android.filament.RenderableManager rm=engine.getRenderableManager();
+            int[] entities=asset.getRenderableEntities();
+            renderables=entities.length;
+            int[] instances=new int[renderables];int count=0;
+            for(int entity:entities){
+                int instance=rm.getInstance(entity);
+                if(instance==0)continue;
+                int targets=rm.getMorphTargetCount(instance);
+                if(targets==0)continue;
+                if(targets!=5)throw new IllegalStateException("Unexpected wind target count");
+                instances[count++]=instance;
+            }
+            if(count==0)throw new IllegalStateException("World has no animated vegetation");
+            windInstances=java.util.Arrays.copyOf(instances,count);
             asset.releaseSourceData();
+            scene.addEntities(asset.getEntities());
         }catch(RuntimeException e){loader.destroyAsset(asset);asset=null;throw e;}
     }
     public int updateWind(float seconds,float wind){
         if(asset==null)return 0;
-        float[] weights={wind,wind*(float)Math.cos(seconds*1.8f),wind*(float)Math.sin(seconds*1.8f),wind*(float)Math.cos(seconds*2.2f),wind*(float)Math.sin(seconds*2.2f)};
+        weights[0]=wind;
+        weights[1]=wind*(float)Math.cos(seconds*1.8f);
+        weights[2]=wind*(float)Math.sin(seconds*1.8f);
+        weights[3]=wind*(float)Math.cos(seconds*2.2f);
+        weights[4]=wind*(float)Math.sin(seconds*2.2f);
         com.google.android.filament.RenderableManager rm=engine.getRenderableManager();
-        int count=0;
-        for(int entity:asset.getRenderableEntities()){
-            int instance=rm.getInstance(entity);
-            if(instance==0||rm.getMorphTargetCount(instance)==0)continue;
-            if(rm.getMorphTargetCount(instance)!=5)throw new IllegalStateException("Unexpected wind target count");
-            rm.setMorphWeights(instance,weights,0);count++;
-        }
-        return count;
+        for(int instance:windInstances)rm.setMorphWeights(instance,weights,0);
+        return windInstances.length;
     }
-    public int renderableCount(){return asset==null?0:asset.getRenderableEntities().length;}
+    public int renderableCount(){return asset==null?0:renderables;}
     @Override public void close(){
         if(asset!=null){scene.removeEntities(asset.getEntities());loader.destroyAsset(asset);asset=null;}
         resources.destroy();loader.destroy();materials.destroyMaterials();materials.destroy();
