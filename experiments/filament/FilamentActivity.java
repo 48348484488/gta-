@@ -35,6 +35,8 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
     private ValeLake lake;
     private ValeReflection reflection;
     private boolean reflectionAllowed;
+    private float currentRain;
+    private double measuredFps;
     private final FilamentQuality quality=new FilamentQuality();
     private android.os.PowerManager power;
     private int callbacks,skipped,metricWindows;
@@ -113,6 +115,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
         float hour=(17+seconds/30)%24,phase=(seconds%210)/210;
         float rain=smooth(.32f,.46f,phase)*(1-smooth(.72f,.90f,phase));
         if(weather==1){hour=12;rain=0;}else if(weather==2){hour=17;rain=0;}else if(weather==3){hour=22;rain=0;}else if(weather==4){hour=15;rain=1;}
+        currentRain=rain;
         double a=(hour-6)*Math.PI/12;
         float x=(float)(.45*Math.cos(a)-.10*Math.sin(a)),y=(float)(.85*Math.sin(a)),z=(float)(.88*Math.cos(a)-.12*Math.sin(a));
         float l=(float)Math.sqrt(x*x+y*y+z*z);x/=l;y/=l;z/=l;
@@ -374,7 +377,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
         boolean turning=lookPointer>=0||now-lastCameraInput<450;
         if(reflection!=null){
             if(lastFrameAccepted&&firstFrameComplete)
-                reflection.render(renderer,camera,fog,seconds,(float)renderedX,(float)renderedY,(float)renderedZ,renderedYaw,renderedPitch,reflectionAllowed&&FilamentQuality.reflections(quality.tier()),submittedFrames);
+                reflection.render(renderer,camera,fog,seconds,(float)renderedX,(float)renderedY,(float)renderedZ,renderedYaw,renderedPitch,reflectionAllowed&&FilamentQuality.reflections(quality.tier()),submittedFrames,currentRain,measuredFps);
         }
         reflectionNs+=System.nanoTime()-reflectionStart;
         long renderStart=System.nanoTime();
@@ -398,7 +401,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
         long cpu=System.nanoTime()-cpuStart;cpuTotalNs+=cpu;cpuMaxNs=Math.max(cpuMaxNs,cpu);
         now=SystemClock.elapsedRealtime();
         if(now-windowStart>=2000){
-            double fps=frames*1000.0/(now-windowStart);int heat=thermal();
+            double fps=frames*1000.0/(now-windowStart);measuredFps=fps;int heat=thermal();
             status.setText(String.format(java.util.Locale.US,"Filament | %.1f FPS | %d x %d | %s | %s",fps,width,height,FilamentQuality.label(quality.tier()),activeBackend));
             android.util.Log.i("ValeFilament",status.getText().toString()+" submitted="+submittedFrames);
             android.util.Log.i("ValeFilament",String.format(java.util.Locale.US,"PERF fps=%.2f callbacks=%d skipped=%d cpuMeanMs=%.2f cpuMaxMs=%.2f thermal=%d tier=%d heapMiB=%.2f",

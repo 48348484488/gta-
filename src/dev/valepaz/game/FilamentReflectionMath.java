@@ -23,9 +23,8 @@ public final class FilamentReflectionMath {
     }
     /** Rows of P * inverse(reflectedModel), including a mirrored rigid basis. */
     public static void projectRows(double[] model,double[] projection,float[] rows){
-        int[] rowIds={0,1,3};
         for(int r=0;r<3;r++){
-            int row=rowIds[r];
+            int row=r==2?3:r;
             for(int j=0;j<3;j++){
                 double v=0;
                 for(int k=0;k<3;k++)v+=projection[k*4+row]*model[k*4+j];
@@ -38,6 +37,38 @@ public final class FilamentReflectionMath {
         float d=(float)Math.sqrt(dx*dx+dy*dy+dz*dz);
         float a=Math.max(0,Math.min(1,(d-.08f)/.9f));
         return 1-a*a*(3-2*a);
+    }
+    /** Conservative homogeneous frustum test of the lake rectangle.
+     * Reject only if every corner is outside the SAME clip plane.
+     * The rectangle contains the complete lake mesh; no visible water is rejected.
+     */
+    public static boolean lakeInFrustum(double[] model,double[] projection,float[] rows){
+        projectRows(model,projection,rows);
+        int outside=31;
+        for(int i=0;i<4;i++){
+            float x=(i&1)==0?-19:39,z=(i&2)==0?-32:6;
+            float cx=rows[0]*x+rows[2]*z+rows[3];
+            float cy=rows[4]*x+rows[6]*z+rows[7];
+            float w=rows[8]*x+rows[10]*z+rows[11];
+            int mask=0;
+            // Small safety margin for animated surface and numerical precision.
+            if(cx < -w*1.04f)mask|=1;
+            if(cx >  w*1.04f)mask|=2;
+            if(cy < -w*1.04f)mask|=4;
+            if(cy >  w*1.04f)mask|=8;
+            if(w<-.05f)mask|=16;
+            outside&=mask;
+        }
+        return outside==0;
+    }
+    /** Cap expensive recaptures while stationary, in rain, or under frame pressure. */
+    public static boolean captureDue(float elapsed,long frames,boolean moving,float rain,int hz,double fps){
+        if(frames<10)return false;
+        int rate=moving?Math.max(1,hz):1;
+        if(rain>.45f)rate=Math.min(rate,2);
+        if(fps>0&&fps<40)rate=Math.min(rate,2);
+        long gap=fps>0&&fps<40?15:10;
+        return frames>=gap&&elapsed>=1f/rate;
     }
     public static boolean visible(float x,float y,float z,float yaw){
         if(y<=.15f)return false;

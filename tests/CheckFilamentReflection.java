@@ -24,6 +24,18 @@ public final class CheckFilamentReflection {
         check(FilamentReflectionMath.translationBlend(0,0,0)==1,"stationary reflection");
         check(FilamentReflectionMath.translationBlend(2,0,0)==0,"stale reflection fades");
         check(FilamentReflectionMath.translationBlend(.5f,0,0)>0&&FilamentReflectionMath.translationBlend(.5f,0,0)<1,"smooth reflection fade");
-        System.out.println("Reflection math PASS: mirror, oblique water plane, projective UV and translation fade");
+        double[] facingLake={1,0,0,0,0,1,0,0,0,0,1,0,10,4,25,1};
+        check(FilamentReflectionMath.lakeInFrustum(facingLake,p,rows),"lake ahead");
+        double[] away={-1,0,0,0,0,1,0,0,0,0,-1,0,10,4,25,1};
+        check(!FilamentReflectionMath.lakeInFrustum(away,p,rows),"lake entirely behind camera");
+        double[] up={1,0,0,0,0,0,1,0,0,-1,0,0,10,4,-13,1};
+        check(!FilamentReflectionMath.lakeInFrustum(up,p,rows),"lake below upward camera");
+        check(!FilamentReflectionMath.captureDue(.9f,60,false,0,4,60),"idle capture limited to 1 Hz");
+        check(FilamentReflectionMath.captureDue(1.1f,60,false,0,4,60),"idle refresh");
+        check(!FilamentReflectionMath.captureDue(.3f,18,true,1,4,60),"rain capture cap");
+        check(FilamentReflectionMath.captureDue(.3f,18,true,0,4,60),"clear moving capture");
+        check(!FilamentReflectionMath.captureDue(.7f,12,true,0,4,32),"slow frame budget");
+        check(FilamentReflectionMath.captureDue(.7f,20,true,0,4,32),"slow frame refresh");
+        System.out.println("Reflection math PASS: mirror, oblique water plane, projective UV, translation fade, frustum and capture budget");
     }
 }

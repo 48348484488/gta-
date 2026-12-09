@@ -11,7 +11,9 @@ final class ValeReflection implements AutoCloseable {
     private final double[] model=new double[16],reflected=new double[16],projection=new double[16],clipped=new double[16];
     private float last=-1,lastX,lastZ,lastYaw,lastPitch,lastY;
     private boolean enabled;private int updates;private int maxHz=8;
-    private final float[] projectRows=new float[12];
+    private final float[] projectRows=new float[12],visibilityRows=new float[12];
+    private int offscreenSkips,budgetSkips;
+    private boolean inView=true;
     private float lastBlend=-1;
     private long lastSubmitted=-100;
     private static final int WIDTH=320,HEIGHT=180;
@@ -51,14 +53,20 @@ final class ValeReflection implements AutoCloseable {
         float blend=allowed&&enabled?FilamentReflectionMath.translationBlend(x-lastX,y-lastY,z-lastZ):0;
         if(Math.abs(blend-lastBlend)>.01f){lastBlend=blend;lake.setReflectionBlend(blend);}
     }
-    void render(Renderer renderer,Camera source,View.FogOptions fog,float t,float x,float y,float z,float yaw,float pitch,boolean allowed,long submitted){
+    void render(Renderer renderer,Camera source,View.FogOptions fog,float t,float x,float y,float z,float yaw,float pitch,boolean allowed,long submitted,float rain,double fps){
         if(!supported||!allowed||!FilamentReflectionMath.visible(x,y,z,yaw)){invalidate();return;}
         float turn=(float)Math.abs(Math.IEEEremainder(yaw-lastYaw,2*Math.PI));
         boolean moving=Math.hypot(x-lastX,z-lastZ)>.025||Math.abs(y-lastY)>.025||turn>.006||Math.abs(pitch-lastPitch)>.006;
-        float interval=1f/(moving?maxHz:Math.min(maxHz,2));
-        // At low FPS never let the secondary pass consume every available main frame.
-        if(last>=0&&(submitted-lastSubmitted<10||t-last<interval))return;
+        if(last>=0&&!FilamentReflectionMath.captureDue(t-last,submitted-lastSubmitted,moving,rain,maxHz,fps)){budgetSkips++;return;}
         source.getModelMatrix(model);source.getCullingProjectionMatrix(projection);
+        if(!FilamentReflectionMath.lakeInFrustum(model,projection,visibilityRows)){
+            offscreenSkips++;
+            if(inView)Log.i("ValeFilament","REFLECTION_OFFSCREEN skips="+offscreenSkips);
+            inView=false;
+            // Keep the existing world-space texture cached for a later return.
+            return;
+        }
+        inView=true;
         FilamentReflectionMath.mirror(model,reflected);
         if(!FilamentReflectionMath.clip(reflected,projection,clipped)){invalidate();return;}
         camera.setModelMatrix(reflected);
@@ -70,7 +78,7 @@ final class ValeReflection implements AutoCloseable {
         FilamentReflectionMath.projectRows(reflected,projection,projectRows);
         lake.setReflectionProjection(projectRows);
         last=t;lastSubmitted=submitted;lastX=x;lastY=y;lastZ=z;lastYaw=yaw;lastPitch=pitch;setEnabled(true);lastBlend=1;lake.setReflectionBlend(1);
-        if(++updates==1||updates%60==0)Log.i("ValeFilament","REFLECTION_PASS size="+WIDTH+"x"+HEIGHT+" updates="+updates);
+        if(++updates==1||updates%20==0)Log.i("ValeFilament","REFLECTION_PASS size="+WIDTH+"x"+HEIGHT+" updates="+updates+" budgetSkips="+budgetSkips+" offscreenSkips="+offscreenSkips);
     }
     @Override public void close(){
         if(!supported)return;
