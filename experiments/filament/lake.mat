@@ -12,7 +12,9 @@ material {
         { type : float3, name : eye },
         { type : float, name : daylight },
         { type : float, name : rain },
-        { type : float3, name : sunDir }
+        { type : float3, name : sunDir },
+        { type : sampler2d, name : reflectionMap },
+        { type : float, name : reflectionEnabled }
     ]
 }
 fragment {
@@ -41,6 +43,13 @@ fragment {
         vec3 color=mix(water,sky,f*.96)*mix(vec3(.16,.22,.39),vec3(1.),materialParams.daylight)+vec3(.52,.32,.14)*glint;
         float opacity=clamp(1.-exp(-depth*1.15)*(1.-f)*.73,.27,.98);
         // Legacy palette is approximated in linear space; transparent output is premultiplied.
-        material.baseColor=vec4(pow(max(color,vec3(0.)),vec3(2.2))*opacity,opacity);
+        vec3 linearColor=pow(max(color,vec3(0.)),vec3(2.2));
+        if(materialParams.reflectionEnabled>.5){
+            vec2 uv=getResolution().zw*gl_FragCoord.xy+slope*vec2(.30,.40);
+            float edge=smoothstep(0.,.035,min(min(uv.x,uv.y),min(1.-uv.x,1.-uv.y)));
+            vec3 reflected=texture(materialParams_reflectionMap,clamp(uv,vec2(.002),vec2(.998))).rgb;
+            linearColor=mix(linearColor,reflected,f*edge*(1.-materialParams.rain*.23));
+        }
+        material.baseColor=vec4(linearColor*opacity,opacity);
     }
 }
