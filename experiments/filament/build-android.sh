@@ -8,9 +8,11 @@ OUT="$PWD/build/filament-android"
 mkdir -p "$OUT"/{assets,classes,dex,package,aar}
 cp build/filament/vale.glb "$OUT/assets/"
 for artifact in filament-android gltfio-android; do
-  curl -fL --retry 3 "https://repo.maven.apache.org/maven2/com/google/android/filament/$artifact/1.56.0/$artifact-1.56.0.aar" -o "$OUT/$artifact.aar"
+  name="${artifact%-android}"
+  curl -fL --retry 3 "https://github.com/google/filament/releases/download/v1.56.0/$name-v1.56.0-android.aar" -o "$OUT/$artifact.aar"
   unzip -oq "$OUT/$artifact.aar" -d "$OUT/aar/$artifact"
   mkdir -p "$OUT/package/lib"
+  test -d "$OUT/aar/$artifact/jni/arm64-v8a"
   cp -a "$OUT/aar/$artifact/jni/." "$OUT/package/lib/"
 done
 cat > "$OUT/AndroidManifest.xml" <<'XML'
