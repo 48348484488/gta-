@@ -98,6 +98,7 @@ def draw_chunks(i,matrix,cull,eye,lod=True):
 vsky=buf(np.array([-1,-1,1,-1,-1,1,1,1],dtype=np.float32));vwater=buf(np.array([-19,0,6,39,0,6,-19,0,-32,39,0,-32],dtype=np.float32))
 pix=np.fromfile('build/host/detail.rgba',dtype=np.uint8).reshape(512,512,4)
 detail=tex(512,pix);objecttex=tex(512,np.fromfile("build/host/object.rgba",dtype=np.uint8).reshape(512,512,4));G("TexParameteri",None,U,U,I)(0x0DE1,0x2801,0x2601);G("TexParameteri",None,U,U,I)(0x0DE1,0x2802,0x812F);G("TexParameteri",None,U,U,I)(0x0DE1,0x2803,0x812F);normaltex=tex(512,np.fromfile("build/host/normal.rgba",dtype=np.uint8).reshape(512,512,4));G("TexParameteri",None,U,U,I)(0x0DE1,0x2801,0x2601);G("TexParameteri",None,U,U,I)(0x0DE1,0x2802,0x812F);G("TexParameteri",None,U,U,I)(0x0DE1,0x2803,0x812F);maptex=tex(2048,None)
+conifertex=tex(512,np.fromfile('build/host/conifers.rgba',dtype=np.uint8).reshape(512,512,4),linear=True)
 fb=generated('Framebuffers');rb=generated('Renderbuffers');bf=G('BindFramebuffer',None,U,U)
 G('BindRenderbuffer',None,U,U)(0x8D41,rb);G('RenderbufferStorage',None,U,U,I,I)(0x8D41,0x81A5,2048,2048)
 bf(0x8D40,fb)
@@ -125,7 +126,7 @@ def frame(eye,yaw,pitch,t,cast,mode=2,wind_override=None,reflection=True,cull=Tr
     center=np.array([np.floor(eye[0]/8+.5)*8,0,np.floor(eye[2]/8+.5)*8]);sun=np.array([sunx,suny,sunz]);lm=np.diag([1/64,1/64,-2/258,1.]);lm[2,3]=-262/258
     lm=lm@look(center+130*sun,center,[0,0,1] if abs(suny)>.95 else [0,1,0])[0]
     if suny>=.08 and rain<=.97 and cast:
-        bf(0x8D40,fb);vp(0,0,2048,2048);cc(1,1,1,1);enable(0x0B71);clear(0x4100);use(shadow);mat(shadow,'light',lm);s(shadow,'clock',t);s(shadow,'wind',wind if wind_override is None else wind_override)
+        bf(0x8D40,fb);vp(0,0,2048,2048);cc(1,1,1,1);enable(0x0B71);clear(0x4100);use(shadow);active(0x84C5);bindtex(0x0DE1,conifertex);si(shadow,'coniferAtlas',5);active(0x84C0);mat(shadow,'light',lm);s(shadow,'clock',t);s(shadow,'wind',wind if wind_override is None else wind_override)
         enable(0x8037);G('PolygonOffset',None,F,F)(1.5,3)
         for i,(o,m) in enumerate(zip(objs[:4],meshes[:4])):
             bindbuf(0x8892,o);a=attrib(shadow,'pos',3,28);b=attrib(shadow,'flex',1,28,24);col=attrib(shadow,'rgb',3,28,12);draw_chunks(i,lm,cull,eye,lod);clearattrib(a,b,col)
@@ -138,7 +139,7 @@ def frame(eye,yaw,pitch,t,cast,mode=2,wind_override=None,reflection=True,cull=Tr
         s(sky,'look',*(f*flip));s(sky,'side',*right);s(sky,'up',*(up*flip));s(sky,'scale',.543*w/h,.543);s(sky,'time',t);env(sky);draw(5,0,4);clearattrib(a)
         enable(0x0B71);use(world);mat(world,'vp',cam@mirror if reflected else cam);mat(world,'light',lm)
         s(world,'eye',*(np.array(eye)*flip));s(world,'shadowEnabled',cast);s(world,'clipWater',float(reflected));env(world);s(world,'clock',t);s(world,'wind',wind if wind_override is None else wind_override)
-        active(0x84C0);bindtex(0x0DE1,detail);si(world,'detail',0);active(0x84C3);bindtex(0x0DE1,objecttex);si(world,'objectAtlas',3);active(0x84C4);bindtex(0x0DE1,normaltex);si(world,'normalAtlas',4)
+        active(0x84C0);bindtex(0x0DE1,detail);si(world,'detail',0);active(0x84C3);bindtex(0x0DE1,objecttex);si(world,'objectAtlas',3);active(0x84C4);bindtex(0x0DE1,normaltex);si(world,'normalAtlas',4);active(0x84C5);bindtex(0x0DE1,conifertex);si(world,'coniferAtlas',5)
         active(0x84C1);bindtex(0x0DE1,maptex);si(world,'shadow',1)
         for i,(o,m) in enumerate(zip(objs,meshes)):
             bindbuf(0x8892,o);a=attrib(world,'pos',3,28);b=attrib(world,'rgb',3,28,12)
