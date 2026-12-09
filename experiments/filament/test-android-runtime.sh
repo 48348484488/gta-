@@ -7,10 +7,10 @@ adb install -r build/filament-android/Vale-Filament-Lab.apk
 adb shell getprop > "$OUT/device-properties.txt"
 adb shell dumpsys SurfaceFlinger > "$OUT/surfaceflinger.txt"
 run_case(){
-  local name="$1" pose="$2" weather="$3" reflection="${4:-1}" quality="${5:-3}"
+  local name="$1" pose="$2" weather="$3" reflection="${4:-1}" quality="${5:-3}" backend="${6:-vulkan}"
   adb shell am force-stop dev.valepaz.experimental
   adb logcat -c
-  adb shell am start -W -n dev.valepaz.experimental/.FilamentActivity --es backend vulkan --ei pose "$pose" --ei weather "$weather" --ei reflection "$reflection" --ei quality "$quality" | tee "$OUT/$name-start.txt"
+  adb shell am start -W -n dev.valepaz.experimental/.FilamentActivity --es backend "$backend" --ei pose "$pose" --ei weather "$weather" --ei reflection "$reflection" --ei quality "$quality" | tee "$OUT/$name-start.txt"
   for i in $(seq 1 60); do
     adb logcat -d -s ValeFilament:I > "$OUT/$name-progress.txt"
     if grep -q 'Initialization failed' "$OUT/$name-progress.txt"; then break; fi
@@ -39,6 +39,7 @@ run_case(){
   grep -E "WIND_TARGETS simple=[1-9][0-9]* exact=0" "$OUT/$name-progress.txt"
   grep -E "STAGE_CPU_MS" "$OUT/$name-progress.txt"
   grep -E "FRAME_PACING accepted=" "$OUT/$name-progress.txt"
+  grep -E "CAMERA_PACING transforms=" "$OUT/$name-progress.txt"
   grep -E "LOD_NODES [1-9][0-9]*" "$OUT/$name-progress.txt"
   grep -E "LOD_VISIBLE high=[0-9]+ low=[1-9][0-9]*" "$OUT/$name-progress.txt"
   if [[ "$name" == day ]]; then grep -E 'FAUNA_UPLOAD count=[1-9][0-9]* updates=[1-9][0-9]*' "$OUT/$name-progress.txt"; fi
@@ -136,6 +137,37 @@ wait_log(){
   done
   echo "Missing interaction evidence: $pattern"; return 1
 }
+# Camera-only regression, no movement input. Verify frames during and after repeated rotations.
+run_case camera-vulkan 0 1 0 1 vulkan
+camera_rotation(){
+  local name="$1"
+  adb logcat -d -s ValeFilament:I > "$OUT/$name-before.txt"
+  for step in $(seq 1 6); do
+    adb shell input swipe "$((w*9/10))" "$((h/2))" "$((w/2))" "$((h/2))" 1500
+    sleep 1
+  done
+  sleep 6
+  adb logcat -d -s ValeFilament:I > "$OUT/$name-after.txt"
+  adb exec-out screencap -p > "$OUT/$name-after.png"
+  /usr/bin/python3 - "$OUT/$name-before.txt" "$OUT/$name-after.txt" <<'PY'
+import re,sys,json
+from pathlib import Path
+before,after=[Path(p).read_text() for p in sys.argv[1:]]
+def frames(s):return [int(v) for v in re.findall(r'FPS.*submitted=(\d+)',s)]
+assert frames(before) and frames(after) and frames(after)[-1]>frames(before)[-1]
+moves=re.findall(r'LOOK_RELEASE yawDelta=([-\d.]+) pitchDelta=([-\d.]+) submitted=(\d+)',after)
+assert len(moves)>=6 and sum(abs(float(m[0])) for m in moves)>1.0,moves
+pacing=re.findall(r'CAMERA_PACING transforms=(\d+) accepted=(\d+) turning=(\w+) api=(\w+)',after)
+assert pacing and any(int(a)>0 and int(b)>0 for a,b,_,_ in pacing)
+# Each accepted main frame may commit at most one new camera transform.
+assert all(int(a)<=int(b)+1 for a,b,_,_ in pacing),pacing
+Path(sys.argv[2]).with_suffix(".json").write_text(json.dumps({"frames_before":frames(before)[-1],"frames_after":frames(after)[-1],"rotation":moves,"pacing":pacing},indent=2))
+print("Camera rotation PASS",len(moves),"gestures")
+PY
+}
+camera_rotation camera-vulkan
+run_case camera-opengl 0 1 0 1 opengl
+camera_rotation camera-opengl
 run_case door 4 1 0
 tap_label "Fechar porta"
 wait_log 'DOOR_ENDPOINT 0' door-closed

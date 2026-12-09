@@ -54,7 +54,18 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
     private boolean lastFrameAccepted=true;
     private int rejectedRun,maxRejectedRun;
     private long movementNs;
-    private int surfaceChanges;
+    private int surfaceChanges,cameraUpdates;
+    private String activeBackend="vulkan";
+    private float gestureYaw,gesturePitch;
+    private float renderedYaw=Float.NaN,renderedPitch;
+    private double renderedX,renderedY,renderedZ;
+    private long lastCameraInput;
+    private void commitCamera(){
+        if(yaw==renderedYaw&&pitch==renderedPitch&&eye[0]==renderedX&&eye[1]==renderedY&&eye[2]==renderedZ)return;
+        double cp=Math.cos(pitch);
+        camera.lookAt(eye[0],eye[1],eye[2],eye[0]+Math.sin(yaw)*cp,eye[1]+Math.sin(pitch),eye[2]-Math.cos(yaw)*cp,0,1,0);
+        renderedX=eye[0];renderedY=eye[1];renderedZ=eye[2];renderedYaw=yaw;renderedPitch=pitch;cameraUpdates++;
+    }
     private long simulationNs,reflectionNs,renderNs;
     private int profileFrames;
     private void resizeRenderBuffer(){
@@ -158,7 +169,9 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
         try{
             Filament.init();Gltfio.init();
             String backend=getIntent().getStringExtra("backend");
-            Engine.Backend selected="opengl".equals(backend)?Engine.Backend.OPENGL:Engine.Backend.VULKAN;
+            if(backend==null)backend=getPreferences(MODE_PRIVATE).getString("backend","vulkan");
+            activeBackend="opengl".equals(backend)?"opengl":"vulkan";
+            Engine.Backend selected="opengl".equals(activeBackend)?Engine.Backend.OPENGL:Engine.Backend.VULKAN;
             android.util.Log.i("ValeFilament","Requested backend "+selected);
             engine=Engine.create(selected);
             android.util.Log.i("ValeFilament","Engine created: "+selected);
@@ -232,7 +245,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
                     if(px<v.getWidth()*.40f&&walkPointer<0){
                         walkPointer=id;stickX=px;stickY=py;forward=strafe=0;
                         gestureStartX=walk.x();gestureStartZ=walk.z();
-                    }else if(lookPointer<0){lookPointer=id;lastX=px;lastY=py;}
+                    }else if(lookPointer<0){lookPointer=id;lastX=px;lastY=py;gestureYaw=yaw;gesturePitch=pitch;lastCameraInput=SystemClock.elapsedRealtime();}
                 }else if(action==MotionEvent.ACTION_MOVE){
                     int w=event.findPointerIndex(walkPointer),l=event.findPointerIndex(lookPointer);
                     if(w>=0){
@@ -244,7 +257,8 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
                         if(magnitude>0)walking=true;
                     }
                     if(l>=0){float px=event.getX(l),py=event.getY(l);
-                        yaw+=(px-lastX)*.003f;pitch=Math.max(-1.35f,Math.min(1.35f,pitch-(py-lastY)*.003f));
+                        yaw=(float)Math.IEEEremainder(yaw+(px-lastX)*.003f,2*Math.PI);pitch=Math.max(-1.35f,Math.min(1.35f,pitch-(py-lastY)*.003f));
+                        lastCameraInput=SystemClock.elapsedRealtime();
                         lastX=px;lastY=py;
                     }
                 }else if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_POINTER_UP){
@@ -252,7 +266,9 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
                     if(id==walkPointer){walkPointer=-1;forward=strafe=0;
                         android.util.Log.i("ValeFilament",String.format(java.util.Locale.US,"WALK_RELEASE dx=%.4f dz=%.4f meters=%.4f",walk.x()-gestureStartX,walk.z()-gestureStartZ,Math.hypot(walk.x()-gestureStartX,walk.z()-gestureStartZ)));
                     }
-                    if(id==lookPointer)lookPointer=-1;
+                    if(id==lookPointer){lookPointer=-1;
+                        android.util.Log.i("ValeFilament",String.format(java.util.Locale.US,"LOOK_RELEASE yawDelta=%.4f pitchDelta=%.4f submitted=%d",Math.IEEEremainder(yaw-gestureYaw,2*Math.PI),pitch-gesturePitch,submittedFrames));
+                    }
                 }else if(action==MotionEvent.ACTION_CANCEL){clearInput();}
                 return true;
             });
@@ -267,7 +283,11 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
         new android.app.AlertDialog.Builder(this).setTitle("Qualidade gráfica")
             .setSingleChoiceItems(new String[]{"Automático","Economia","Equilibrado","Alta"},quality.mode(),(dialog,which)->{
                 quality.setMode(which);applyQuality();dialog.dismiss();
-            }).setNegativeButton("Cancelar",null).show();
+            }).setNegativeButton("Cancelar",null).setNeutralButton("Trocar API gráfica",(dialog,which)->{
+                String next="vulkan".equals(activeBackend)?"opengl":"vulkan";
+                getPreferences(MODE_PRIVATE).edit().putString("backend",next).apply();
+                getIntent().putExtra("backend",next);recreate();
+            }).show();
     }
     private void applyQuality(){
         int tier=quality.tier();
@@ -308,7 +328,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
         long now=SystemClock.elapsedRealtime();
         long movementStart=System.nanoTime();
         float dt=lastWalkNanos==0?0:(nanos-lastWalkNanos)*1e-9f;lastWalkNanos=nanos;
-        walk.animateDoor(dt);world.updateDoor(walk.doorOpen());
+        walk.animateDoor(dt);
         int endpoint=walk.doorOpen()<.001f?0:walk.doorOpen()>.999f?1:-1;
         if(endpoint!=doorEndpoint){
             doorEndpoint=endpoint;
@@ -325,19 +345,22 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
             if(steps.advance(d,dt)&&audio!=null)audio.footstep(FilamentSteps.surface(walk.x(),walk.z()),steps.pan(),.4f+.6f*FilamentSteps.moving(d,Math.min(.1f,dt)));
             eye[0]=walk.x();eye[1]=walk.eye()+steps.bob();eye[2]=walk.z();
         }
-        double c=Math.cos(pitch);
-        camera.lookAt(eye[0],eye[1],eye[2],eye[0]+Math.sin(yaw)*c,eye[1]+Math.sin(pitch),eye[2]-Math.cos(yaw)*c,0,1,0);
         float seconds=(now-start)/1000f;
         movementNs+=System.nanoTime()-movementStart;
         // Never enqueue secondary passes while the main swap chain is backpressured.
         long reflectionStart=System.nanoTime();
-        if(reflection!=null&&lastFrameAccepted&&firstFrameComplete)
-            reflection.render(renderer,camera,fog,seconds,(float)eye[0],(float)eye[1],(float)eye[2],yaw,pitch,reflectionAllowed&&FilamentQuality.reflections(quality.tier()),submittedFrames);
+        boolean turning=lookPointer>=0||now-lastCameraInput<450;
+        if(reflection!=null){
+            if(turning){lake.enableReflection(false);reflection.invalidate();}
+            else if(lastFrameAccepted&&firstFrameComplete)
+                reflection.render(renderer,camera,fog,seconds,(float)renderedX,(float)renderedY,(float)renderedZ,renderedYaw,renderedPitch,reflectionAllowed&&FilamentQuality.reflections(quality.tier()),submittedFrames);
+        }
         reflectionNs+=System.nanoTime()-reflectionStart;
         long renderStart=System.nanoTime();
         if(renderer.beginFrame(swap,nanos)){
             lastFrameAccepted=true;rejectedRun=0;
             long simulationStart=System.nanoTime();
+            commitCamera();world.updateDoor(walk.doorOpen());
             int visible=world.updateVisibility(seconds,(float)eye[0],(float)eye[2],quality.tier());
             if(visible>=0&&metricWindows==0)android.util.Log.i("ValeFilament","VISIBLE_SECTORS "+visible);
             world.updateWind(seconds,applyClimate(seconds));
@@ -354,12 +377,14 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
         now=SystemClock.elapsedRealtime();
         if(now-windowStart>=2000){
             double fps=frames*1000.0/(now-windowStart);int heat=thermal();
-            status.setText(String.format(java.util.Locale.US,"Filament | %.1f FPS | %d x %d | %s",fps,width,height,FilamentQuality.label(quality.tier())));
+            status.setText(String.format(java.util.Locale.US,"Filament | %.1f FPS | %d x %d | %s | %s",fps,width,height,FilamentQuality.label(quality.tier()),activeBackend));
             android.util.Log.i("ValeFilament",status.getText().toString()+" submitted="+submittedFrames);
             android.util.Log.i("ValeFilament",String.format(java.util.Locale.US,"PERF fps=%.2f callbacks=%d skipped=%d cpuMeanMs=%.2f cpuMaxMs=%.2f thermal=%d tier=%d heapMiB=%.2f",
                 fps,callbacks,skipped,cpuTotalNs/1e6/Math.max(1,callbacks),cpuMaxNs/1e6,heat,quality.tier(),
                 (Runtime.getRuntime().totalMemory()-Runtime.getRuntime().freeMemory())/1048576.0));
             android.util.Log.i("ValeFilament",String.format(java.util.Locale.US,"FRAME_PACING accepted=%d rejected=%d maxRejectRun=%d moving=%s walkCpuMs=%.3f surfaces=%d",frames,skipped,maxRejectedRun,walkPointer>=0||lookPointer>=0,movementNs/1e6/Math.max(1,callbacks),surfaceChanges));
+            android.util.Log.i("ValeFilament","CAMERA_PACING transforms="+cameraUpdates+" accepted="+frames+" turning="+turning+" api="+activeBackend);
+            cameraUpdates=0;
             if(++metricWindows%5==0){android.os.Debug.MemoryInfo mem=new android.os.Debug.MemoryInfo();android.os.Debug.getMemoryInfo(mem);
                 android.util.Log.i("ValeFilament","MEMORY totalPssKiB="+mem.getTotalPss()+" nativePssKiB="+mem.nativePss);}
             android.util.Log.i("ValeFilament",String.format(java.util.Locale.US,"STAGE_CPU_MS simulation=%.2f reflection=%.2f renderer=%.2f callbacks=%d",simulationNs/1e6/Math.max(1,profileFrames),reflectionNs/1e6/Math.max(1,profileFrames),renderNs/1e6/Math.max(1,profileFrames),profileFrames));
