@@ -88,6 +88,12 @@ static ValeClimate climate(float seconds,int preset){
     sun=normalize(sun);
     return {hour,rain,.36f+.17f*std::sin(seconds*.29f)+.43f*rain,smooth(-.15f,.22f,sun.y),sun};
 }
+// Exposure compensation is an artistic low-light adaptation, not a physical moonlight simulation.
+// Bounded to +2.5 EV; preserve the reference daylight exposure and warm lamp.
+static void adaptExposure(Camera* camera,float daylight,bool enabled){
+    float gain=enabled?std::exp2(2.5f*(1.f-daylight)):1.f;
+    camera->setExposure(16.f,1.f/125.f,100.f*gain);
+}
 static void applyClimate(Engine* engine,View* view,Skybox* sky,IndirectLight* indirect,utils::Entity sun,MaterialInstance* lake,FilamentAsset* asset,float seconds,int preset){
     auto c=climate(seconds,preset);
     auto& lm=engine->getLightManager();auto light=lm.getInstance(sun);
@@ -214,7 +220,20 @@ int main(int argc,char** argv){
         const char* weatherNames[]={"day","sunset","night","overcast"};
         for(int preset=1;preset<=4;preset++){
             applyClimate(engine,view,sky,indirect,sun,lakeInstance,asset,12.f,preset);
+            auto state=climate(12.f,preset);
+            if(preset==3){
+                adaptExposure(camera,state.daylight,false);
+                capture(engine,renderer,swap,view,"night-unadapted.ppm");
+            }
+            adaptExposure(camera,state.daylight,true);
             capture(engine,renderer,swap,view,(std::string("climate-")+weatherNames[preset-1]+".ppm").c_str());
+            if(preset==3){
+                double3 ie={-29.35,3.97,4.05};
+                double3 id={std::sin(-.30)*std::cos(-.20),std::sin(-.20),-std::cos(-.30)*std::cos(-.20)};
+                camera->lookAt(ie,ie+id,{0,1,0});lakeInstance->setParameter("eye",float3(ie));
+                capture(engine,renderer,swap,view,"night-interior.ppm");
+                camera->lookAt(ce,ce+cf,{0,1,0});lakeInstance->setParameter("eye",float3(ce));
+            }
         }
         // Keep all non-rain simulation state frozen at the overcast preset.
         {
