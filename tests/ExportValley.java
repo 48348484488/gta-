@@ -9,6 +9,9 @@ public final class ExportValley {
         ByteBuffer uv=(assets==null?new AssetPack(path->{throw new IOException("disabled");}):assets).uvAtlasOrDefault();byte[] objectPixels=new byte[uv.remaining()];uv.get(objectPixels);Files.write(Paths.get(args[0],"object.rgba"),objectPixels);
         ByteBuffer normal=(assets==null?new AssetPack(path->{throw new IOException("disabled");}):assets).normalAtlasOrDefault();byte[] np=new byte[normal.remaining()];normal.get(np);Files.write(Paths.get(args[0],"normal.rgba"),np);
         ByteBuffer conifer=(assets==null?new AssetPack(path->{throw new IOException("disabled");}):assets).coniferAtlasOrDefault();byte[] cp=new byte[conifer.remaining()];conifer.get(cp);Files.write(Paths.get(args[0],"conifers.rgba"),cp);
+        float[] irr=assets==null?null:assets.irradiance();
+        if(irr!=null){try(DataOutputStream out=new DataOutputStream(Files.newOutputStream(Paths.get(args[0],"irradiance.bin")))){for(float value:irr)out.writeFloat(value);}}
+        else Files.deleteIfExists(Paths.get(args[0],"irradiance.bin"));
         StringBuilder weather=new StringBuilder();Climate c=new Climate();for(int i=0;i<5;i++){c.update(12,i);weather.append(c.sx+","+c.sy+","+c.sz+","+c.daylight+","+c.rain+","+c.wind+"\n");}Files.write(Paths.get(args[0],"climate.csv"),weather.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
         Mesh fine=new Mesh();
         for(int i=0;i<5;i++){
