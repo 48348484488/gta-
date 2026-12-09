@@ -33,7 +33,17 @@ final class Cabin {
         for(int e=0;e<2;e++)for(int j=1;j<7;j++){float[] A=v[e][0],B=v[e][j],C=v[e][j+1];m.tri(x+A[0],y+A[1],z+A[2],x+B[0],y+B[1],z+B[2],x+C[0],y+C[1],z+C[2],r*.87f,g*.87f,blue*.87f);}
     }
     private void mapped(float[] p,float u,float v,int slot){m.vertex(x+p[0],y+p[1],z+p[2],-4-u,v,slot);}
-    private void make(){
+    private void make(){make(true);}
+    static void buildInteractive(Mesh m,AssetPack assets){new Cabin(m,assets!=null&&assets.uvAvailable()).make(false);if(assets==null||!assets.bench(m))beachBench(m);}
+    static final float HINGE_X=-28.33f,HINGE_Z=4.98f,DOOR_LENGTH=1.40f;
+    static Mesh doorMesh(){Mesh m=new Mesh();new Cabin(m,false).door();return m;}
+    private void door(){
+        for(int i=0;i<7;i++)box(.67f,.16f,2.90f-i*.20f,.075f,2.03f,.187f,.29f+(i%3)*.02f,.164f,.079f);
+        trim(.67f,.25f,2.31f,.12f,.13f,1.28f);
+        trim(.67f,1.86f,2.31f,.12f,.13f,1.28f);
+        box(.58f,1.12f,1.78f,.10f,.10f,.078f,.68f,.49f,.21f);
+    }
+    private void make(boolean staticDoor){
         stone(0,-.62f,0,7.9f,.63f,5.88f);
         for(int i=0;i<8;i++){
             stone(-3.5f+i,-.51f,2.97f,.96f,.23f,.15f);
@@ -59,14 +69,10 @@ final class Cabin {
         }
         wood(0,0,2.95f,1.71f,.14f,.18f);
         wood(0,2.22f,2.95f,1.71f,.71f,.19f);
-        // Open inward at the right hinge. The doorway stays physically traversable.
-        for(int i=0;i<7;i++)box(.67f,.16f,2.90f-i*.20f,.075f,2.03f,.187f,.29f+(i%3)*.02f,.164f,.079f);
-        trim(.67f,.25f,2.31f,.12f,.13f,1.28f);
-        trim(.67f,1.86f,2.31f,.12f,.13f,1.28f);
+        if(staticDoor)door();
         trim(-.77f,.14f,3.01f,.13f,2.19f,.19f);
         trim(.77f,.14f,3.01f,.13f,2.19f,.19f);
         trim(0,2.25f,3.01f,1.7f,.14f,.19f);
-        box(.58f,1.12f,1.78f,.10f,.10f,.078f,.68f,.49f,.21f);
         window(-2.43f); window(2.43f);
         roof();
         porch();
@@ -86,14 +92,22 @@ final class Cabin {
         for(int i=0;i<4;i++)trim(0,.18f+i*.52f,-2.62f,1.58f,.09f,.43f);
         wood(-.77f,.11f,-2.62f,.09f,1.68f,.43f);wood(.77f,.11f,-2.62f,.09f,1.68f,.43f);
     }
-    static boolean walkable(float x,float z){
+    static boolean walkable(float x,float z){return walkable(x,z,1f);}
+    static boolean doorBlocks(float x,float z,float open){
+        double angle=open*Math.PI*.5;
+        float dx=(float)(-DOOR_LENGTH*Math.cos(angle)),dz=(float)(-DOOR_LENGTH*Math.sin(angle));
+        float px=x-HINGE_X,pz=z-HINGE_Z;
+        float t=Math.max(0,Math.min(1,(px*dx+pz*dz)/(dx*dx+dz*dz)));
+        return Math.hypot(px-t*dx,pz-t*dz)<.23f;
+    }
+    static boolean walkable(float x,float z,float open){
         float a=x+29f,b=z-2f;
         if(Math.abs(a)>4.18f||b>5.48f||b<-3.20f)return true;
         if(Math.abs(a)>3.62f&&Math.abs(b)<3.16f)return false;
         if(b<-2.66f)return false;
         if(b>2.66f&&b<3.25f&&(a<-.62f||a>.43f))return false;
         if(b>3.25f && (Math.abs(a)>3.54f|| (b>4.72f&&Math.abs(a)>1.03f)))return false;
-        if(a>-.01f&&a<.94f&&b>1.38f&&b<2.9f)return false;
+        if(doorBlocks(x,z,open))return false;
         if(a>-3.48f&&a<-1.64f&&b>-2.7f&&b<-.14f)return false;
         if(a>1.52f&&a<3.37f&&b>-2.05f&&b<.54f)return false;
         if(Math.abs(a)<1.01f&&b<-2.15f)return false;
