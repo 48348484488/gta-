@@ -21,6 +21,24 @@ public final class FilamentReflectionMath {
         for(double v:out)if(!Double.isFinite(v))return false;
         return true;
     }
+    /** Rows of P * inverse(reflectedModel), including a mirrored rigid basis. */
+    public static void projectRows(double[] model,double[] projection,float[] rows){
+        int[] rowIds={0,1,3};
+        for(int r=0;r<3;r++){
+            int row=rowIds[r];
+            for(int j=0;j<3;j++){
+                double v=0;
+                for(int k=0;k<3;k++)v+=projection[k*4+row]*model[k*4+j];
+                rows[4*r+j]=(float)v;
+            }
+            rows[4*r+3]=(float)(projection[12+row]-rows[4*r]*model[12]-rows[4*r+1]*model[13]-rows[4*r+2]*model[14]);
+        }
+    }
+    public static float translationBlend(float dx,float dy,float dz){
+        float d=(float)Math.sqrt(dx*dx+dy*dy+dz*dz);
+        float a=Math.max(0,Math.min(1,(d-.08f)/.9f));
+        return 1-a*a*(3-2*a);
+    }
     public static boolean visible(float x,float y,float z,float yaw){
         if(y<=.15f)return false;
         double dx=10-x,dz=-13-z,d=Math.hypot(dx,dz);

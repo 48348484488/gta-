@@ -14,7 +14,10 @@ material {
         { type : float, name : rain },
         { type : float3, name : sunDir },
         { type : sampler2d, name : reflectionMap },
-        { type : float, name : reflectionEnabled }
+        { type : float, name : reflectionEnabled },
+        { type : float4, name : reflectionRowX },
+        { type : float4, name : reflectionRowY },
+        { type : float4, name : reflectionRowW }
     ]
 }
 fragment {
@@ -48,11 +51,18 @@ fragment {
         float opacity=clamp(1.-(1.-f)*.73/(1.+1.15*depth+.70*depth*depth),.27,.98);
         // Legacy palette is approximated in linear space; transparent output is premultiplied.
         vec3 linearColor=max(color,vec3(0.));linearColor=linearColor*linearColor*(.82+.18*linearColor);
-        if(materialParams.reflectionEnabled>.5){
-            vec2 uv=getResolution().zw*gl_FragCoord.xy+slope*vec2(.30,.40);
-            float edge=smoothstep(0.,.035,min(min(uv.x,uv.y),min(1.-uv.x,1.-uv.y)));
-            vec3 reflected=texture(materialParams_reflectionMap,clamp(uv,vec2(.002),vec2(.998))).rgb;
-            linearColor=mix(linearColor,reflected,f*edge*(1.-materialParams.rain*.23));
+        if(materialParams.reflectionEnabled>.01){
+            vec4 point=vec4(p.x,0.,p.y,1.);
+            float w=dot(materialParams.reflectionRowW,point);
+            if(w>.01){
+                vec2 uv=vec2(dot(materialParams.reflectionRowX,point),dot(materialParams.reflectionRowY,point))/w*.5+.5;
+                uv+=slope*vec2(.30,.40);
+                float edge=smoothstep(0.,.10,min(min(uv.x,uv.y),min(1.-uv.x,1.-uv.y)));
+                if(edge>.001){
+                    vec3 reflected=texture(materialParams_reflectionMap,clamp(uv,vec2(.002),vec2(.998))).rgb;
+                    linearColor=mix(linearColor,reflected,f*edge*(1.-materialParams.rain*.23)*materialParams.reflectionEnabled);
+                }
+            }
         }
         material.baseColor=vec4(linearColor*opacity,opacity);
     }

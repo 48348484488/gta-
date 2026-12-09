@@ -130,9 +130,9 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
             lm.setIntensity(li,80000*day*(1-.76f*rain));
             ambient.setIntensity(2200+23800*day*(1-.30f*rain));
             lm.setIntensity(lm.getInstance(lamp),1200+1800*(1-day));
-            fog.enabled=true;fog.distance=1.5f;fog.cutOffDistance=350;fog.maximumOpacity=.92f;fog.height=0;
-            fog.inScatteringSize=32;fog.inScatteringStart=8;
-            fog.heightFalloff=.075f;fog.density=.009f+.028f*rain;
+            fog.enabled=true;fog.distance=7f;fog.cutOffDistance=350;fog.maximumOpacity=.70f+.12f*rain;fog.height=0;
+            fog.inScatteringSize=-1;fog.inScatteringStart=0; // Directional scattering ignores terrain occlusion.
+            fog.heightFalloff=.10f;fog.density=.0038f+.012f*rain;
             fog.color[0]=r;fog.color[1]=g;fog.color[2]=b;
             view.setFogOptions(fog);
             camera.setExposure(16,1f/125,100*(float)Math.pow(2,2.5*(1-day)));
@@ -199,7 +199,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
             ambient=new IndirectLight.Builder().irradiance(1,new float[]{.7f,.8f,1}).intensity(22000).build(engine);scene.setIndirectLight(ambient);
             sun=EntityManager.get().create();
             LightManager.ShadowOptions shadowOptions=new LightManager.ShadowOptions();
-            shadowOptions.mapSize=512;shadowOptions.shadowFar=75;shadowOptions.shadowFarHint=75;
+            shadowOptions.mapSize=512;shadowOptions.shadowFar=150;shadowOptions.shadowFarHint=150;
             new LightManager.Builder(LightManager.Type.SUN).shadowOptions(shadowOptions).direction(-.45f,-.8f,-.35f)
                 .color(1,.94f,.84f).intensity(80000).castShadows(true).build(engine,sun);
             scene.addEntity(sun);
@@ -319,7 +319,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
         com.google.android.filament.View.AmbientOcclusionOptions ao=new com.google.android.filament.View.AmbientOcclusionOptions();
         ao.enabled=tier>=3;view.setAmbientOcclusionOptions(ao);
         com.google.android.filament.View.BloomOptions bloom=new com.google.android.filament.View.BloomOptions();
-        bloom.enabled=tier>=3;bloom.resolution=192;bloom.levels=4;view.setBloomOptions(bloom);
+        bloom.enabled=tier>=3;bloom.resolution=192;bloom.levels=4;bloom.strength=.045f;view.setBloomOptions(bloom);
         view.setShadowingEnabled(tier>=3);
         if(tier>=3){com.google.android.filament.View.RenderQuality rq=new com.google.android.filament.View.RenderQuality();rq.hdrColorBuffer=com.google.android.filament.View.QualityLevel.MEDIUM;view.setRenderQuality(rq);}
         else {com.google.android.filament.View.RenderQuality rq=new com.google.android.filament.View.RenderQuality();view.setRenderQuality(rq);}
@@ -373,8 +373,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
         long reflectionStart=System.nanoTime();
         boolean turning=lookPointer>=0||now-lastCameraInput<450;
         if(reflection!=null){
-            if(turning){reflection.invalidate();}
-            else if(lastFrameAccepted&&firstFrameComplete)
+            if(lastFrameAccepted&&firstFrameComplete)
                 reflection.render(renderer,camera,fog,seconds,(float)renderedX,(float)renderedY,(float)renderedZ,renderedYaw,renderedPitch,reflectionAllowed&&FilamentQuality.reflections(quality.tier()),submittedFrames);
         }
         reflectionNs+=System.nanoTime()-reflectionStart;
@@ -383,6 +382,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
             lastFrameAccepted=true;rejectedRun=0;
             long simulationStart=System.nanoTime();
             commitCamera();world.updateDoor(walk.doorOpen());
+            if(reflection!=null)reflection.updateBlend((float)eye[0],(float)eye[1],(float)eye[2],reflectionAllowed&&FilamentQuality.reflections(quality.tier()));
             int visible=world.updateVisibility(seconds,(float)eye[0],(float)eye[2],quality.tier());
             if(visible>=0&&metricWindows==0)android.util.Log.i("ValeFilament","VISIBLE_SECTORS "+visible);
             world.updateWind(seconds,applyClimate(seconds));

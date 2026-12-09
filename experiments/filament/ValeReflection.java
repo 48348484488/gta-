@@ -11,6 +11,8 @@ final class ValeReflection implements AutoCloseable {
     private final double[] model=new double[16],reflected=new double[16],projection=new double[16],clipped=new double[16];
     private float last=-1,lastX,lastZ,lastYaw,lastPitch,lastY;
     private boolean enabled;private int updates;private int maxHz=8;
+    private final float[] projectRows=new float[12];
+    private float lastBlend=-1;
     private long lastSubmitted=-100;
     private static final int WIDTH=320,HEIGHT=180;
     private final boolean supported;
@@ -43,8 +45,12 @@ final class ValeReflection implements AutoCloseable {
             .texture(RenderTarget.AttachmentPoint.DEPTH,depth).build(engine);
         view.setRenderTarget(target);lake.bindReflection(color);
     }
-    void invalidate(){last=-1;lastSubmitted=-100;setEnabled(false);}
+    void invalidate(){last=-1;lastSubmitted=-100;setEnabled(false);lastBlend=0;}
     private void setEnabled(boolean value){if(enabled!=value){enabled=value;lake.enableReflection(value);}}
+    void updateBlend(float x,float y,float z,boolean allowed){
+        float blend=allowed&&enabled?FilamentReflectionMath.translationBlend(x-lastX,y-lastY,z-lastZ):0;
+        if(Math.abs(blend-lastBlend)>.01f){lastBlend=blend;lake.setReflectionBlend(blend);}
+    }
     void render(Renderer renderer,Camera source,View.FogOptions fog,float t,float x,float y,float z,float yaw,float pitch,boolean allowed,long submitted){
         if(!supported||!allowed||!FilamentReflectionMath.visible(x,y,z,yaw)){invalidate();return;}
         float turn=(float)Math.abs(Math.IEEEremainder(yaw-lastYaw,2*Math.PI));
@@ -61,7 +67,9 @@ final class ValeReflection implements AutoCloseable {
         view.setFogOptions(fog);
         // Standalone render must run outside beginFrame/endFrame. GPU command order handles sampling.
         renderer.renderStandaloneView(view);
-        last=t;lastSubmitted=submitted;lastX=x;lastY=y;lastZ=z;lastYaw=yaw;lastPitch=pitch;setEnabled(true);
+        FilamentReflectionMath.projectRows(reflected,projection,projectRows);
+        lake.setReflectionProjection(projectRows);
+        last=t;lastSubmitted=submitted;lastX=x;lastY=y;lastZ=z;lastYaw=yaw;lastPitch=pitch;setEnabled(true);lastBlend=1;lake.setReflectionBlend(1);
         if(++updates==1||updates%60==0)Log.i("ValeFilament","REFLECTION_PASS size="+WIDTH+"x"+HEIGHT+" updates="+updates);
     }
     @Override public void close(){
