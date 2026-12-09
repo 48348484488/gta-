@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:?Set Android SDK}}"
+BT="$SDK/build-tools/35.0.0"
+JAR="$SDK/platforms/android-35/android.jar"
+OUT="$PWD/build/filament-android"
+mkdir -p "$OUT"/{assets,classes,dex,package,aar}
+cp build/filament/vale.glb "$OUT/assets/"
+for artifact in filament-android gltfio-android; do
+  curl -fL --retry 3 "https://repo.maven.apache.org/maven2/com/google/android/filament/$artifact/1.56.0/$artifact-1.56.0.aar" -o "$OUT/$artifact.aar"
+  unzip -oq "$OUT/$artifact.aar" -d "$OUT/aar/$artifact"
+  mkdir -p "$OUT/package/lib"
+  cp -a "$OUT/aar/$artifact/jni/." "$OUT/package/lib/"
+done
+cat > "$OUT/AndroidManifest.xml" <<'XML'
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.valepaz.experimental" android:versionCode="1" android:versionName="0.1">
+ <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34"/>
+ <uses-feature android:glEsVersion="0x00030000" android:required="true"/>
+ <application android:label="Vale Filament Lab" android:allowBackup="false" android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen" android:extractNativeLibs="true">
+  <activity android:name=".FilamentActivity" android:screenOrientation="sensorLandscape" android:exported="true">
+   <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+  </activity>
+ </application>
+</manifest>
+XML
+CP="$OUT/aar/filament-android/classes.jar:$OUT/aar/gltfio-android/classes.jar"
+javac -source 8 -target 8 -Xlint:-options -cp "$JAR:$CP" -d "$OUT/classes" experiments/filament/{ValeFilamentWorld,FilamentActivity}.java
+jar cf "$OUT/classes.jar" -C "$OUT/classes" .
+"$BT/d8" --min-api 26 --lib "$JAR" --output "$OUT/dex" "$OUT/classes.jar" "$OUT/aar/filament-android/classes.jar" "$OUT/aar/gltfio-android/classes.jar"
+"$BT/aapt2" link -I "$JAR" --manifest "$OUT/AndroidManifest.xml" -A "$OUT/assets" -0 glb -o "$OUT/unsigned.apk"
+cp "$OUT"/dex/*.dex "$OUT/package/"
+(cd "$OUT/package" && zip -q -r -0 "$OUT/unsigned.apk" .)
+"$BT/zipalign" -f -P 16 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
+keytool -genkeypair -alias valelab -keyalg RSA -keysize 2048 -validity 10000 -keystore "$OUT/lab.keystore" -storepass valelab-test -keypass valelab-test -dname 'CN=Vale Filament Lab'
+"$BT/apksigner" sign --ks "$OUT/lab.keystore" --ks-pass pass:valelab-test --key-pass pass:valelab-test --out "$OUT/Vale-Filament-Lab.apk" "$OUT/aligned.apk"
+"$BT/apksigner" verify --verbose "$OUT/Vale-Filament-Lab.apk"
+"$BT/aapt" dump badging "$OUT/Vale-Filament-Lab.apk" | head -25
+unzip -l "$OUT/Vale-Filament-Lab.apk" | grep -E 'assets/vale.glb|lib/arm64-v8a/|classes.*dex'
+sha256sum "$OUT/Vale-Filament-Lab.apk"
