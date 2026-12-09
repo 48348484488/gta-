@@ -39,6 +39,12 @@ public final class Mesh {
         quad(x,Y,z,x,Y,Z,X,Y,Z,X,Y,z,r,g,b);
         quad(x,y,Z,x,y,z,X,y,z,X,y,Z,r,g,b);
     }
+    void woodBoard(float x,float y,float z,float w,float h,float d,float r,float g,float b){
+        // Add material tag after box's per-face shading, not before.
+        if(fine&&fineTarget!=null){fineTarget.woodBoard(x,y,z,w,h,d,r,g,b);return;}
+        int start=len;box(x,y,z,w,h,d,r,g,b);
+        for(int i=start+3;i<len;i+=7)a[i]+=6f;
+    }
     // Fixed-topology extraction of a star-convex implicit field. No dense voxel grid.
     // Material tags: +2 fabric, +4 stone. Both decoded by the world fragment shader.
     static final int MATTRESS=0,PILLOW=1,BLANKET=2,ROCK=3,WOOD=4;
