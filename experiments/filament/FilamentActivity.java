@@ -32,7 +32,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
     private IndirectLight ambient;
     private ValeFilamentWorld world;
     private ValeLake lake;
-    private TextView status;
+    private TextView status,doorButton;
     private int cameraEntity,sun,lamp;
     private int pose,weather;
     private final com.google.android.filament.View.FogOptions fog=new com.google.android.filament.View.FogOptions();
@@ -106,6 +106,9 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
         status=new TextView(this);status.setTextColor(Color.WHITE);status.setBackgroundColor(0x99000000);
         status.setPadding(12,8,12,8);status.setText("Filament | carregando...");
         FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.LEFT);root.addView(status,p);
+        doorButton=new TextView(this);doorButton.setTextColor(Color.WHITE);doorButton.setBackgroundColor(0xaa202020);doorButton.setPadding(24,16,24,16);
+        FrameLayout.LayoutParams dp=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.RIGHT);dp.setMargins(0,0,24,24);root.addView(doorButton,dp);
+        doorButton.setVisibility(android.view.View.GONE);doorButton.setOnClickListener(v->{if(ready&&walk.toggleDoor(yaw))android.util.Log.i("ValeFilament","DOOR_TARGET "+walk.doorLabel());});
         setContentView(root);
         try{
             Filament.init();Gltfio.init();
@@ -207,6 +210,10 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
         if(!ready||!resumed||swap==null||world==null)return;
         long now=SystemClock.elapsedRealtime();
         float dt=lastWalkNanos==0?0:(nanos-lastWalkNanos)*1e-9f;lastWalkNanos=nanos;
+        walk.animateDoor(dt);world.updateDoor(walk.doorOpen());
+        boolean nearDoor=walk.canInteractDoor(yaw);
+        doorButton.setVisibility(nearDoor?android.view.View.VISIBLE:android.view.View.GONE);
+        if(nearDoor&&!doorButton.getText().toString().equals(walk.doorLabel()))doorButton.setText(walk.doorLabel());
         if(walking){
             float oldX=walk.x(),oldZ=walk.z();
             walk.update(forward,strafe,yaw,dt);

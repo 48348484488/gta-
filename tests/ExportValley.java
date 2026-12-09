@@ -17,6 +17,7 @@ public final class ExportValley {
         else Files.deleteIfExists(Paths.get(args[0],"specular.rgba"));
         StringBuilder weather=new StringBuilder();Climate c=new Climate();for(int i=0;i<5;i++){c.update(12,i);weather.append(c.sx+","+c.sy+","+c.sz+","+c.daylight+","+c.rain+","+c.wind+"\n");}Files.write(Paths.get(args[0],"climate.csv"),weather.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
         Mesh fine=new Mesh();
+        Files.deleteIfExists(Paths.get(args[0],"mesh5.bin"));
         for(int i=0;i<5;i++){
             Mesh m=new Mesh();
             if(i==0)Terrain.build(m);else if(i==1){m=new Mesh(fine);m.obstacles=new java.util.ArrayList<>();Vegetation.build(m,assets!=null&&assets.uvAvailable(),assets!=null&&assets.conifersAvailable());
@@ -40,5 +41,18 @@ public final class ExportValley {
             FloatBuffer f=chunks.data;while(f.hasRemaining()){float v=f.get();if(!Float.isFinite(v))throw new AssertionError(i);out.putFloat(v);}
             Files.write(Paths.get(args[0],"mesh"+i+".bin"),out.array());System.out.println("mesh "+i+" "+m.size()+" vertices");
         }
+        // Verify original indexed geometry first, then split the original open door for Android only.
+        if(Boolean.getBoolean("vale.interactiveDoor")){
+            Mesh cabin=new Mesh();Cabin.buildInteractive(cabin,assets);
+            Mesh door=Cabin.doorMesh();
+            long original=Files.size(Paths.get(args[0],"mesh2.bin"));
+            if((cabin.size()+door.size())*28L!=original)throw new AssertionError("Door split changed vertex count");
+            writeRaw(cabin,Paths.get(args[0],"mesh2.bin"));writeRaw(door,Paths.get(args[0],"mesh5.bin"));
+            System.out.println("Interactive door split PASS "+door.size()+" vertices");
+        }
+    }
+    private static void writeRaw(Mesh m,Path file)throws IOException{
+        FloatBuffer src=m.buffer();ByteBuffer dst=ByteBuffer.allocate(src.remaining()*4).order(ByteOrder.LITTLE_ENDIAN);
+        while(src.hasRemaining())dst.putFloat(src.get());Files.write(file,dst.array());
     }
 }

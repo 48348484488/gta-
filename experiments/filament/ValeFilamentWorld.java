@@ -16,7 +16,15 @@ public final class ValeFilamentWorld implements AutoCloseable {
     private final ResourceLoader resources;
     private FilamentAsset asset;
     private int[] windInstances=new int[0];
-    private int renderables;
+    private int renderables,doorInstance;
+    private float lastDoor=-1;
+    public void updateDoor(float open){
+        if(doorInstance==0||open==lastDoor)return;
+        double angle=(open-1)*Math.PI*.5;float c=(float)Math.cos(angle),s=(float)Math.sin(angle),x=-28.33f,z=4.98f;
+        // Column-major transform matching original world-space hinge rotation.
+        engine.getTransformManager().setTransform(doorInstance,new float[]{c,0,s,0,0,1,0,0,-s,0,c,0,x-x*c+z*s,0,z-x*s-z*c,1});
+        lastDoor=open;
+    }
     private final float[] weights=new float[5];
     public ValeFilamentWorld(Engine engine,Scene scene){
         this.scene=scene;this.engine=engine;
@@ -45,6 +53,11 @@ public final class ValeFilamentWorld implements AutoCloseable {
             }
             if(count==0)throw new IllegalStateException("World has no animated vegetation");
             windInstances=java.util.Arrays.copyOf(instances,count);
+            int door=asset.getFirstEntityByName("cabin-door");
+            if(door==0)throw new IllegalStateException("Missing interactive cabin door");
+            doorInstance=engine.getTransformManager().getInstance(door);
+            if(doorInstance==0)throw new IllegalStateException("Missing door transform");
+            updateDoor(1);
             asset.releaseSourceData();
             scene.addEntities(asset.getEntities());
         }catch(RuntimeException e){loader.destroyAsset(asset);asset=null;throw e;}

@@ -4,6 +4,15 @@ package dev.valepaz.game;
 public final class FilamentWalk {
     public static final float SPEED=1.40f, EYE_HEIGHT=1.70f;
     private float x,z,vx,vz,eye;
+    private float doorOpen=1,doorTarget=1;
+    public float doorOpen(){return doorOpen;}
+    public boolean canInteractDoor(float yaw){float dx=-29.05f-x,dz=4.75f-z;double d=Math.hypot(dx,dz);return d<=1.8&&Math.abs(x+29)<1.6&&(d<.25||(dx*Math.sin(yaw)-dz*Math.cos(yaw))/d>.35);}
+    public boolean toggleDoor(float yaw){if(!canInteractDoor(yaw))return false;doorTarget=doorTarget>.5f?0:1;return true;}
+    public String doorLabel(){return doorTarget>.5f?"Fechar porta":"Abrir porta";}
+    public void animateDoor(float dt){if(!Float.isFinite(dt)||dt<=0)return;float delta=doorTarget-doorOpen;
+        float next=doorOpen+Math.copySign(Math.min(Math.abs(delta),Math.min(.1f,dt)*1.5f),delta);
+        if(next!=doorOpen&&Cabin.doorBlocks(x,z,next)){doorTarget=next<doorOpen?1:0;}else doorOpen=next;
+    }
     private float[][] obstacles=new float[0][];
     public int obstacleCount(){return obstacles.length;}
     public void loadObstacles(java.io.InputStream stream)throws java.io.IOException{
@@ -28,7 +37,10 @@ public final class FilamentWalk {
     public float z(){return z;}
     public float eye(){return eye;}
     public static boolean allowed(float x,float z,float nx,float nz) {
-        if(!Cabin.walkable(nx,nz,1f))return false; // static exported door is fully open
+        return allowedAt(x,z,nx,nz,1f);
+    }
+    public static boolean allowedAt(float x,float z,float nx,float nz,float door){
+        if(!Cabin.walkable(nx,nz,door))return false;
         if(Math.hypot(nx+31.39f,nz-6.12f)<.42f)return false;
         float next=Terrain.surface(nx,nz);
         return next>=-.32f||next>Terrain.surface(x,z);
@@ -49,8 +61,8 @@ public final class FilamentWalk {
         for(int i=0;i<steps;i++){
             float nx=Math.max(-126,Math.min(126,x+vx*dt/steps));
             float nz=Math.max(-126,Math.min(126,z+vz*dt/steps));
-            if(allowed(x,z,nx,z)&&environmentAllows(x,z,nx,z))x=nx;else vx=0;
-            if(allowed(x,z,x,nz)&&environmentAllows(x,z,x,nz))z=nz;else vz=0;
+            if(allowedAt(x,z,nx,z,doorOpen)&&environmentAllows(x,z,nx,z))x=nx;else vx=0;
+            if(allowedAt(x,z,x,nz,doorOpen)&&environmentAllows(x,z,x,nz))z=nz;else vz=0;
         }
         float ideal=Math.max(1.32f,Cabin.floorHeight(x,z)+EYE_HEIGHT);
         eye=Math.max(ideal-.12f,eye+(ideal-eye)*(1f-(float)Math.exp(-dt*5f)));

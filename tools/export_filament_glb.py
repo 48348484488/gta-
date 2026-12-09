@@ -76,7 +76,8 @@ mapped=material("scanned materials",.78,0,objecttex,mr=mrtex)
 photo=material("photo conifers",.86,0,conifertex,True)
 leaf=material("procedural foliage alpha-mask",.72,0,leaftex,True)
 count=0;degenerate=0;unique_total=0;source_total=0;wind_vertices=0;wind_error=0.;morph_bytes=0;static_triangles=0
-for i in range(5):
+mesh_count=6 if (root/'mesh5.bin').exists() else 5
+for i in range(mesh_count):
     a=np.fromfile(root/("mesh%d.bin"%i),dtype="<f4").reshape(-1,3,7)
     assert np.isfinite(a).all()
     pos=a[:,:,:3];raw=a[:,:,3:6]
@@ -177,7 +178,7 @@ for i in range(5):
         count+=len(p)//3
     for animated,primitives in buckets.items():
         if not primitives:continue
-        name="world"+str(i)+("-wind" if animated else "-static")
+        name="cabin-door" if i==5 else "world"+str(i)+("-wind" if animated else "-static")
         mesh={"name":name,"primitives":primitives}
         if animated:mesh["weights"]=[0.]*5
         mi=len(doc["meshes"]);doc["meshes"].append(mesh)
@@ -186,6 +187,6 @@ while len(blob)%4:blob.append(0)
 doc["buffers"]=[{"byteLength":len(blob)}]
 j=json.dumps(doc,separators=(",",":")).encode();j+=b" "*((-len(j))%4)
 out.write_bytes(struct.pack("<III",0x46546c67,2,12+8+len(j)+8+len(blob))+struct.pack("<I4s",len(j),b"JSON")+j+struct.pack("<I4s",len(blob),b"BIN\0")+blob)
-assert count==sum((root/("mesh%d.bin"%i)).stat().st_size//84 for i in range(5))
+assert count==sum((root/("mesh%d.bin"%i)).stat().st_size//84 for i in range(mesh_count))
 report={"triangles":count,"degenerate_triangles":degenerate,"bytes":out.stat().st_size,"materials":len(doc["materials"]),"source_vertices":source_total,"unique_vertices":unique_total,"wind_vertices":wind_vertices,"wind_max_error_m":wind_error,"morph_payload_bytes":morph_bytes,"static_triangles_without_morphs":static_triangles,"compact_wind":compact_wind,"limitations":["static geometry only","approximate vertex colors","procedural leaf alpha approximated with texture; wind uses position morphs, normals remain static","no water, weather, gameplay or lighting parity"]}
 out.with_suffix(".json").write_text(json.dumps(report,indent=2));print(json.dumps(report))

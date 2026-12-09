@@ -29,6 +29,16 @@ public final class CheckFilamentWalk {
         check(p.z()>=26.75f-.001f,"proxy sweep");
         try(java.io.InputStream in=java.nio.file.Files.newInputStream(java.nio.file.Paths.get("build/host/obstacles.bin"))){p.loadObstacles(in);}
         check(p.obstacleCount()>100,"exported environmental proxies");
+        check(!FilamentWalk.allowedAt(-29,5.4f,-29,4.98f,0),"closed door blocks");
+        check(FilamentWalk.allowedAt(-29,5.4f,-29,4.98f,1),"open doorway");
+        p.reset(-29.05f,6.2f,4);
+        check(p.toggleDoor(0),"near door interaction");
+        for(int i=0;i<60;i++)p.animateDoor(1f/60);
+        check(p.doorOpen()<.001f,"closed door animation");
+        check(p.toggleDoor(0),"reopen interaction");
+        for(int i=0;i<60;i++)p.animateDoor(1f/60);
+        check(p.doorOpen()>.999f,"open door animation");
+        p.reset(-26,29,4);check(!p.toggleDoor(0),"remote door interaction");
         System.out.println("Filament walking PASS: speed, diagonal, stop, eye, wall, water, proxy sweep, count="+p.obstacleCount());
     }
 }
