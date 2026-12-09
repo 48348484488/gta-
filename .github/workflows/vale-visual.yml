@@ -1,11 +1,11 @@
-name: Vale - visual comparison (desktop only)
+name: Vale - meshoptimizer geometry laboratory
 on:
   push:
     branches: [vale-visual-lab]
 permissions:
-  contents: write
+  contents: read
 jobs:
-  render:
+  meshopt:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -14,89 +14,158 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          ref: f3dd2339d20041bbe631259ca979af8314664838
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
       - name: Dependencies
         run: |
-          /usr/bin/python3 -c 'import numpy, PIL, ctypes; ctypes.CDLL("libEGL.so.1"); ctypes.CDLL("libGLESv2.so.2")' || (sudo apt-get update && sudo apt-get install -y libegl1 libgles2 libgl1-mesa-dri python3-numpy python3-pil)
-      - name: Install Arm ASTC encoder
+          /usr/bin/python3 -c 'import numpy,PIL,ctypes;ctypes.CDLL("libEGL.so.1");ctypes.CDLL("libGLESv2.so.2")' || (sudo apt-get update && sudo apt-get install -y libegl1 libgles2 libgl1-mesa-dri python3-numpy python3-pil)
+          git clone --depth 1 --branch v0.25 https://github.com/zeux/meshoptimizer.git "$RUNNER_TEMP/meshoptimizer"
+          cmake -S "$RUNNER_TEMP/meshoptimizer" -B "$RUNNER_TEMP/meshopt-build" -DCMAKE_BUILD_TYPE=Release
+          cmake --build "$RUNNER_TEMP/meshopt-build" -j2
+      - name: Export original game geometry
         run: |
-          sudo apt-get update
-          sudo apt-get install -y astcenc
-          astcenc -help | head -n 5 || true
-      - name: Render baseline and current source using the same cameras
+          mkdir -p build/host visual
+          javac -d build/host src/dev/valepaz/game/{Mesh,AssetPack,Terrain,Vegetation,Cabin,Climate,SurfaceDetail,SceneChunks,Waterfall,Fauna}.java tests/ExportValley.java
+          java -cp build/host dev.valepaz.game.ExportValley build/host
+      - name: Optimize independent culling chunks without altering vertex attributes
         shell: bash
         run: |
-          set -euo pipefail
-          git worktree add --detach "$RUNNER_TEMP/vale-before" 121ca60168f8e472cb17b80c1b1b66da63e15361
-          git worktree add --detach "$RUNNER_TEMP/vale-after" f3dd2339d20041bbe631259ca979af8314664838
-          mkdir -p "$GITHUB_WORKSPACE/visual"
-          for version in after before; do
-            if [[ "$version" == before ]]; then cd "$RUNNER_TEMP/vale-before"; else cd "$RUNNER_TEMP/vale-after"; fi
-            mkdir -p build/host
-            javac -d build/host src/dev/valepaz/game/{Mesh,AssetPack,Terrain,Vegetation,Cabin,Climate,SurfaceDetail,SceneChunks,Waterfall,Fauna}.java tests/ExportValley.java
-            java -Dvale.visualRock=true -cp build/host dev.valepaz.game.ExportValley build/host | tee "$GITHUB_WORKSPACE/visual/$version-mesh.txt"
-            if [[ "$version" == after ]]; then
-              /usr/bin/python3 tools/encode_astc.py astcenc build/astc-decoded
-              javac -cp build/host -d build/host tests/CheckAstc.java
-              java -cp build/host dev.valepaz.game.CheckAstc
-              cp build/astc-decoded/*.rgba build/host/
-              cp assets/materials/astc-report.json "$GITHUB_WORKSPACE/visual/"
-            fi
-            /usr/bin/python3 - <<'PY'
+          cat > "$RUNNER_TEMP/opt.cpp" <<'CPP'
+          #include "meshoptimizer.h"
+          #include <algorithm>
+          #include <array>
+          #include <cassert>
+          #include <cstdint>
+          #include <fstream>
+          #include <iostream>
+          #include <numeric>
+          #include <sstream>
+          #include <string>
+          #include <vector>
+          struct Vertex { float value[7]; };
+          static_assert(sizeof(Vertex)==28);
+          using Tri=std::array<unsigned,3>;
+          std::vector<Tri> triangles(const std::vector<unsigned>& a){
+              std::vector<Tri> t;for(size_t i=0;i<a.size();i+=3)t.push_back({a[i],a[i+1],a[i+2]});
+              std::sort(t.begin(),t.end());return t;
+          }
+          int main(){
+              std::ofstream report("visual/meshopt.csv");
+              report<<"mesh,original_vertices,unique_vertices,triangles,original_bytes,indexed_bytes,acmr_before,acmr_after\n";
+              for(int m=0;m<5;m++){
+                  std::string base="build/host/mesh"+std::to_string(m);
+                  std::ifstream in(base+".bin",std::ios::binary|std::ios::ate);
+                  assert(in);size_t count=size_t(in.tellg())/sizeof(Vertex);in.seekg(0);
+                  std::vector<Vertex> all(count);in.read(reinterpret_cast<char*>(all.data()),count*sizeof(Vertex));assert(in);
+                  std::ifstream chunks("build/host/chunks"+std::to_string(m)+".csv");assert(chunks);
+                  std::ofstream vb(base+".vertices",std::ios::binary),ib(base+".indices",std::ios::binary),cb(base+".parts");
+                  size_t unique=0,indices=0;double before=0,after=0;std::string line;
+                  while(std::getline(chunks,line)){
+                      std::istringstream row(line);size_t first,n;char comma;row>>first>>comma>>n;std::string bounds;std::getline(row,bounds);
+                      assert(n%3==0&&first+n<=count&&first==indices);
+                      std::vector<unsigned> remap(n),original(n),optimized(n);
+                      size_t vcount=meshopt_generateVertexRemap(remap.data(),nullptr,n,all.data()+first,n,sizeof(Vertex));
+                      assert(vcount<=65536);
+                      std::vector<Vertex> verts(vcount),fetched(vcount);
+                      meshopt_remapVertexBuffer(verts.data(),all.data()+first,n,sizeof(Vertex),remap.data());
+                      meshopt_remapIndexBuffer(original.data(),nullptr,n,remap.data());
+                      // Exact attribute preservation, including encoded materials and wind.
+                      for(size_t i=0;i<n;i++)for(int k=0;k<7;k++)assert(verts[original[i]].value[k]==all[first+i].value[k]);
+                      meshopt_optimizeVertexCache(optimized.data(),original.data(),n,vcount);
+                      assert(triangles(original)==triangles(optimized));
+                      auto a=meshopt_analyzeVertexCache(original.data(),n,vcount,16,0,0);
+                      auto b=meshopt_analyzeVertexCache(optimized.data(),n,vcount,16,0,0);
+                      before+=a.vertices_transformed;after+=b.vertices_transformed;
+                      size_t final_count=meshopt_optimizeVertexFetch(fetched.data(),optimized.data(),n,verts.data(),vcount,sizeof(Vertex));
+                      assert(final_count==vcount);
+                      std::vector<uint16_t> compact(n);
+                      for(size_t i=0;i<n;i++){assert(optimized[i]<65536);compact[i]=uint16_t(optimized[i]);}
+                      // Per-chunk index offsets, base vertex and conservative original bounds.
+                      cb<<indices<<","<<n<<","<<unique<<","<<vcount<<bounds<<"\n";
+                      vb.write(reinterpret_cast<char*>(fetched.data()),vcount*sizeof(Vertex));
+                      ib.write(reinterpret_cast<char*>(compact.data()),n*sizeof(uint16_t));
+                      unique+=vcount;indices+=n;
+                  }
+                  assert(indices==count);
+                  report<<m<<","<<count<<","<<unique<<","<<count/3<<","<<count*28<<","<<unique*28+count*2<<","<<before/(count/3)<<","<<after/(count/3)<<"\n";
+              }
+          }
+          CPP
+          g++ -std=c++17 -O2 -I"$RUNNER_TEMP/meshoptimizer/src" "$RUNNER_TEMP/opt.cpp" "$RUNNER_TEMP/meshopt-build/libmeshoptimizer.a" -o "$RUNNER_TEMP/opt"
+          "$RUNNER_TEMP/opt"
+          cat visual/meshopt.csv
+      - name: Compare actual indexed GLES rendering with original
+        run: |
+          /usr/bin/python3 - <<'PY'
           from pathlib import Path
+          import csv,json
+          import numpy as np
+          from PIL import Image,ImageDraw
           s=Path('tests/egl_preview.py').read_text()
           marker='a=frame([-26,4.22,29]'
-          assert marker in s
           exec(s[:s.index(marker)],globals())
-          for name,eye,yaw,pitch,mode in [('interior',[-29.35,3.97,4.05],-.30,-.20,1),('varanda',[-29.8,3.82,8.3],.12,-.24,1),('solo',[-26,4.22,29],.24,-.80,1),('banco',[-14.3,2.5,8.8],0.,-.38,1),('margem',[-14,3.45,6],1.02,-.40,4),('floresta',[-26,4.22,29],-.85,.16,1)]:
-              Image.fromarray(frame(eye,yaw,pitch,12,1,mode)).save('build/'+name+'.png')
-          first=frame([-14,3.45,6],.76,-.04,12,1,1)
-          second=frame([-14,3.45,6],.76,-.04,12.7,1,1)
-          assert np.count_nonzero(np.any(first!=second,axis=-1))>1000,'no animated scene changes'
-          total=sum(map(len,meshes))
-          print('static vertices',total,'triangles',total//3)
-          assert total<720000,total
-          print('GL replay success')
-          PY
-            for name in interior varanda solo banco margem floresta; do cp "build/$name.png" "$GITHUB_WORKSPACE/visual/$version-$name.png"; done
-          done
-          cd "$GITHUB_WORKSPACE"
-          /usr/bin/python3 - <<'PY'
-          from PIL import Image,ImageDraw
-          import numpy as np
-          from pathlib import Path
-          canvas=Image.new('RGB',(2240,6*670+80),(24,26,28))
-          d=ImageDraw.Draw(canvas)
-          d.text((20,20),'VALE DA BRUMA | EGL/OpenGL ES 2 - antes / depois (mesma camera e luz)',fill='white')
-          for i,name in enumerate(['interior','varanda','solo','banco','margem','floresta']):
-              a=Image.open('visual/before-'+name+'.png').convert('RGB'); b=Image.open('visual/after-'+name+'.png').convert('RGB')
-              y=80+i*670
-              canvas.paste(a,(0,y));canvas.paste(b,(1120,y))
-              diff=np.count_nonzero(np.any(np.array(a)!=np.array(b),axis=2))
-              d.text((16,y+634),f'ANTES | {name}',fill='white')
-              d.text((1136,y+634),f'DEPOIS | {name} | pixels diferentes: {diff}',fill='white')
-          canvas.save('visual/comparacao-real.png')
-          canvas.resize((1120,2050),Image.Resampling.LANCZOS).save('visual/comparacao-preview.png')
-          for name in ['interior','varanda','solo','banco','margem','floresta']:
-              a=np.asarray(Image.open('visual/before-'+name+'.png').convert('RGB')); b=np.asarray(Image.open('visual/after-'+name+'.png').convert('RGB'))
-              print(name, 'mean luminance before/after', np.mean(a@np.array([.2126,.7152,.0722])), np.mean(b@np.array([.2126,.7152,.0722])), 'changed pixels',np.count_nonzero(np.any(a!=b,axis=2)))
+          originals=draw_chunks
+          optimized_v=[];optimized_i=[];parts=[]
+          for i in range(5):
+              prefix='build/host/mesh'+str(i)
+              vertices=np.fromfile(prefix+'.vertices',dtype='<f4').reshape(-1,7)
+              indices=np.fromfile(prefix+'.indices',dtype='<u2')
+              pp=np.loadtxt(prefix+'.parts',delimiter=',',ndmin=2)
+              # Reconstruct the triangle multiset with all 28 bytes of attributes and original winding.
+              for first,n,base,nv,*bounds in pp:
+                  first,n,base,nv=map(int,(first,n,base,nv))
+                  got=vertices[base+indices[first:first+n]]
+                  old=meshes[i][first:first+n]
+                  def keys(a):
+                      return np.sort(np.ascontiguousarray(a).view('V84').reshape(-1))
+                  assert np.array_equal(keys(got),keys(old)),(i,first)
+              optimized_v.append(buf(vertices))
+              ebo=generated('Buffers');bindbuf(0x8893,ebo)
+              G('BufferData',None,U,C.c_ssize_t,V,U)(0x8893,indices.nbytes,indices.ctypes.data,0x88E4)
+              optimized_i.append(ebo);parts.append(pp)
+          bindbuf(0x8893,0)
+          def indexed_draw(i,matrix,cull,eye,lod=True):
+              planes=np.array([matrix[3]+sign*matrix[j] for j in range(3) for sign in (1,-1)])
+              prog=I();G('GetIntegerv',None,U,V)(0x8B8D,C.byref(prog))
+              bindbuf(0x8892,optimized_v[i]);bindbuf(0x8893,optimized_i[i])
+              total=0
+              for first,n,base,nv,*box in parts[i]:
+                  positive=np.where(planes[:,:3]>=0,box[3:],box[:3])
+                  keep=np.all((planes[:,:3]*positive).sum(axis=1)+planes[:,3]>=0)
+                  dx=max(0,box[0]-eye[0],eye[0]-box[3]);dz=max(0,box[2]-eye[2],eye[2]-box[5])
+                  if not ((keep or not cull) and (i!=3 or not lod or dx*dx+dz*dz<=32**2)):continue
+                  attrib(prog.value,'pos',3,28,int(base)*28)
+                  attrib(prog.value,'rgb',3,28,int(base)*28+12)
+                  attrib(prog.value,'flex',1,28,int(base)*28+24)
+                  G('DrawElements',None,U,I,U,V)(4,int(n),0x1403,int(first)*2);total+=int(n)
+              bindbuf(0x8893,0)
+              return total
+          views=[('vale',[-26,4.22,29],.24,-.105,1),('cabana',[-29.8,3.82,8.3],.12,-.24,1),('floresta',[-26,4.22,29],-.85,.16,1),('chuva',[-14,3.45,6],1.02,-.40,4)]
+          canvas=Image.new('RGB',(2240,4*670+40),(25,27,29));d=ImageDraw.Draw(canvas)
+          metrics=[]
+          for k,(name,eye,yaw,pitch,mode) in enumerate(views):
+              draw_chunks=originals;a=frame(eye,yaw,pitch,12,1,mode)
+              draw_chunks=indexed_draw;b=frame(eye,yaw,pitch,12,1,mode)
+              diff=np.abs(a.astype(np.int16)-b.astype(np.int16))
+              mae=float(diff.mean());changed=int(np.count_nonzero(np.any(diff>2,axis=-1)))
+              print(name,'mean absolute error',mae,'pixels >2 levels',changed)
+              assert mae<.5 and changed<a.shape[0]*a.shape[1]*.01,(name,mae,changed)
+              metrics.append({'view':name,'mae':mae,'pixels_over_2':changed})
+              y=40+k*670;canvas.paste(Image.fromarray(a),(0,y));canvas.paste(Image.fromarray(b),(1120,y))
+              d.text((10,y+635),'ORIGINAL | '+name,fill='white');d.text((1130,y+635),'INDEXADO | '+name,fill='white')
+          canvas.save('visual/comparacao-real.png');canvas.resize((1120,1360)).save('visual/comparacao-preview.png')
+          rows=list(csv.DictReader(open('visual/meshopt.csv')))
+          old=sum(int(x['original_bytes']) for x in rows);new=sum(int(x['indexed_bytes']) for x in rows)
+          report={'original_bytes':old,'indexed_bytes':new,'reduction_percent':100*(1-new/old),'triangle_count':sum(int(x['triangles']) for x in rows),'render_checks':metrics}
+          Path('visual/report.json').write_text(json.dumps(report,indent=2))
+          print(json.dumps(report,indent=2))
+          assert new<old
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: vale-astc-materials
+          name: vale-meshoptimizer-indexed
           path: visual/
           if-no-files-found: error
-      - name: Publish validated compressed assets
-        shell: bash
-        run: |
-          set -euo pipefail
-          cd "$RUNNER_TEMP/vale-after"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add assets/materials/{object,normal,specular}.astc assets/materials/astc-report.json
-          git commit -m "Bundle quality-gated ASTC material textures [skip ci]"
-          git push origin HEAD:refs/heads/vale-da-bruma
