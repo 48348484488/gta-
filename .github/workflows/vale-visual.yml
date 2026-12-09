@@ -26,8 +26,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git worktree add --detach "$RUNNER_TEMP/vale-before" 81769cf821a9af858e4721fa2c70aeeb7b566d97
-          git worktree add --detach "$RUNNER_TEMP/vale-after" 114c4b27cd94ea8281348c86dc44662d2ca263df
+          git worktree add --detach "$RUNNER_TEMP/vale-before" 114c4b27cd94ea8281348c86dc44662d2ca263df
+          git worktree add --detach "$RUNNER_TEMP/vale-after" 121ca60168f8e472cb17b80c1b1b66da63e15361
           mkdir -p "$GITHUB_WORKSPACE/visual"
           for version in after before; do
             if [[ "$version" == before ]]; then cd "$RUNNER_TEMP/vale-before"; else cd "$RUNNER_TEMP/vale-after"; fi
@@ -41,12 +41,16 @@ jobs:
           assert marker in s
           exec(s[:s.index(marker)],globals())
           if 'vale-after' in str(Path.cwd()):
-              assert hdr_ready, 'Half-float framebuffer unsupported in test environment'
-              a=frame([-26,4.22,29],.24,-.105,12,1,1,hdr=False)
-              b=frame([-26,4.22,29],.24,-.105,12,1,1,hdr=True)
-              assert np.any(a!=b), 'HDR and fallback must differ'
-              print('HDR/fallback different pixels',np.count_nonzero(np.any(a!=b,axis=-1)))
-          for name,eye,yaw,pitch,mode in [('cabana',[-26,4.22,29],.24,-.105,1),('varanda',[-29.8,3.82,8.3],.12,-.24,1),('chuva',[-26,4.22,29],.24,-.80,4),('banco',[-14.3,2.5,8.8],0.,-.38,1),('margem',[-14,3.45,6],1.02,-.40,4),('entardecer',[-26,4.22,29],.24,-.105,2)]:
+              assert hdr_ready and ao_ready, 'HDR depth attachment unsupported'
+              a=frame([-29.35,3.97,4.05],-.30,-.20,12,1,1,ao=False)
+              b=frame([-29.35,3.97,4.05],-.30,-.20,12,1,1,ao=True)
+              changed=np.count_nonzero(np.any(a!=b,axis=-1))
+              print('AO enabled/disabled different pixels',changed)
+              assert changed>1000,'AO has no meaningful effect'
+              assert np.mean(b)<=np.mean(a)+.1,'AO unexpectedly brightens scene'
+              Image.fromarray(a).save(str(Path(os.environ['GITHUB_WORKSPACE'])/'visual'/'ao-disabled.png'))
+              Image.fromarray(b).save(str(Path(os.environ['GITHUB_WORKSPACE'])/'visual'/'ao-enabled.png'))
+          for name,eye,yaw,pitch,mode in [('interior',[-29.35,3.97,4.05],-.30,-.20,1),('varanda',[-29.8,3.82,8.3],.12,-.24,1),('solo',[-26,4.22,29],.24,-.80,1),('banco',[-14.3,2.5,8.8],0.,-.38,1),('margem',[-14,3.45,6],1.02,-.40,4),('floresta',[-26,4.22,29],-.85,.16,1)]:
               Image.fromarray(frame(eye,yaw,pitch,12,1,mode)).save('build/'+name+'.png')
           first=frame([-14,3.45,6],.76,-.04,12,1,1)
           second=frame([-14,3.45,6],.76,-.04,12.7,1,1)
@@ -56,7 +60,7 @@ jobs:
           assert total<720000,total
           print('GL replay success')
           PY
-            for name in cabana varanda chuva banco margem entardecer; do cp "build/$name.png" "$GITHUB_WORKSPACE/visual/$version-$name.png"; done
+            for name in interior varanda solo banco margem floresta; do cp "build/$name.png" "$GITHUB_WORKSPACE/visual/$version-$name.png"; done
           done
           cd "$GITHUB_WORKSPACE"
           /usr/bin/python3 - <<'PY'
@@ -66,7 +70,7 @@ jobs:
           canvas=Image.new('RGB',(2240,6*670+80),(24,26,28))
           d=ImageDraw.Draw(canvas)
           d.text((20,20),'VALE DA BRUMA | EGL/OpenGL ES 2 - antes / depois (mesma camera e luz)',fill='white')
-          for i,name in enumerate(['cabana','varanda','chuva','banco','margem','entardecer']):
+          for i,name in enumerate(['interior','varanda','solo','banco','margem','floresta']):
               a=Image.open('visual/before-'+name+'.png').convert('RGB'); b=Image.open('visual/after-'+name+'.png').convert('RGB')
               y=80+i*670
               canvas.paste(a,(0,y));canvas.paste(b,(1120,y))
@@ -75,12 +79,12 @@ jobs:
               d.text((1136,y+634),f'DEPOIS | {name} | pixels diferentes: {diff}',fill='white')
           canvas.save('visual/comparacao-real.png')
           canvas.resize((1120,2050),Image.Resampling.LANCZOS).save('visual/comparacao-preview.png')
-          for name in ['cabana','varanda','chuva','banco','margem','entardecer']:
+          for name in ['interior','varanda','solo','banco','margem','floresta']:
               a=np.asarray(Image.open('visual/before-'+name+'.png').convert('RGB')); b=np.asarray(Image.open('visual/after-'+name+'.png').convert('RGB'))
               print(name, 'mean luminance before/after', np.mean(a@np.array([.2126,.7152,.0722])), np.mean(b@np.array([.2126,.7152,.0722])), 'changed pixels',np.count_nonzero(np.any(a!=b,axis=2)))
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: vale-live-hdr
+          name: vale-contact-ao
           path: visual/
           if-no-files-found: error
