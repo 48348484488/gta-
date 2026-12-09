@@ -15,6 +15,7 @@ material {
         { type : float3, name : sunDir },
         { type : float4, name : sunVisibility },
         { type : sampler2d, name : reflectionMap },
+        { type : sampler2d, name : depthMap },
         { type : float, name : reflectionEnabled },
         { type : float4, name : reflectionRowX },
         { type : float4, name : reflectionRowY },
@@ -49,14 +50,17 @@ fragment {
         vec3 r=reflect(-v,n);
         float m=1.-clamp(dot(n,v),0.,1.),m2=m*m;
         float f=.035+.965*m2*m2*m;
-        float radial=length((p-vec2(10.,-13.))/vec2(27.,17.));
-        float depth=max(0.,5.1*(1.-radial)*(.55+.45*(1.-radial)));
+        // One static bathymetry lookup, in the same coordinates as the terrain.
+        float depth=texture(materialParams_depthMap,getUV0()).r*8.;
+        float path=depth/max(.32,clamp(dot(n,v),0.,1.));
+        float attenuation=path*(.47+.36*materialParams.rain);
+        float transmit=1./(1.+attenuation+.48*attenuation*attenuation);
         float shallow=1./(1.+depth*.85+depth*depth*.38);
-        vec3 water=mix(vec3(.045,.17,.19),vec3(.23,.32,.23),shallow);
+        vec3 water=mix(vec3(.032,.13,.16),vec3(.20,.31,.25),shallow);
         water+=.012*sin(a+b)*sin(c)*vec3(.7,1.,.92);
         float caustic=0.;
-        if(radial>.70){float q=.5+.5*sin(a*3.1+b*.4),q2=q*q;float s=.5+.5*sin(c*4.3+b*1.6);caustic=q2*q2*q2*q*s*s*s*s;}
-        water+=vec3(.08,.12,.073)*caustic*smoothstep(.7,1.01,radial);
+        if(depth<1.8){float q=.5+.5*sin(a*3.1+b*.4),q2=q*q;float s=.5+.5*sin(c*4.3+b*1.6);caustic=q2*q2*q2*q*s*s*s*s;}
+        water+=vec3(.08,.12,.073)*caustic*(1.-smoothstep(.15,1.8,depth))*materialParams.daylight*(1.-.8*materialParams.rain);
         vec3 sky=mix(vec3(.75,.70,.60),vec3(.39,.62,.73),smoothstep(0.,.6,max(0.,r.y)));
         vec3 sun=materialParams.sunDir;
         float g=smoothstep(mix(.985,.955,materialParams.rain),1.,dot(r,sun));
@@ -65,7 +69,7 @@ fragment {
         float glint=g*g*g*materialParams.daylight*(1.-materialParams.rain)*terrainSun;
         sky=mix(sky,vec3(.40,.46,.50),materialParams.rain*.65);
         vec3 color=mix(water,sky,f*.96)*mix(vec3(.16,.22,.39),vec3(1.),materialParams.daylight)+vec3(.52,.32,.14)*glint;
-        float opacity=clamp(1.-(1.-f)*.73/(1.+1.15*depth+.70*depth*depth),.27,.98);
+        float opacity=clamp(1.-(1.-f)*transmit,.035,.99);
         // Legacy palette is approximated in linear space; transparent output is premultiplied.
         vec3 linearColor=max(color,vec3(0.));linearColor=linearColor*linearColor*(.82+.18*linearColor);
         if(materialParams.reflectionEnabled>.01){

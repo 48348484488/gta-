@@ -13,7 +13,7 @@ final class ValeLake implements AutoCloseable {
     private final VertexBuffer vertices;
     private final IndexBuffer indices;
     private final int entity;
-    private final Texture fallbackReflection;
+    private final Texture fallbackReflection,depthMap;
     ValeLake(Engine engine,Scene scene,ByteBuffer payload){
         this.engine=engine;this.scene=scene;
         material=new Material.Builder().payload(payload,payload.remaining()).build(engine);
@@ -23,6 +23,10 @@ final class ValeLake implements AutoCloseable {
         ByteBuffer black=ByteBuffer.allocateDirect(4);black.put(new byte[]{0,0,0,(byte)255}).flip();
         fallbackReflection.setImage(engine,0,new Texture.PixelBufferDescriptor(black,Texture.Format.RGBA,Texture.Type.UBYTE));
         bindReflection(fallbackReflection);
+        depthMap=new Texture.Builder().width(dev.valepaz.game.FilamentLakeDepth.WIDTH).height(dev.valepaz.game.FilamentLakeDepth.HEIGHT).levels(1).format(Texture.InternalFormat.RGBA8).build(engine);
+        depthMap.setImage(engine,0,new Texture.PixelBufferDescriptor(dev.valepaz.game.FilamentLakeDepth.pixels(),Texture.Format.RGBA,Texture.Type.UBYTE));
+        instance.setParameter("depthMap",depthMap,new TextureSampler(TextureSampler.MinFilter.LINEAR,TextureSampler.MagFilter.LINEAR,TextureSampler.WrapMode.CLAMP_TO_EDGE));
+        android.util.Log.i("ValeFilament","LAKE_BATHYMETRY 256x256 terrain-derived");
         vertices=new VertexBuffer.Builder().vertexCount(4).bufferCount(1)
             .attribute(VertexBuffer.VertexAttribute.POSITION,0,VertexBuffer.AttributeType.FLOAT3,0,20)
             .attribute(VertexBuffer.VertexAttribute.UV0,0,VertexBuffer.AttributeType.FLOAT2,12,20).build(engine);
@@ -64,7 +68,7 @@ final class ValeLake implements AutoCloseable {
         scene.removeEntity(entity);
         engine.destroyEntity(entity);EntityManager.get().destroy(entity);
         engine.destroyMaterialInstance(instance);engine.destroyMaterial(material);
-        engine.destroyTexture(fallbackReflection);
+        engine.destroyTexture(fallbackReflection);engine.destroyTexture(depthMap);
         engine.destroyVertexBuffer(vertices);engine.destroyIndexBuffer(indices);
     }
 }
