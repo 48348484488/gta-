@@ -188,7 +188,7 @@ final class Terrain {
                 float obstruction=0;
                 for(int ring=1;ring<=3;ring++){
                     float reach=ring*2.6f;
-                    float rise=height(x+vx*reach,z+vz*reach)-y;
+                    float rise=sampleGrid(xs,zs,ys,x+vx*reach,z+vz*reach)-y;
                     obstruction=Math.max(obstruction,rise/reach-vx*dx-vz*dz);
                 }
                 horizon+=smooth(.10f,.90f,obstruction);
@@ -202,6 +202,12 @@ final class Terrain {
                 new int[][]{{i,j},{i,j+1},{i+1,j},{i,j+1},{i+1,j+1},{i+1,j}};
             for(int[] v:corners){int u=v[0],w=v[1];float[] c=colors[u][w];m.vertex(xs[u],ys[u][w],zs[w],c[0],c[1],c[2]);}
         }
+    }
+
+    private static float sampleGrid(float[] xs,float[] zs,float[][] heights,float x,float z){
+        int i=cell(xs,x),j=cell(zs,z);
+        float u=clamp((x-xs[i])/(xs[i+1]-xs[i])),v=clamp((z-zs[j])/(zs[j+1]-zs[j]));
+        return mix(mix(heights[i][j],heights[i+1][j],u),mix(heights[i][j+1],heights[i+1][j+1],u),v);
     }
 
     private static void color(float x,float z,float y,float slope,float[] out) {
