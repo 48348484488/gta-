@@ -152,11 +152,14 @@ final class Vegetation {
     }
     private static void blade(Mesh m,float x,float y,float z,float a,float h,float w,float g,boolean reed){
         y=Terrain.surface(x,z)-.035f;
-        if(!reed)w*=.58f;
+        float patch=.5f+.5f*(float)Math.sin(x*.73f+z*.42f)*(float)Math.cos(z*.61f-x*.18f);
+        if(!reed){w*=.42f+.25f*patch;h*=.80f+.36f*patch;}
         m.wind(y,h,reed?.22f:.13f);
         float dx=(float)Math.cos(a),dz=(float)Math.sin(a);
         float tx=x+dx*h*.47f,tz=z+dz*h*.47f,mx=x+dx*h*.13f,mz=z+dz*h*.13f,my=y+h*.60f;
-        float r=reed?.27f:.17f,b=reed?.13f:.093f;
+        float dry=reed?.15f:Math.max(0f,(patch-.62f)*2.3f);
+        float r=(reed?.22f:.12f)+dry*.15f,b=(reed?.10f:.075f)+dry*.018f;
+        g*=.89f+.13f*patch-dry*.15f;
         if(!reed && (x<-47||x>40||z<-38||z>43)){m.tri(x-dz*w,y,z+dx*w,x+dz*w,y,z-dx*w,tx,y+h,tz,r,g,b);m.wind(0,1,0);return;}
         m.quad(x-dz*w,y,z+dx*w,x+dz*w,y,z-dx*w,mx+dz*w*.54f,my,mz-dx*w*.54f,mx-dz*w*.54f,my,mz+dx*w*.54f,r*.82f,g*.83f,b*.8f);
         m.tri(mx-dz*w*.54f,my,mz+dx*w*.54f,mx+dz*w*.54f,my,mz-dx*w*.54f,tx,y+h,tz,r*1.12f,g*1.12f,b*1.05f);m.wind(0,1,0);
@@ -261,12 +264,12 @@ final class Vegetation {
             float a=az+rand(r,-.45f,.45f), dx=(float)Math.cos(a),dz=(float)Math.sin(a),l=radius*rand(r,.13f,.23f),w=l*.46f;
             float k=rand(r,.85f,1.38f)*(u>0?1.08f:.90f);
             // UV packed in a reserved negative red range, preserving 28-byte stride.
-            float L=l*2.15f,W=w*2.5f,tilt=(u*.50f+.32f)*L;
+            float L=l*2.15f,W=w*(1.95f+.45f*(1-u*u)),tilt=(u*.66f+.24f)*L;
             float ax=px-dx*L+dz*W,az0=pz-dz*L-dx*W;
             float bx=px+dx*L+dz*W,bz=pz+dz*L-dx*W;
             float cx=px+dx*L-dz*W,cz=pz+dz*L+dx*W;
             float ex=px-dx*L-dz*W,ez=pz-dz*L+dx*W;
-            float tone=Math.max(.55f,Math.min(1.45f,k*cg/.34f));
+            float tone=Math.max(.55f,Math.min(1.45f,k*cg/.34f*(.92f+.12f*(float)Math.sin(az*3+px*.16f))));
             m.vertex(ax,py-tilt-W*.30f,az0,-1,0,tone);
             m.vertex(bx,py+tilt-W*.30f,bz,-2,0,tone);
             m.vertex(cx,py+tilt+W*.30f,cz,-2,1,tone);
@@ -334,9 +337,12 @@ final class Vegetation {
             for(int i=0;i<segments;i++){
                 float a=yaw+i*TAU/segments+j*.3f;
                 float k=rand(r,.90f,1.10f);
-                pts[j][i][0]=x+(float)Math.cos(a)*sx*radius*k;
-                pts[j][i][1]=y+sy*(height+rand(r,-.19f,.19f));
-                pts[j][i][2]=z+(float)Math.sin(a)*sz*radius*k;
+                // Organic asymmetry for foliage only: leave rock footprints unchanged.
+                boolean foliage=green>red*1.35f&&green>blue*1.45f;
+                float lobes=foliage?1f+.13f*(float)Math.sin(a*3+yaw)+.075f*(float)Math.cos(a*5-yaw+j*.45f):1f;
+                pts[j][i][0]=x+(float)Math.cos(a)*sx*radius*k*lobes;
+                pts[j][i][1]=y+sy*(height+rand(r,-.19f,.19f)+(foliage?.08f*(float)Math.sin(a*2+j*.7f):0f));
+                pts[j][i][2]=z+(float)Math.sin(a)*sz*radius*k*lobes;
             }
         }
         float tx=x+sx*rand(r,-.24f,.24f),tz=z+sz*rand(r,-.24f,.24f);
@@ -365,7 +371,10 @@ final class Vegetation {
         float len=Math.max(.001f,(float)Math.sqrt(nx*nx+ny*ny+nz*nz));
         float l=(-.42f*nx+.65f*ny-.63f*nz)/len;
         float k=(.80f+.20f*l)*(.92f+.08f*v);
-        m.vertex(a[0],a[1],a[2],r*k,g*k,b*k);
+        if(g>r*1.35f&&g>b*1.45f){
+            float tint=.5f+.5f*(float)Math.sin(a[0]*.83f+a[2]*.57f+a[1]*.38f);
+            m.vertex(a[0],a[1],a[2],r*k*(.90f+.17f*tint),g*k*(.91f+.11f*tint),b*k*(.91f+.09f*tint));
+        }else m.vertex(a[0],a[1],a[2],r*k,g*k,b*k);
     }
     // Connected irregular rings, tapered and curved, embedded at the base.
     private static void trunk(Mesh m,float x,float y,float z,float ex,float ey,float ez,float r0,float r1,int n,float r,float g,float b){
