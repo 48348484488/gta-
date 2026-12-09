@@ -80,5 +80,13 @@ final class AssetPack {
         try(DataInputStream in=new DataInputStream(source.open("materials/detail.rgba"))){in.readFully(data);require(in.read()==-1,"Atlas size");}
         ByteBuffer buf=ByteBuffer.allocateDirect(length);buf.put(data).flip();return buf;
     }
+    // Two six-direction irradiance profiles, clear and overcast. No HDR textures at runtime.
+    float[] irradiance(){
+        float[] v=new float[36];
+        try(DataInputStream in=new DataInputStream(source.open("materials/irradiance.bin"))){
+            for(int i=0;i<v.length;i++){v[i]=in.readFloat();require(Float.isFinite(v[i])&&v[i]>=.18f&&v[i]<=1.65f,"Irradiance range");}
+            require(in.read()==-1,"Irradiance length");return v;
+        }catch(IOException e){return null;}
+    }
     ByteBuffer atlasOrDefault(){try{return atlas();}catch(IOException e){return SurfaceDetail.pixels();}}
 }
