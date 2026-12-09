@@ -302,11 +302,9 @@ for i in range(mesh_count):
               for j,cell in enumerate(cells) for mask,mat,moving in work
               if np.any(mask&(inverse==j))]
     elif mobile_chunks and i==2:
-        # The cabin is centered at (-29,2). Derive floor elevation from the
-        # tagged long floor boards, rather than guessing an absolute Y.
-        floor_faces=wood&(np.ptp(pos[:,:,2],axis=1)>5.0)&(np.abs(pos.mean(axis=1)[:,2]-2)<.5)
-        assert np.any(floor_faces),"Missing cabin floor"
-        floor_y=float(pos[floor_faces,:,1].min())
+        # Read the floor elevation directly from the shared world generator.
+        floor_y=float((root/"cabin-floor.txt").read_text())
+        assert np.isfinite(floor_y),"Invalid cabin floor height"
         center=pos.mean(axis=1)
         # Only enclosed surfaces: exterior porch, roof, bench and facade stay outside.
         indoor=(np.abs(center[:,0]+29)<3.85)&(center[:,2]>-.87)&(center[:,2]<4.80)&(center[:,1]>=floor_y-.025)&(center[:,1]<floor_y+2.83)

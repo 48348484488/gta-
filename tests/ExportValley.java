@@ -16,6 +16,8 @@ public final class ExportValley {
         if(spec!=null){byte[] data=new byte[spec.remaining()];spec.get(data);Files.write(Paths.get(args[0],"specular.rgba"),data);}
         else Files.deleteIfExists(Paths.get(args[0],"specular.rgba"));
         StringBuilder weather=new StringBuilder();Climate c=new Climate();for(int i=0;i<5;i++){c.update(12,i);weather.append(c.sx+","+c.sy+","+c.sz+","+c.daylight+","+c.rain+","+c.wind+"\n");}Files.write(Paths.get(args[0],"climate.csv"),weather.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        // Exact cabin floor board base (Cabin.y + .01), shared with the mobile exporter.
+        Files.write(Paths.get(args[0],"cabin-floor.txt"),Float.toString(Terrain.height(-29,2)+.39f).getBytes(java.nio.charset.StandardCharsets.US_ASCII));
         Mesh fine=new Mesh();
         Files.deleteIfExists(Paths.get(args[0],"mesh5.bin"));
         for(int i=0;i<5;i++){

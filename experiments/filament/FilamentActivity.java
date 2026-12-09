@@ -53,6 +53,8 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
     private int doorEndpoint=1;
     private final com.google.android.filament.View.FogOptions fog=new com.google.android.filament.View.FogOptions();
     private float lastClimate=-1;
+    private final dev.valepaz.game.FilamentExposure eyeAdaptation=new dev.valepaz.game.FilamentExposure();
+    private float cabinFloor,appliedExposure=-100,lastExposureReport=-100;
     private final float[] moon=new float[5];
     private float lastMoonReport=-100;
     private boolean resumed,posted;
@@ -147,7 +149,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
             fog.heightFalloff=.10f;fog.density=.0038f+.012f*rain;
             fog.color[0]=r;fog.color[1]=g;fog.color[2]=b;
             view.setFogOptions(fog);
-            camera.setExposure(16,1f/125,100*(float)Math.pow(2,2.5*(1-day)));
+            // Camera exposure is adapted smoothly below, independently of the climate tick.
             float wet=surfaceWetness.update(seconds,rain,weather==4);
             if(world!=null){world.updateFarLighting(day,rain);world.updateWetness(wet);world.updateInterior(day,rain,walk.doorOpen());}
             if(puddles!=null)puddles.setWetness(wet);
@@ -156,6 +158,11 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
             if(seconds-lastSunReport>=10){lastSunReport=seconds;android.util.Log.i("ValeFilament",String.format(java.util.Locale.US,"SUN_HORIZON lake=%.2f,%.2f,%.2f,%.2f elevation=%.3f",lakeSunVisibility[0],lakeSunVisibility[1],lakeSunVisibility[2],lakeSunVisibility[3],y));}
             lastClimate=seconds;
         }
+        float inside=dev.valepaz.game.FilamentExposure.interior((float)eye[0],(float)eye[1],(float)eye[2],cabinFloor);
+        float target=dev.valepaz.game.FilamentExposure.target(day,rain,inside,walk.doorOpen());
+        float stops=eyeAdaptation.update(seconds,target);
+        if(Math.abs(stops-appliedExposure)>.01f){appliedExposure=stops;camera.setExposure(16,1f/125,dev.valepaz.game.FilamentExposure.iso(stops));}
+        if(seconds-lastExposureReport>=5){lastExposureReport=seconds;android.util.Log.i("ValeFilament",String.format(java.util.Locale.US,"EYE_ADAPTATION inside=%.3f stops=%.3f target=%.3f",inside,stops,target));}
         float wind=.36f+.17f*(float)Math.sin(seconds*.29f)+.43f*rain;
         if(world!=null)world.updateCascade(seconds,day,rain);
         if(audio!=null)audio.environment(rain,day,wind,(float)eye[0],(float)eye[2]);
@@ -168,6 +175,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
         selectPose(getIntent().getIntExtra("pose",0));
+        cabinFloor=dev.valepaz.game.FilamentExposure.cabinFloor();
         weather=Math.max(0,Math.min(4,getIntent().getIntExtra("weather",0)));
         reflectionAllowed=getIntent().getIntExtra("reflection",1)!=0;
         quality.setMode(getIntent().getIntExtra("quality",FilamentQuality.AUTO));

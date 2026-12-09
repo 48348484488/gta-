@@ -34,6 +34,7 @@ run_case(){
   ! grep -q 'Initialization failed' "$OUT/$name-progress.txt"
   grep 'SKY_ATMOSPHERE single triangle' "$OUT/$name-progress.txt"
   grep 'MOON_STATE elevation=' "$OUT/$name-progress.txt"
+  grep 'EYE_ADAPTATION inside=' "$OUT/$name-progress.txt"
   grep 'CASCADE_MATERIAL attached' "$OUT/$name-progress.txt"
   if [[ "$quality" == 0 ]]; then grep -E "QUALITY mode=0 tier=[12]" "$OUT/$name-progress.txt"; else grep -E "QUALITY mode=$quality tier=$quality" "$OUT/$name-progress.txt"; fi
   grep -E "PERF fps=" "$OUT/$name-progress.txt"
