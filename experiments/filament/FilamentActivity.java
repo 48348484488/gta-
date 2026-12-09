@@ -63,7 +63,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
     private float lastClimate=-1;
     private final dev.valepaz.game.FilamentExposure eyeAdaptation=new dev.valepaz.game.FilamentExposure();
     private float cabinFloor,appliedExposure=-100,lastExposureReport=-100;
-    private final float[] birdAudioPose=new float[3];
+    private final float[] birdAudioPose=new float[3],frogAudioPose=new float[20],frogAudioControls=new float[12];
     private float lastAudioUpdate=-100;
     private final float[] moon=new float[5];
     private float lastMoonReport=-100;
@@ -191,6 +191,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
                 birdPan=dev.valepaz.game.FilamentAcoustics.pan(px,pz,birdAudioPose[0],birdAudioPose[2],yaw);
             }
             audio.environment(rain,day,wind,px,pz,yaw,inside,walk.doorOpen(),birdPan,birdGain);
+            if(fauna!=null){fauna.frogCalls(px,pz,frogAudioPose);for(int j=0;j<4;j++){int a=j*5,k=j*3;float dx=frogAudioPose[a]-px,dz=frogAudioPose[a+1]-pz;frogAudioControls[k]=frogAudioPose[a+2]*dev.valepaz.game.FilamentAcoustics.gain(dx*dx+dz*dz,8);frogAudioControls[k+1]=dev.valepaz.game.FilamentAcoustics.pan(px,pz,frogAudioPose[a],frogAudioPose[a+1],yaw);frogAudioControls[k+2]=frogAudioPose[a+3];}audio.frogs(frogAudioControls);}
         }
         if(lake!=null){lake.setWaterSteps(waterSteps.sample(seconds,waterImpulses),waterImpulses);lake.update(seconds,wind,day,rain,x,y,z,(float)eye[0],(float)eye[1],(float)eye[2]);}
         if(puddles!=null)puddles.update(seconds,day,rain,(float)eye[0],(float)eye[1],(float)eye[2]);

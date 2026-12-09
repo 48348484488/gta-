@@ -11,7 +11,7 @@ public final class Fauna {
     int captures,alarmResponses,frogBirths,frogDeaths;
     private final float[] spawnAge=new float[FROGS],spawnSurvival=new float[FROGS];
     private float frogBreedingWait;
-    private static final int SAVE_MAGIC=0x56454331,SAVE_VERSION=1;
+    private static final int SAVE_MAGIC=0x56454331,SAVE_VERSION=2;
     private final float[] forage=new float[PATCHES],patchX=new float[PATCHES],patchZ=new float[PATCHES],moisture=new float[PATCHES],nutrients=new float[PATCHES],litter=new float[PATCHES];
     // One simulated day follows the game's 24-hour climate cycle (720 seconds).
     static final float DAY_SECONDS=720f;
@@ -59,6 +59,7 @@ public final class Fauna {
         float boldness,sociability,pace,decision,goalX,goalZ,homeX,homeZ,fear,hop;
         int rng,foodCell,visits,decisions,target=-1;
         float alarm,carry,mealWait,callWait,huntTime;
+        float dangerX,dangerZ,dangerMemory,hideX,hideZ;
         boolean visible;
         int kind;
     }
@@ -80,7 +81,7 @@ public final class Fauna {
     private static float clamp(float v){return Math.max(0,Math.min(1,v));}
     private static boolean safe(float x,float z){return Terrain.surface(x,z)>.04f&&Cabin.walkable(x,z);}
     private static float random(Pose p){int s=p.rng;s^=s<<13;s^=s>>>17;s^=s<<5;p.rng=s;return (s>>>8)/16777216f;}
-    private static void personality(Pose p,int i){p.rng=0x6d2b79f5^(i+1)*0x9e3779b9;if(p.rng==0)p.rng=1;p.boldness=.2f+.65f*random(p);p.sociability=.2f+.65f*random(p);p.pace=.8f+.4f*random(p);p.decision=0;p.fear=p.hop=p.alarm=p.carry=p.mealWait=p.callWait=p.huntTime=0;p.target=-1;p.visits=p.decisions=0;}
+    private static void personality(Pose p,int i){p.rng=0x6d2b79f5^(i+1)*0x9e3779b9;if(p.rng==0)p.rng=1;p.boldness=.2f+.65f*random(p);p.sociability=.2f+.65f*random(p);p.pace=.8f+.4f*random(p);p.decision=0;p.fear=p.hop=p.alarm=p.carry=p.mealWait=p.callWait=p.huntTime=0;p.target=-1;p.visits=p.decisions=0;p.dangerX=p.dangerZ=p.dangerMemory=0;}
     private void initAnimal(Pose p,int i,float x,float z,boolean adult){
         personality(p,i);
         boolean cow=cattle(i);p.kind=cow?0:4;p.x=x;p.z=z;p.y=Terrain.surface(x,z)+.025f;
@@ -99,7 +100,7 @@ public final class Fauna {
             else if(i<FROG_START){int j=i-FISH_START;p.kind=3;float a=1.80f+j*.09f;p.x=10+22.4f*cos(a);p.z=-13+14.1f*sin(a);p.y=-.28f;}
             else if(i<HERON_START){int j=i-FROG_START;p.kind=5;p.alive=true;p.female=j%2==0;p.age=365;p.cooldown=0;p.x=frogX[j];p.z=frogZ[j];p.y=Terrain.surface(p.x,p.z)+.035f;p.foodCell=PATCHES+j;}
             else{p.kind=6;p.alive=true;p.x=frogX[0];p.z=frogZ[0];p.y=Terrain.surface(p.x,p.z)+.025f;p.hunger=.36f;}
-            p.homeX=p.goalX=p.x;p.homeZ=p.goalZ=p.z;
+            p.homeX=p.goalX=p.x;p.homeZ=p.goalZ=p.z;if(p.kind==5)chooseHide(p);
         }
         for(int i=0;i<GROUND;i++){
             Pose p=poses[i];int patch=i%PATCHES;float x=patchX[patch],z=patchZ[patch];
@@ -157,6 +158,9 @@ public final class Fauna {
                 p.health=clamp(p.health+days*(stress>0?-stress*.09f:.02f));
                 if(p.health<=0||p.age>2555){p.alive=p.visible=false;p.cooldown=30;frogDeaths++;}
             }else p.cooldown=Math.max(0,p.cooldown-days);
+        }
+        // Age all existing frogs before recruiting any newborn.
+        for(int j=0;j<FROGS;j++){
             if(spawnSurvival[j]<=0)continue;
             spawnAge[j]+=days;
             float foodStress=spawnAge[j]>5?Math.max(0,.28f-food.plankton):0;
@@ -170,7 +174,7 @@ public final class Fauna {
                     young.kind=5;young.alive=true;young.visible=false;young.female=(frogBirths+slot)%2==0;
                     young.age=0;young.health=.8f;young.hunger=.22f;young.energy=.9f;young.cooldown=0;
                     young.x=young.homeX=young.goalX=frogX[j];young.z=young.homeZ=young.goalZ=frogZ[j];
-                    young.y=Terrain.surface(young.x,young.z)+.035f;young.yaw=0;young.behavior=REST;young.foodCell=PATCHES+j;frogBirths++;
+                    young.y=Terrain.surface(young.x,young.z)+.035f;young.yaw=0;young.behavior=REST;young.foodCell=PATCHES+j;chooseHide(young);frogBirths++;
                 }
                 spawnSurvival[j]=spawnAge[j]=0;
             }
@@ -257,9 +261,29 @@ public final class Fauna {
         turn=(float)Math.atan2(sin(turn),cos(turn));p.yaw+=Math.max(-dt*5,Math.min(dt*5,turn));
         p.activity=clamp(speed/1.4f);p.phase+=d*8;return len;
     }
+    private void chooseHide(Pose p){
+        p.hideX=p.homeX;p.hideZ=p.homeZ;
+        float best=-1;
+        for(int k=0;k<12;k++){
+            float a=k*.523599f,xx=p.homeX+1.15f*cos(a),zz=p.homeZ+1.15f*sin(a);
+            if(!safe(xx,zz))continue;
+            float h=Terrain.surface(xx,zz),score=0;
+            for(int s=0;s<4;s++){float b=s*1.5708f;score+=Math.max(0,Terrain.surface(xx+.35f*cos(b),zz+.35f*sin(b))-h);}
+            if(score>best){best=score;p.hideX=xx;p.hideZ=zz;}
+        }
+    }
+    private void rememberThreat(Pose p,float x,float z){p.dangerX=x;p.dangerZ=z;p.dangerMemory=45+45*(1-p.boldness);}
+    private void fleeToCover(Pose p){
+        p.behavior=FLEE;p.goalX=p.hideX;p.goalZ=p.hideZ;p.decision=1.5f;
+        if(Math.hypot(p.hideX-p.dangerX,p.hideZ-p.dangerZ)<Math.hypot(p.x-p.dangerX,p.z-p.dangerZ)){
+            float dx=p.x-p.dangerX,dz=p.z-p.dangerZ,d=(float)Math.hypot(dx,dz);
+            if(d>.01f){p.goalX=p.x+dx/d*1.2f;p.goalZ=p.z+dz/d*1.2f;}
+        }
+        p.decisions++;
+    }
     private void wildlife(float dt,float day,float rain,float px,float pz){
         for(int i=GROUND;i<HERON_START;i++){
-            Pose p=poses[i];p.alarm=Math.max(0,p.alarm-dt);p.callWait=Math.max(0,p.callWait-dt);p.decision-=dt;p.fear=Math.max(0,p.fear-dt);
+            Pose p=poses[i];p.dangerMemory=Math.max(0,p.dangerMemory-dt);p.alarm=Math.max(0,p.alarm-dt);p.callWait=Math.max(0,p.callWait-dt);p.decision-=dt;p.fear=Math.max(0,p.fear-dt);
             float distance=(float)Math.hypot(p.x-px,p.z-pz);
             if(i<GROUND+BIRDS){
                 p.visible=day>.20f&&rain<.86f;
@@ -298,19 +322,20 @@ public final class Fauna {
             }else{
                 int j=i-FROG_START;if(!p.alive){p.visible=false;continue;}p.visible=rain>.2f||day<.6f;
                 Pose hunter=poses[HERON_START];float threat=(float)Math.hypot(p.x-hunter.x,p.z-hunter.z);
-                if(hunter.visible&&hunter.behavior==HUNT&&threat<1.6f){p.fear=3;p.alarm=3;p.behavior=FLEE;p.decision=0;}
-                for(int k=FROG_START;k<HERON_START;k++){Pose q=poses[k];if(q!=p&&q.alive&&q.alarm>1&&p.fear<=0&&Math.hypot(q.x-p.x,q.z-p.z)<3){p.fear=2.2f;p.decision=0;alarmResponses++;break;}}
-                if(distance<1.2f*(1.35f-p.boldness)){p.fear=2.5f+random(p)*2;p.alarm=3;if(p.behavior!=FLEE){float dx=p.x-px,dz=p.z-pz,d=Math.max(.01f,distance);p.goalX=p.x+dx/d*1.4f;p.goalZ=p.z+dz/d*1.4f;p.decision=1;p.behavior=FLEE;p.decisions++;}}
+                if(hunter.visible&&hunter.behavior==HUNT&&threat<1.6f){p.fear=3;p.alarm=3;rememberThreat(p,hunter.x,hunter.z);if(p.behavior!=FLEE||p.decision<=0)fleeToCover(p);}
+                for(int k=FROG_START;k<HERON_START;k++){Pose q=poses[k];if(q!=p&&q.alive&&q.alarm>1&&p.fear<=0&&Math.hypot(q.x-p.x,q.z-p.z)<3){p.fear=2.2f;if(q.dangerMemory>0)rememberThreat(p,q.dangerX,q.dangerZ);else rememberThreat(p,q.x,q.z);p.decision=0;alarmResponses++;break;}}
+                if(distance<1.2f*(1.35f-p.boldness)){p.fear=2.5f+random(p)*2;p.alarm=3;rememberThreat(p,px,pz);if(p.behavior!=FLEE||p.decision<=0)fleeToCover(p);}
                 if(p.decision<=0&&p.visible){
                     float nearest=99;Pose rival=null;
                     for(int k=FROG_START;k<HERON_START;k++){Pose q=poses[k];if(q==p||!q.alive)continue;float d=(float)Math.hypot(q.x-p.x,q.z-p.z);if(d<nearest){nearest=d;rival=q;}}
-                    if(p.fear>0){p.behavior=FLEE;chooseGoal(p,p.homeX,p.homeZ,1.8f,1.2f);}
+                    if(p.fear>0){fleeToCover(p);}
                     else if(rival!=null&&nearest<.55f){p.behavior=ROAM;chooseGoal(p,p.homeX,p.homeZ,1.2f,2);}
                     else if(p.hunger>.30f&&food.insects[p.foodCell]>.08f){p.behavior=HUNT;chooseGoal(p,p.homeX,p.homeZ,.95f,3+random(p)*5);}
-                    else if(p.callWait<=0&&random(p)<p.boldness*.55f){p.behavior=CALL;p.goalX=p.x;p.goalZ=p.z;p.decision=2+random(p)*5;p.callWait=7+random(p)*12;p.decisions++;}
+                    else if(p.female==false&&p.dangerMemory<15&&p.callWait<=0&&random(p)<p.boldness*.55f){p.behavior=CALL;p.goalX=p.x;p.goalZ=p.z;p.decision=2+random(p)*5;p.callWait=7+random(p)*12;p.decisions++;}
                     else{p.behavior=REST;p.goalX=p.x;p.goalZ=p.z;p.decision=2+random(p)*7;p.decisions++;}
                 }
                 if(!p.visible){p.activity=0;p.behavior=REST;continue;}
+                if(p.dangerMemory>0&&p.behavior!=FLEE&&Math.hypot(p.goalX-p.dangerX,p.goalZ-p.dangerZ)<.65f){p.goalX=p.hideX;p.goalZ=p.hideZ;}
                 if(Math.hypot(p.goalX-p.homeX,p.goalZ-p.homeZ)>3||!safe(p.goalX,p.goalZ)){p.goalX=p.homeX;p.goalZ=p.homeZ;}
                 float len=move(p,dt,p.behavior==FLEE?.85f:p.behavior==HUNT||p.behavior==ROAM?.32f:0,true,false);
                 if(p.activity>.1f)p.hop+=dt*(p.behavior==FLEE?15:9);else p.hop=0;
@@ -370,7 +395,7 @@ public final class Fauna {
         for(Pose p:poses){
             out.writeBoolean(p.alive);out.writeBoolean(p.female);out.writeBoolean(p.visible);
             for(int v:new int[]{p.kind,p.behavior,p.rng,p.foodCell,p.visits,p.decisions,p.target})out.writeInt(v);
-            for(float v:new float[]{p.x,p.y,p.z,p.yaw,p.phase,p.activity,p.hunger,p.thirst,p.energy,p.age,p.health,p.gestation,p.cooldown,p.boldness,p.sociability,p.pace,p.decision,p.goalX,p.goalZ,p.homeX,p.homeZ,p.fear,p.hop,p.alarm,p.carry,p.mealWait,p.callWait,p.huntTime})out.writeFloat(v);
+            for(float v:new float[]{p.x,p.y,p.z,p.yaw,p.phase,p.activity,p.hunger,p.thirst,p.energy,p.age,p.health,p.gestation,p.cooldown,p.boldness,p.sociability,p.pace,p.decision,p.goalX,p.goalZ,p.homeX,p.homeZ,p.fear,p.hop,p.alarm,p.carry,p.mealWait,p.callWait,p.huntTime,p.dangerX,p.dangerZ,p.dangerMemory,p.hideX,p.hideZ})out.writeFloat(v);
         }
         out.flush();byte[] payload=buffer.toByteArray();java.util.zip.CRC32 crc=new java.util.zip.CRC32();crc.update(payload);
         out.writeInt((int)crc.getValue());out.flush();return buffer.toByteArray();
@@ -386,7 +411,7 @@ public final class Fauna {
         java.util.zip.CRC32 crc=new java.util.zip.CRC32();crc.update(bytes,0,bytes.length-4);
         if((int)crc.getValue()!=ByteBuffer.wrap(bytes,bytes.length-4,4).getInt())return false;
         try(java.io.DataInputStream in=new java.io.DataInputStream(new java.io.ByteArrayInputStream(bytes,0,bytes.length-4))){
-            if(in.readInt()!=SAVE_MAGIC||in.readInt()!=SAVE_VERSION||in.readInt()!=COUNT)return false;
+            if(in.readInt()!=SAVE_MAGIC)return false;int version=in.readInt();if((version!=1&&version!=SAVE_VERSION)||in.readInt()!=COUNT)return false;
             resetGround();
             ecologyClock=fraction(in);frogBreedingWait=finite(in);
             births=in.readInt();deaths=in.readInt();fishBirths=in.readInt();fishDeaths=in.readInt();captures=in.readInt();alarmResponses=in.readInt();frogBirths=in.readInt();frogDeaths=in.readInt();
@@ -401,11 +426,24 @@ public final class Fauna {
                 p.x=finite(in);p.y=finite(in);p.z=finite(in);p.yaw=finite(in);p.phase=finite(in);p.activity=fraction(in);
                 p.hunger=fraction(in);p.thirst=fraction(in);p.energy=fraction(in);p.age=finite(in);p.health=fraction(in);p.gestation=finite(in);p.cooldown=finite(in);
                 p.boldness=fraction(in);p.sociability=fraction(in);p.pace=finite(in);p.decision=finite(in);p.goalX=finite(in);p.goalZ=finite(in);p.homeX=finite(in);p.homeZ=finite(in);p.fear=finite(in);p.hop=finite(in);p.alarm=finite(in);p.carry=finite(in);p.mealWait=finite(in);p.callWait=finite(in);p.huntTime=finite(in);
+                if(version>=2){p.dangerX=finite(in);p.dangerZ=finite(in);p.dangerMemory=finite(in);p.hideX=finite(in);p.hideZ=finite(in);}else if(p.kind==5)chooseHide(p);
                 if(Math.abs(p.x)>140||Math.abs(p.z)>140||p.age<0||p.pace<.1f||p.pace>2)throw new java.io.IOException("Invalid pose");
             }
             if(in.read()!=-1)throw new java.io.IOException("Trailing ecology data");
             lastTime=seconds;return true;
         }catch(java.io.IOException|RuntimeException invalid){resetGround();lastTime=seconds;return false;}
+    }
+    /** Up to four independently timed callers, each with a stable individual voice. */
+    public int frogCalls(float x,float z,float[] out){
+        int n=0;
+        for(int j=0;j<FROGS;j++){
+            Pose p=poses[FROG_START+j];int k=j*5;
+            float dx=p.x-x,dz=p.z-z;
+            boolean calling=p.alive&&p.visible&&p.behavior==CALL&&p.fear<=0&&dx*dx+dz*dz<625;
+            out[k]=p.x;out[k+1]=p.z;out[k+2]=calling?1:0;out[k+3]=360+260*p.boldness;out[k+4]=p.phase;
+            if(calling)n++;
+        }
+        return n;
     }
     /** Closest visible bird from the same poses used by the renderer. */
     public boolean nearestBird(float x,float z,float[] out){

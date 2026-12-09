@@ -13,6 +13,8 @@ public final class Ambience {
     private volatile boolean playing;
     private volatile float rain,daylight=1,wind=.4f,lakeVolume=.5f,fallVolume;
     private volatile float fallPan,lakePan,spatialBirdPan,birdVolume=1,transmission=1,roofCover;
+    private final float[] frogControls=new float[12],frogRead=new float[12];
+    public void frogs(float[] values){synchronized(lock){System.arraycopy(values,0,frogControls,0,12);}}
     public void environment(float r,float d,float w,float x,float z){
         environment(r,d,w,x,z,0,0,1,0,1);
     }
@@ -124,7 +126,8 @@ public final class Ambience {
                     synchronized(lock){
                         if(pendingStep!=0){sound.triggerStep(pendingStep,pendingPan,pendingGain,pendingDepth);pendingStep=0;}
                     }
-                    sound.render(samples,rain,daylight,wind,lakeVolume,fallVolume,fallPan,lakePan,spatialBirdPan,birdVolume,transmission,roofCover);
+                    synchronized(lock){System.arraycopy(frogControls,0,frogRead,0,12);}
+                    sound.render(samples,rain,daylight,wind,lakeVolume,fallVolume,fallPan,lakePan,spatialBirdPan,birdVolume,transmission,roofCover,frogRead);
                     int offset = 0;
                     while (offset < samples.length && playing) {
                         int wrote = track.write(samples, offset, samples.length - offset, AudioTrack.WRITE_BLOCKING);
@@ -200,7 +203,8 @@ public final class Ambience {
             return ((seed >>> 8) / 8388608.0) - 1.0;
         }
 
-        private void render(short[] out,float rain,float day,float strength,float lake,float fall,float fallPan,float lakePan,float birdDirection,float birdGain,float transmission,float roof) {
+        private final double[] frogPhase=new double[4],frogGain=new double[4],frogPan=new double[4];
+        private void render(short[] out,float rain,float day,float strength,float lake,float fall,float fallPan,float lakePan,float birdDirection,float birdGain,float transmission,float roof,float[] frogs) {
             final double dt = 1.0 / RATE;
             double wind = strength*(.56 + .23 * Math.sin(clockSeconds * .78) +
                                 .12 * Math.sin(clockSeconds * .28 + .4));
@@ -270,6 +274,14 @@ public final class Ambience {
                     ripple*(.82*near+.17*far)*(1-.45*smoothLakePan)+bird*(.75-.45*smoothBirdPan);
                 double right=air+cascade*(1+.65*smoothFallPan)+rainR*(1-smoothRoof*.85)+cricket+grass*far+
                     ripple*(.56*far+.28*near)*(1+.45*smoothLakePan)+bird*(.75+.45*smoothBirdPan);
+                for(int j=0;j<4;j++){
+                    int k=j*3;frogGain[j]+=.0009*(frogs[k]-frogGain[j]);frogPan[j]+=.0015*(frogs[k+1]-frogPan[j]);
+                    if(frogGain[j]<.00001)continue;
+                    double rate=4.1+j*.6;double pulse=Math.max(0,Math.sin(clockSeconds*TAU*rate+j*1.9));
+                    frogPhase[j]+=TAU*Math.max(300,frogs[k+2])*dt;if(frogPhase[j]>TAU)frogPhase[j]-=TAU;
+                    double voice=.065*frogGain[j]*pulse*pulse*(Math.sin(frogPhase[j])+.36*Math.sin(2*frogPhase[j])+.12*(fast-body));
+                    left+=voice*(1-.7*frogPan[j]);right+=voice*(1+.7*frogPan[j]);
+                }
                 // Enclosed exterior sound is attenuated and low-pass filtered. Local footsteps stay clear.
                 double cutoff=.035+.32*smoothTransmission;
                 exteriorL+=cutoff*(left-exteriorL);exteriorR+=cutoff*(right-exteriorR);

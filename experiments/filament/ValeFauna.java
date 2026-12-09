@@ -22,6 +22,7 @@ final class ValeFauna implements AutoCloseable {
     private final Handler handler=new Handler(Looper.getMainLooper());
     private float last=-1,interval=1f/15;
     boolean nearestBird(float x,float z,float[] out){return fauna.nearestBird(x,z,out);}
+    int frogCalls(float x,float z,float[] out){return fauna.frogCalls(x,z,out);}
     byte[] snapshot()throws java.io.IOException{return fauna.snapshot();}
     boolean restore(byte[] bytes){return fauna.restore(bytes,0);}
     void setRate(int hz){interval=1f/Math.max(1,hz);}

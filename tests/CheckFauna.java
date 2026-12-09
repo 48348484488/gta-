@@ -78,6 +78,11 @@ public final class CheckFauna {
   frogs.frogLifeTick(1,.7f);check(frogs.frogCohort(0)>0,"frog eggs");
   frogs.frogLifeTick(10,.7f);check(frogs.frogStage(0)>=10&&frogs.frogBirths==0,"tadpole stage");
   frogs.frogLifeTick(36,.7f);check(frogs.frogBirths==1&&vacancy.alive&&vacancy.age<1,"metamorphosis");
+  Fauna.Pose adult=frogs.poses[frogStart];adult.behavior=Fauna.CALL;adult.visible=true;adult.fear=0;
+  float[] calls=new float[20];check(frogs.frogCalls(adult.x,adult.z,calls)>0&&calls[2]==1,"calling source");
+  adult.fear=2;frogs.frogCalls(adult.x,adult.z,calls);check(calls[2]==0,"silent when afraid");
+  adult.fear=0;frogs.update(.1f,.35f,.7f,adult.x+.1f,adult.z);check(adult.dangerMemory>0,"remember danger");
+  System.out.println("FROG_VOICE_MEMORY PASS spatial caller, fear silence and threat memory");
   byte[] saved=frogs.snapshot();Fauna restored=new Fauna();
   check(restored.restore(saved,0),"restore snapshot");
   check(java.util.Arrays.equals(saved,restored.snapshot()),"exact snapshot roundtrip");
