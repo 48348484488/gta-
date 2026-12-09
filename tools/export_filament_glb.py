@@ -165,6 +165,61 @@ def color_accessor(col):
     return accessor(rgba,"VEC4",5121,normalized=True)
 count=0;degenerate=0;unique_total=0;source_total=0;wind_vertices=0;wind_error=0.;morph_bytes=0;static_triangles=0
 mesh_count=6 if (root/'mesh5.bin').exists() else 5
+canopy_cells=0;canopy_shaded_corners=0;canopy_color_min=1.;canopy_color_max=0.
+class CanopyExposure:
+    """Offline, area-weighted foliage density. No additional runtime attributes."""
+    step=1.5
+    def __init__(self):
+        entries=[]
+        for mesh_id in (1,3):
+            a=np.fromfile(root/("mesh%d.bin"%mesh_id),dtype="<f4").reshape(-1,3,7)
+            col=a[:,0,3:6];r,g,b=col.T
+            leafy=(r>=0)&(r<1.5)&(g>r*1.35)&(g>b*1.45)
+            card=(r<-.5)&(r>=-3)
+            # Moving foliage or alpha-tested leaf cards; never include rock, wood or flowers.
+            pick=(leafy|card)&np.any(a[:,:,6]>0,axis=1)
+            p=a[pick,:,:3]
+            if not len(p):continue
+            area=np.linalg.norm(np.cross(p[:,1]-p[:,0],p[:,2]-p[:,0]),axis=1)*.5
+            # Alpha-tested cards cover only part of their bounding polygon.
+            area*=np.where(card[pick],.45,1.)
+            entries.append((p.mean(axis=1),area))
+        centers=np.concatenate([p for p,_ in entries],axis=0)
+        areas=np.concatenate([a for _,a in entries])
+        self.origin=np.floor(centers.min(axis=0)/self.step).astype(np.int32)-4
+        upper=np.ceil(centers.max(axis=0)/self.step).astype(np.int32)+5
+        shape=tuple(upper-self.origin)
+        assert np.prod(shape)<8000000,shape
+        grid=np.zeros(shape,np.float32)
+        idx=np.floor(centers/self.step).astype(np.int32)-self.origin
+        np.add.at(grid,tuple(idx.T),areas/(self.step*self.step))
+        self.cells=int(np.count_nonzero(grid))
+        assert self.cells>0 and np.isfinite(grid).all()
+        # Separable tent filter to avoid hard density boundaries between voxels.
+        for axis in range(3):
+            grid=.5*grid+.25*np.roll(grid,1,axis=axis)+.25*np.roll(grid,-1,axis=axis)
+        # Approximate sky exposure using foliage directly above the sample.
+        self.density=grid
+        self.overhead=.50*np.roll(grid,-1,axis=1)+.30*np.roll(grid,-2,axis=1)+.20*np.roll(grid,-3,axis=1)
+    def sample(self,p,field):
+        q=p/self.step-self.origin-.5
+        lo=np.floor(q).astype(np.int32);f=q-lo
+        lo=np.clip(lo,0,np.array(field.shape)-2);f=np.clip(f,0,1)
+        out=np.zeros(len(p),np.float32)
+        for dx in (0,1):
+            for dy in (0,1):
+                for dz in (0,1):
+                    weight=(f[:,0] if dx else 1-f[:,0])*(f[:,1] if dy else 1-f[:,1])*(f[:,2] if dz else 1-f[:,2])
+                    out+=weight*field[lo[:,0]+dx,lo[:,1]+dy,lo[:,2]+dz]
+        return out
+    def shade(self,p):
+        local=self.sample(p,self.density);above=self.sample(p,self.overhead)
+        # Bounded ambient-cavity approximation: open leaf tips stay bright,
+        # inner foliage loses ambient light. Existing PBR still handles sunlight.
+        occlusion=1-np.exp(-(.25*local+.8*above))
+        return np.clip(1.045-.22*occlusion,.825,1.045)
+exposure=CanopyExposure() if mobile_chunks else None
+if exposure is not None:canopy_cells=exposure.cells
 for i in range(mesh_count):
     a=np.fromfile(root/("mesh%d.bin"%i),dtype="<f4").reshape(-1,3,7)
     assert np.isfinite(a).all()
@@ -282,6 +337,17 @@ for i in range(mesh_count):
             elif mat==clothmat:uv=np.stack((p[:,0]+p[:,1]*.37,p[:,2]+p[:,1]*.69),axis=-1)*3.2
         # Approximate legacy display-space colors as linear glTF vertex colors.
         col=np.clip(col,0,1)**2.2
+        if exposure is not None and i in (1,3):
+            src=raw[mask].reshape(-1,3);rr,gg,bb=src.T
+            selected=((rr>=0)&(rr<1.5)&(gg>rr*1.35)&(gg>bb*1.45)&(a[mask,:,6].reshape(-1)>0))|(mat==leaf)
+            if np.any(selected):
+                factors=exposure.shade(p[selected])
+                assert np.isfinite(factors).all() and factors.min()>=.824 and factors.max()<=1.046
+                col[selected]*=factors[:,None]
+                col[selected]=np.clip(col[selected],0,1)
+                canopy_shaded_corners+=int(np.count_nonzero(selected))
+                canopy_color_min=min(canopy_color_min,float(factors.min()))
+                canopy_color_max=max(canopy_color_max,float(factors.max()))
         # Exact attribute deduplication without triangle reorder or quantization.
         flex=a[mask,:,6].reshape(-1,1)
         full=np.ascontiguousarray(np.concatenate([p,n,col.astype("<f4")]+([uv.astype("<f4")] if uv is not None else [])+([flex] if moving else []),axis=1),dtype="<f4")
@@ -407,6 +473,8 @@ for i in range(mesh_count):
         assert lod_draws_after<=lod_draws_before and lod_nodes<=lod_nodes_before
         assert sum(doc["accessors"][p["indices"]]["count"]//3 for ps in low_sectors.values() for p in ps)==lod_triangles
 if mobile_chunks:
+    assert canopy_cells>0 and canopy_shaded_corners>0 and canopy_color_min<.99 and canopy_color_max>1
+    print("CANOPY_EXPOSURE PASS cells=%d corners=%d factors=%.4f..%.4f"%(canopy_cells,canopy_shaded_corners,canopy_color_min,canopy_color_max))
     assert bark_smoothed_corners>0 and foliage_smoothed_corners>0
     print("TREE_NORMALS PASS bark=%d foliage=%d"%(bark_smoothed_corners,foliage_smoothed_corners))
     assert lod_nodes>0 and 0<lod_triangles<lod_source_triangles,(lod_nodes,lod_triangles,lod_source_triangles)
@@ -415,5 +483,5 @@ doc["buffers"]=[{"byteLength":len(blob)}]
 j=json.dumps(doc,separators=(",",":")).encode();j+=b" "*((-len(j))%4)
 out.write_bytes(struct.pack("<III",0x46546c67,2,12+8+len(j)+8+len(blob))+struct.pack("<I4s",len(j),b"JSON")+j+struct.pack("<I4s",len(blob),b"BIN\0")+blob)
 assert count==sum((root/("mesh%d.bin"%i)).stat().st_size//84 for i in range(mesh_count))
-report={"triangles":count,"degenerate_triangles":degenerate,"bytes":out.stat().st_size,"materials":len(doc["materials"]),"source_vertices":source_total,"unique_vertices":unique_total,"wind_vertices":wind_vertices,"desktop_wind_decomposition_error_m":wind_error,"mobile_wind_approximation":mobile_chunks,"morph_payload_bytes":morph_bytes,"static_triangles_without_morphs":static_triangles,"compact_wind":compact_wind,"mobile_chunks":mobile_chunks,"renderable_nodes":len(doc["nodes"]),"lod_nodes":lod_nodes,"lod_nodes_before_batching":lod_nodes_before,"lod_draws_before_batching":lod_draws_before,"lod_draws_after_batching":lod_draws_after,"lod_source_triangles":lod_source_triangles,"lod_triangles":lod_triangles,"unlit_lod_triangles":cheap_lod_triangles,"color_attribute_bytes_saved":color_bytes_saved,"bark_smoothed_corners":bark_smoothed_corners,"foliage_smoothed_corners":foliage_smoothed_corners,"limitations":["static geometry only","approximate vertex colors","procedural leaf alpha approximated with texture; wind uses position morphs, normals remain static","no water, weather, gameplay or lighting parity"]}
+report={"triangles":count,"degenerate_triangles":degenerate,"bytes":out.stat().st_size,"materials":len(doc["materials"]),"source_vertices":source_total,"unique_vertices":unique_total,"wind_vertices":wind_vertices,"desktop_wind_decomposition_error_m":wind_error,"mobile_wind_approximation":mobile_chunks,"morph_payload_bytes":morph_bytes,"static_triangles_without_morphs":static_triangles,"compact_wind":compact_wind,"mobile_chunks":mobile_chunks,"renderable_nodes":len(doc["nodes"]),"lod_nodes":lod_nodes,"lod_nodes_before_batching":lod_nodes_before,"lod_draws_before_batching":lod_draws_before,"lod_draws_after_batching":lod_draws_after,"lod_source_triangles":lod_source_triangles,"lod_triangles":lod_triangles,"unlit_lod_triangles":cheap_lod_triangles,"color_attribute_bytes_saved":color_bytes_saved,"canopy_density_cells":canopy_cells,"canopy_shaded_corners":canopy_shaded_corners,"canopy_color_factor_min":canopy_color_min,"canopy_color_factor_max":canopy_color_max,"bark_smoothed_corners":bark_smoothed_corners,"foliage_smoothed_corners":foliage_smoothed_corners,"limitations":["static geometry only","approximate vertex colors","procedural leaf alpha approximated with texture; wind uses position morphs, normals remain static","no water, weather, gameplay or lighting parity"]}
 out.with_suffix(".json").write_text(json.dumps(report,indent=2));print(json.dumps(report))
