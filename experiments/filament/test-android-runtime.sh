@@ -75,6 +75,55 @@ run_case lake 3 1
 run_case lake-no-reflection 3 1 0
 run_case rain 0 4
 run_case economy 3 1 1 1
+# Contextual controls: find and tap actual Android accessibility bounds.
+tap_label(){
+  local label="$1"
+  adb shell uiautomator dump /sdcard/vale-ui.xml >/dev/null
+  adb exec-out cat /sdcard/vale-ui.xml > "$OUT/ui.xml"
+  read -r x y < <(/usr/bin/python3 - "$OUT/ui.xml" "$label" <<'PY'
+import sys,re,xml.etree.ElementTree as ET
+for n in ET.parse(sys.argv[1]).iter("node"):
+    if n.get("text")==sys.argv[2] and n.get("clickable")=="true":
+        x,y,X,Y=map(int,re.findall(r'\d+',n.get("bounds")))
+        print((x+X)//2,(y+Y)//2);break
+else: raise SystemExit("Contextual button not found: "+sys.argv[2])
+PY
+)
+  adb shell input tap "$x" "$y"
+}
+wait_log(){
+  local pattern="$1" name="$2"
+  for i in $(seq 1 40); do
+    adb logcat -d -s ValeFilament:I > "$OUT/$name.txt"
+    if grep -Eq "$pattern" "$OUT/$name.txt"; then return 0; fi
+    if ! adb shell pidof dev.valepaz.experimental >/dev/null; then return 1; fi
+    sleep 1
+  done
+  echo "Missing interaction evidence: $pattern"; return 1
+}
+run_case door 4 1 0
+tap_label "Fechar porta"
+wait_log 'DOOR_ENDPOINT 0' door-closed
+adb exec-out screencap -p > "$OUT/door-closed.png"
+tap_label "Abrir porta"
+wait_log 'DOOR_ENDPOINT 1' door-reopened
+adb exec-out screencap -p > "$OUT/door-reopened.png"
+run_case seat 5 1 0
+tap_label "Sentar"
+wait_log 'SEAT_ACTION 2 seated=true' seated
+adb exec-out screencap -p > "$OUT/seated.png"
+tap_label "Levantar"
+wait_log 'SEAT_ACTION 4 seated=false' standing
+/usr/bin/python3 - "$OUT/standing.txt" <<'PY'
+import sys,re,math
+s=open(sys.argv[1]).read()
+a=re.search(r'SEAT_ACTION 2 seated=true x=([-0-9.]+) z=([-0-9.]+)',s)
+b=re.search(r'SEAT_ACTION 4 seated=false x=([-0-9.]+) z=([-0-9.]+)',s)
+assert a and b
+assert math.hypot(float(a[1])+31.39,float(a[2])-6.12)<.02
+assert math.hypot(float(b[1])+30.6,float(b[2])-6.12)<.02
+print("Real contextual seat and standing position PASS")
+PY
 /usr/bin/python3 - <<'PY'
 from PIL import Image
 import numpy as np,json

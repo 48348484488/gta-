@@ -44,6 +44,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
     private TextView status,doorButton;
     private int cameraEntity,sun,lamp;
     private int pose,weather;
+    private int doorEndpoint=1;
     private final com.google.android.filament.View.FogOptions fog=new com.google.android.filament.View.FogOptions();
     private float lastClimate=-1;
     private boolean resumed,posted;
@@ -61,8 +62,8 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
     private long lastWalkNanos;
     private final double[] eye={-26,4.22,29};
     private void selectPose(int index){
-        pose=Math.max(0,Math.min(3,index));
-        double[][] poses={{-26,4.22,29,.24,-.105},{-29.8,3.82,8.3,.12,-.24},{-29.35,3.97,4.05,-.30,-.20},{-14,3.45,6,1.02,-.40}};
+        pose=Math.max(0,Math.min(5,index));
+        double[][] poses={{-26,4.22,29,.24,-.105},{-29.8,3.82,8.3,.12,-.24},{-29.35,3.97,4.05,-.30,-.20},{-14,3.45,6,1.02,-.40},{-29.05,4,6.2,0,-.15},{-30.6,4,6.12,-Math.PI/2,-.20}};
         double[] p=poses[pose];
         eye[0]=p[0];eye[1]=p[1];eye[2]=p[2];yaw=(float)p[3];pitch=(float)p[4];
         walk.reset((float)eye[0],(float)eye[2],(float)eye[1]);walking=false;steps.reset();
@@ -129,7 +130,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
             else if(action!=FilamentWalk.NONE){
                 clearInput();walking=true;
                 if(walk.seated()){yaw=(float)Math.PI;pitch=0;}
-                android.util.Log.i("ValeFilament","SEAT_ACTION "+action+" seated="+walk.seated());
+                android.util.Log.i("ValeFilament",String.format(java.util.Locale.US,"SEAT_ACTION %d seated=%s x=%.4f z=%.4f",action,walk.seated(),walk.x(),walk.z()));
             }
         });
         status.setOnLongClickListener(v->{if(ready)showQuality();return true;});
@@ -278,6 +279,11 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
         long now=SystemClock.elapsedRealtime();
         float dt=lastWalkNanos==0?0:(nanos-lastWalkNanos)*1e-9f;lastWalkNanos=nanos;
         walk.animateDoor(dt);world.updateDoor(walk.doorOpen());
+        int endpoint=walk.doorOpen()<.001f?0:walk.doorOpen()>.999f?1:-1;
+        if(endpoint!=doorEndpoint){
+            doorEndpoint=endpoint;
+            if(endpoint>=0)android.util.Log.i("ValeFilament","DOOR_ENDPOINT "+endpoint);
+        }
         String label=walk.interactionLabel(yaw);
         int visibility=label.isEmpty()?android.view.View.GONE:android.view.View.VISIBLE;
         if(doorButton.getVisibility()!=visibility)doorButton.setVisibility(visibility);
