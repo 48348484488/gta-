@@ -21,14 +21,13 @@ jobs:
           java-version: '21'
       - name: Dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install -y libegl1 libgles2 libgl1-mesa-dri python3-numpy python3-pil
+          /usr/bin/python3 -c 'import numpy, PIL, ctypes; ctypes.CDLL("libEGL.so.1"); ctypes.CDLL("libGLESv2.so.2")' || (sudo apt-get update && sudo apt-get install -y libegl1 libgles2 libgl1-mesa-dri python3-numpy python3-pil)
       - name: Render baseline and current source using the same cameras
         shell: bash
         run: |
           set -euo pipefail
-          git worktree add --detach "$RUNNER_TEMP/vale-before" 6207f9264d7f18b1697607fdab44d0b4a56050d9
-          git worktree add --detach "$RUNNER_TEMP/vale-after" b4f2b509cbfa5610fd118771274bb90fffbd4074
+          git worktree add --detach "$RUNNER_TEMP/vale-before" b4f2b509cbfa5610fd118771274bb90fffbd4074
+          git worktree add --detach "$RUNNER_TEMP/vale-after" af3c02465213aa99878a13f015c0814d348f0216
           mkdir -p "$GITHUB_WORKSPACE/visual"
           for version in before after; do
             if [[ "$version" == before ]]; then cd "$RUNNER_TEMP/vale-before"; else cd "$RUNNER_TEMP/vale-after"; fi
@@ -62,9 +61,13 @@ jobs:
               d.text((16,y+634),f'ANTES | {name}',fill='white')
               d.text((1136,y+634),f'DEPOIS | {name} | pixels diferentes: {diff}',fill='white')
           canvas.save('visual/comparacao-real.png')
+          canvas.resize((1120,1715),Image.Resampling.LANCZOS).save('visual/comparacao-preview.png')
+          for name in ['interior-dia','interior-tarde','interior-noite','interior-janela','exterior']:
+              a=np.asarray(Image.open('visual/before-'+name+'.png').convert('RGB')); b=np.asarray(Image.open('visual/after-'+name+'.png').convert('RGB'))
+              print(name, 'mean luminance before/after', np.mean(a@np.array([.2126,.7152,.0722])), np.mean(b@np.array([.2126,.7152,.0722])), 'changed pixels',np.count_nonzero(np.any(a!=b,axis=2)))
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: vale-lighting-comparison
+          name: vale-lighting-balanced
           path: visual/
           if-no-files-found: error
