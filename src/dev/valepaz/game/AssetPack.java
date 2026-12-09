@@ -96,5 +96,18 @@ final class AssetPack {
             ByteBuffer out=ByteBuffer.allocateDirect(pixels.length);out.put(pixels).flip();return out;
         }catch(IOException e){return null;}
     }
+    // Read a standard 16-byte .astc header and return only the GPU block payload.
+    ByteBuffer astc(String name,int n,int block){
+        int bytes=((n+block-1)/block)*((n+block-1)/block)*16;
+        try(DataInputStream in=new DataInputStream(source.open("materials/"+name+".astc"))){
+            byte[] h=new byte[16];in.readFully(h);
+            require((h[0]&255)==0x13&&(h[1]&255)==0xab&&(h[2]&255)==0xa1&&(h[3]&255)==0x5c,"ASTC magic");
+            require((h[4]&255)==block&&(h[5]&255)==block&&(h[6]&255)==1,"ASTC block");
+            require(u24(h,7)==n&&u24(h,10)==n&&u24(h,13)==1,"ASTC dimensions");
+            byte[] payload=new byte[bytes];in.readFully(payload);require(in.read()==-1,"ASTC length");
+            ByteBuffer out=ByteBuffer.allocateDirect(bytes);out.put(payload).flip();return out;
+        }catch(IOException e){return null;}
+    }
+    private static int u24(byte[] h,int offset){return (h[offset]&255)|((h[offset+1]&255)<<8)|((h[offset+2]&255)<<16);}
     ByteBuffer atlasOrDefault(){try{return atlas();}catch(IOException e){return SurfaceDetail.pixels();}}
 }
