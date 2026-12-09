@@ -26,8 +26,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git worktree add --detach "$RUNNER_TEMP/vale-before" 7d287f76f9934231e70c1ed0b14763a8f501328a
-          git worktree add --detach "$RUNNER_TEMP/vale-after" 32e5f917bb70b4735eb5dc5b8db96745581d3eae
+          git worktree add --detach "$RUNNER_TEMP/vale-before" 32e5f917bb70b4735eb5dc5b8db96745581d3eae
+          git worktree add --detach "$RUNNER_TEMP/vale-after" 2f84f2cdc63cafb8b15184fe8fc6edda37defa12
           mkdir -p "$GITHUB_WORKSPACE/visual"
           for version in after before; do
             if [[ "$version" == before ]]; then cd "$RUNNER_TEMP/vale-before"; else cd "$RUNNER_TEMP/vale-after"; fi
@@ -40,14 +40,17 @@ jobs:
           marker='a=frame([-26,4.22,29]'
           assert marker in s
           exec(s[:s.index(marker)],globals())
-          for name,eye,yaw,pitch,mode in [('montanhas',[-41,17,39],.59,-.20,1),('vale',[-26,4.22,29],.24,-.105,1),('floresta',[-32,3.5,27],-.54,.36,1),('grama',[-24,2.95,20],.42,-.38,1),('lago',[-14,3.45,6],.76,-.04,1),('piso',[-29.35,3.97,4.05],-.25,-.48,1)]:
+          for name,eye,yaw,pitch,mode in [('lago',[-14,3.45,6],.76,-.04,1),('margem',[-14,3.45,6],1.02,-.40,1),('cachoeira',[-6,3.5,-19],.785,.055,1),('chuva',[-6,3.5,-19],.785,.055,4),('entardecer',[-14,3.45,6],.76,-.04,2),('vista-alta',[-41,17,39],.59,-.29,1)]:
               Image.fromarray(frame(eye,yaw,pitch,12,1,mode)).save('build/'+name+'.png')
+          first=frame([-14,3.45,6],.76,-.04,12,1,1)
+          second=frame([-14,3.45,6],.76,-.04,12.7,1,1)
+          assert np.count_nonzero(np.any(first!=second,axis=-1))>1000,'no animated scene changes'
           total=sum(map(len,meshes))
           print('static vertices',total,'triangles',total//3)
           assert total<720000,total
           print('GL replay success')
           PY
-            for name in montanhas vale floresta grama lago piso; do cp "build/$name.png" "$GITHUB_WORKSPACE/visual/$version-$name.png"; done
+            for name in lago margem cachoeira chuva entardecer vista-alta; do cp "build/$name.png" "$GITHUB_WORKSPACE/visual/$version-$name.png"; done
           done
           cd "$GITHUB_WORKSPACE"
           /usr/bin/python3 - <<'PY'
@@ -57,7 +60,7 @@ jobs:
           canvas=Image.new('RGB',(2240,6*670+80),(24,26,28))
           d=ImageDraw.Draw(canvas)
           d.text((20,20),'VALE DA BRUMA | EGL/OpenGL ES 2 - antes / depois (mesma camera e luz)',fill='white')
-          for i,name in enumerate(['montanhas','vale','floresta','grama','lago','piso']):
+          for i,name in enumerate(['lago','margem','cachoeira','chuva','entardecer','vista-alta']):
               a=Image.open('visual/before-'+name+'.png').convert('RGB'); b=Image.open('visual/after-'+name+'.png').convert('RGB')
               y=80+i*670
               canvas.paste(a,(0,y));canvas.paste(b,(1120,y))
@@ -66,12 +69,12 @@ jobs:
               d.text((1136,y+634),f'DEPOIS | {name} | pixels diferentes: {diff}',fill='white')
           canvas.save('visual/comparacao-real.png')
           canvas.resize((1120,2050),Image.Resampling.LANCZOS).save('visual/comparacao-preview.png')
-          for name in ['montanhas','vale','floresta','grama','lago','piso']:
+          for name in ['lago','margem','cachoeira','chuva','entardecer','vista-alta']:
               a=np.asarray(Image.open('visual/before-'+name+'.png').convert('RGB')); b=np.asarray(Image.open('visual/after-'+name+'.png').convert('RGB'))
               print(name, 'mean luminance before/after', np.mean(a@np.array([.2126,.7152,.0722])), np.mean(b@np.array([.2126,.7152,.0722])), 'changed pixels',np.count_nonzero(np.any(a!=b,axis=2)))
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: vale-mountains-nature
+          name: vale-water-shore
           path: visual/
           if-no-files-found: error
