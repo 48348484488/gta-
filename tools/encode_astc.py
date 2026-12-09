@@ -13,6 +13,8 @@ def validate_astc(data,n,b):
     assert len(data)==16+16*math.ceil(n/b)**2
 def main():
     enc=sys.argv[1] if len(sys.argv)>1 else "astcenc"
+    preview=Path(sys.argv[2]) if len(sys.argv)>2 else None
+    if preview is not None: preview.mkdir(parents=True,exist_ok=True)
     report=[]
     with tempfile.TemporaryDirectory() as tmp:
         temp=Path(tmp)
@@ -32,6 +34,7 @@ def main():
             print(name,"PSNR",round(psnr,2),"alpha MAE",round(alpha_mae,3),"payload",len(data)-16,flush=True)
             assert psnr>=min_psnr,(name,psnr)
             assert alpha_mae<=4.0,(name,alpha_mae)
+            if preview is not None: (preview/(name+".rgba")).write_bytes(q.astype(np.uint8).tobytes())
             (ROOT/(name+".astc")).write_bytes(data)
             report.append({"name":name,"size":n,"block":b,"raw_bytes":len(raw),"compressed_payload":len(data)-16,"psnr_db":psnr,"alpha_mae":alpha_mae,"raw_sha256":hashlib.sha256(raw).hexdigest(),"astc_sha256":hashlib.sha256(data).hexdigest()})
         (ROOT/"astc-report.json").write_text(json.dumps(report,indent=2)+"\n")
