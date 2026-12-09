@@ -12,21 +12,34 @@ def main():
     with urllib.request.urlopen(req,timeout=90) as r: data=r.read(24*1024*1024+1)
     if len(data)>24*1024*1024: raise ValueError("Oversized tree archive")
     candidates=[]
+    def split_sheet(im):
+        a=np.asarray(im)[:,:,3]
+        occupied=(a>32).any(axis=0)
+        edges=np.flatnonzero(np.diff(np.r_[False,occupied,False].astype(np.int8)))
+        spans=[(int(l),int(r)) for l,r in zip(edges[::2],edges[1::2]) if r-l>=8]
+        if im.width>im.height*1.5 and len(spans)<2:
+            raise ValueError("Tree sheet lacks distinct alpha-separated silhouettes")
+        if im.width<=im.height*1.5: return [(0,im)]
+        return [(k,im.crop((l,0,r,im.height))) for k,(l,r) in enumerate(spans)]
     with zipfile.ZipFile(io.BytesIO(data)) as z:
+        print("Archive files:",z.namelist(),flush=True)
         for info in z.infolist():
             name=info.filename.lower()
             if not name.endswith(".png") or info.file_size>12*1024*1024 or any(s in name for s in ("normal","_nor","_nrm","_n.","normalmap")): continue
             im=Image.open(io.BytesIO(z.read(info))).convert("RGBA")
-            a=np.asarray(im).astype(np.int16)
-            visible=a[:,:,3]>127
-            if visible.mean()>.94 or visible.mean()<.035: continue
-            r,g,b=a[:,:,0],a[:,:,1],a[:,:,2]
-            green=((g>r+5)&(g>b+4)&visible).sum()/max(1,visible.sum())
-            snow=((r>180)&(g>180)&(b>180)&visible).sum()/max(1,visible.sum())
-            if green<.09 or snow>.28: continue
-            crop=im.crop(im.getbbox())
-            if crop.height<crop.width*1.15:continue
-            candidates.append((green-snow*.8,info.filename,crop))
+            for slot,part in split_sheet(im):
+                bbox=part.getchannel("A").getbbox()
+                if not bbox: continue
+                crop=part.crop(bbox)
+                a=np.asarray(crop).astype(np.int16)
+                visible=a[:,:,3]>127
+                if visible.mean()<.05 or crop.height<crop.width*1.12 or crop.height<200: continue
+                r,g,b=a[:,:,0],a[:,:,1],a[:,:,2]
+                green=((g>r)&(g>b)&visible).sum()/max(1,visible.sum())
+                snow=((r>180)&(g>180)&(b>180)&visible).sum()/max(1,visible.sum())
+                print("Candidate",info.filename,slot,crop.size,"green",round(green,3),"snow",round(snow,3),flush=True)
+                if snow>.28: continue
+                candidates.append((green-snow*.8,info.filename+"#"+str(slot),crop))
     candidates.sort(key=lambda x:(-x[0],x[1]))
     if len(candidates)<2: raise ValueError("Expected at least two green transparent tree photos")
     atlas=Image.new("RGBA",(512,512),(36,58,35,0))
