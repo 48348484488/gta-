@@ -444,6 +444,11 @@ final class Vegetation {
     }
     private static void clump(Mesh m,Random r,float x,float y,float z,float sx,float sy,float sz,
                               int segments,int rings,float red,float green,float blue){
+        // Only the Filament visual export enables this. Preserve original scatter RNG.
+        boolean leafy=green>red*1.35f&&green>blue*1.45f;
+        float canopyRadius=Math.max(sx,sz);
+        boolean detail=m.enhancedFoliage&&leafy&&canopyRadius>=.32f&&x*x+z*z<2600&&m.extraLeafCards<7500;
+        float core=detail?(rings==1?.70f:.83f):1f;
         float[][][] pts=new float[rings][segments][3];
         float yaw=rand(r,0,TAU);
         for(int j=0;j<rings;j++){
@@ -455,24 +460,31 @@ final class Vegetation {
                 // Organic asymmetry for foliage only: leave rock footprints unchanged.
                 boolean foliage=green>red*1.35f&&green>blue*1.45f;
                 float lobes=foliage?Mesh.crownRadius((float)Math.cos(a)*radius,height,(float)Math.sin(a)*radius,yaw):1f;
-                pts[j][i][0]=x+(float)Math.cos(a)*sx*radius*k*lobes;
-                pts[j][i][1]=y+sy*(height+rand(r,-.19f,.19f)+(foliage?.08f*(float)Math.sin(a*2+j*.7f):0f));
-                pts[j][i][2]=z+(float)Math.sin(a)*sz*radius*k*lobes;
+                pts[j][i][0]=x+(float)Math.cos(a)*sx*radius*k*lobes*core;
+                pts[j][i][1]=y+sy*(height+rand(r,-.19f,.19f)+(foliage?.08f*(float)Math.sin(a*2+j*.7f):0f))*core;
+                pts[j][i][2]=z+(float)Math.sin(a)*sz*radius*k*lobes*core;
             }
         }
-        float tx=x+sx*rand(r,-.24f,.24f),tz=z+sz*rand(r,-.24f,.24f);
+        float tx=x+sx*rand(r,-.24f,.24f)*core,tz=z+sz*rand(r,-.24f,.24f)*core;
         for(int i=0;i<segments;i++){
             int next=(i+1)%segments;
             float[] a=pts[0][i],b=pts[0][next],d=pts[rings-1][i],e=pts[rings-1][next];
             float k=rand(r,.96f,1.15f);
-            smoothTri(m,a,new float[]{tx,y+sy,tz},b,x,y,z,sx,sy,sz,red,green,blue,k);
+            smoothTri(m,a,new float[]{tx,y+sy*core,tz},b,x,y,z,sx,sy,sz,red,green,blue,k);
             for(int j=0;j<rings-1;j++) {
                 float[] v=pts[j][i],w=pts[j][next],q=pts[j+1][next],p=pts[j+1][i];
                 k=rand(r,.88f,1.11f);
                 smoothTri(m,v,w,q,x,y,z,sx,sy,sz,red,green,blue,k);smoothTri(m,v,q,p,x,y,z,sx,sy,sz,red,green,blue,k);
             }
             k=rand(r,.63f,.83f);
-            smoothTri(m,e,new float[]{x,y-sy,z},d,x,y,z,sx,sy,sz,red,green,blue,k);
+            smoothTri(m,e,new float[]{x,y-sy*core,z},d,x,y,z,sx,sy,sz,red,green,blue,k);
+        }
+        if(detail){
+            int count=Math.min(7500-m.extraLeafCards,rings==1?20:12);
+            Random leaves=new Random(0x41feL+Float.floatToIntBits(x)*31L+Float.floatToIntBits(y)*17L+Float.floatToIntBits(z));
+            // Folded, alpha-tested leaf sprays break up the opaque core silhouette.
+            foliageSpray(m,leaves,x,y,z,canopyRadius,red,green,blue,count);
+            m.extraLeafCards+=count;
         }
     }
     // Shared radial lighting across faces; keep geometry irregular without faceted dark triangles.

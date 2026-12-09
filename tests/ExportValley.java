@@ -41,6 +41,24 @@ public final class ExportValley {
             FloatBuffer f=chunks.data;while(f.hasRemaining()){float v=f.get();if(!Float.isFinite(v))throw new AssertionError(i);out.putFloat(v);}
             Files.write(Paths.get(args[0],"mesh"+i+".bin"),out.array());System.out.println("mesh "+i+" "+m.size()+" vertices");
         }
+        // Rebuild only vegetation after verifying the immutable original geometry.
+        if(Boolean.getBoolean("vale.enhancedFoliage")){
+            byte[] originalObstacles=Files.readAllBytes(Paths.get(args[0],"obstacles.bin"));
+            Mesh detail=new Mesh(),vegetation=new Mesh(detail);vegetation.obstacles=new java.util.ArrayList<>();vegetation.enhancedFoliage=true;
+            Vegetation.build(vegetation,assets!=null&&assets.uvAvailable(),assets!=null&&assets.conifersAvailable());
+            ByteArrayOutputStream raw=new ByteArrayOutputStream();
+            try(DataOutputStream out=new DataOutputStream(raw)){
+                out.writeInt(0x564f4231);out.writeInt(vegetation.obstacles.size());
+                for(float[] o:vegetation.obstacles)for(float v:o)out.writeFloat(v);
+            }
+            if(!java.util.Arrays.equals(originalObstacles,raw.toByteArray()))throw new AssertionError("Vegetation collision layout changed");
+            long previous=(Files.size(Paths.get(args[0],"mesh1.bin"))+Files.size(Paths.get(args[0],"mesh3.bin")))/28;
+            long next=vegetation.size()+detail.size();
+            if(vegetation.extraLeafCards<=0||vegetation.extraLeafCards>7500||next-previous!=vegetation.extraLeafCards*6L)
+                throw new AssertionError("Foliage geometry budget changed: "+previous+" -> "+next);
+            writeRaw(vegetation,Paths.get(args[0],"mesh1.bin"));writeRaw(detail,Paths.get(args[0],"mesh3.bin"));
+            System.out.println("FOLIAGE_DETAIL PASS "+vegetation.extraLeafCards+" cards; "+previous+" -> "+next+" vertices; identical collision layout");
+        }
         // Verify original indexed geometry first, then split the original open door for Android only.
         if(Boolean.getBoolean("vale.interactiveDoor")){
             Mesh cabin=new Mesh();Cabin.buildInteractive(cabin,assets);

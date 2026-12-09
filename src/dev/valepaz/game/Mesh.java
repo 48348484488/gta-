@@ -7,7 +7,8 @@ public final class Mesh {
     private int len;
     private Mesh fineTarget;
     private boolean fine;
-    boolean uvMaterials,photoTrees;
+    boolean uvMaterials,photoTrees,enhancedFoliage;
+    int extraLeafCards;
     java.util.List<float[]> obstacles;
     void obstacle(float x,float z,float rx,float rz){if(obstacles!=null)obstacles.add(new float[]{x,z,rx,rz});}
     public Mesh(){}
