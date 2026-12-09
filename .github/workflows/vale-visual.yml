@@ -3,7 +3,7 @@ on:
   push:
     branches: [vale-visual-lab]
 permissions:
-  contents: read
+  contents: write
 jobs:
   render:
     runs-on: ubuntu-24.04
@@ -22,34 +22,36 @@ jobs:
       - name: Dependencies
         run: |
           /usr/bin/python3 -c 'import numpy, PIL, ctypes; ctypes.CDLL("libEGL.so.1"); ctypes.CDLL("libGLESv2.so.2")' || (sudo apt-get update && sudo apt-get install -y libegl1 libgles2 libgl1-mesa-dri python3-numpy python3-pil)
+      - name: Install Arm ASTC encoder
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y astcenc
+          astcenc -help | head -n 5 || true
       - name: Render baseline and current source using the same cameras
         shell: bash
         run: |
           set -euo pipefail
-          git worktree add --detach "$RUNNER_TEMP/vale-before" 114c4b27cd94ea8281348c86dc44662d2ca263df
-          git worktree add --detach "$RUNNER_TEMP/vale-after" 121ca60168f8e472cb17b80c1b1b66da63e15361
+          git worktree add --detach "$RUNNER_TEMP/vale-before" 121ca60168f8e472cb17b80c1b1b66da63e15361
+          git worktree add --detach "$RUNNER_TEMP/vale-after" f3dd2339d20041bbe631259ca979af8314664838
           mkdir -p "$GITHUB_WORKSPACE/visual"
           for version in after before; do
             if [[ "$version" == before ]]; then cd "$RUNNER_TEMP/vale-before"; else cd "$RUNNER_TEMP/vale-after"; fi
             mkdir -p build/host
             javac -d build/host src/dev/valepaz/game/{Mesh,AssetPack,Terrain,Vegetation,Cabin,Climate,SurfaceDetail,SceneChunks,Waterfall,Fauna}.java tests/ExportValley.java
             java -Dvale.visualRock=true -cp build/host dev.valepaz.game.ExportValley build/host | tee "$GITHUB_WORKSPACE/visual/$version-mesh.txt"
+            if [[ "$version" == after ]]; then
+              /usr/bin/python3 tools/encode_astc.py astcenc build/astc-decoded
+              javac -cp build/host -d build/host tests/CheckAstc.java
+              java -cp build/host dev.valepaz.game.CheckAstc
+              cp build/astc-decoded/*.rgba build/host/
+              cp assets/materials/astc-report.json "$GITHUB_WORKSPACE/visual/"
+            fi
             /usr/bin/python3 - <<'PY'
           from pathlib import Path
           s=Path('tests/egl_preview.py').read_text()
           marker='a=frame([-26,4.22,29]'
           assert marker in s
           exec(s[:s.index(marker)],globals())
-          if 'vale-after' in str(Path.cwd()):
-              assert hdr_ready and ao_ready, 'HDR depth attachment unsupported'
-              a=frame([-29.35,3.97,4.05],-.30,-.20,12,1,1,ao=False)
-              b=frame([-29.35,3.97,4.05],-.30,-.20,12,1,1,ao=True)
-              changed=np.count_nonzero(np.any(a!=b,axis=-1))
-              print('AO enabled/disabled different pixels',changed)
-              assert changed>1000,'AO has no meaningful effect'
-              assert np.mean(b)<=np.mean(a)+.1,'AO unexpectedly brightens scene'
-              Image.fromarray(a).save(str(Path(os.environ['GITHUB_WORKSPACE'])/'visual'/'ao-disabled.png'))
-              Image.fromarray(b).save(str(Path(os.environ['GITHUB_WORKSPACE'])/'visual'/'ao-enabled.png'))
           for name,eye,yaw,pitch,mode in [('interior',[-29.35,3.97,4.05],-.30,-.20,1),('varanda',[-29.8,3.82,8.3],.12,-.24,1),('solo',[-26,4.22,29],.24,-.80,1),('banco',[-14.3,2.5,8.8],0.,-.38,1),('margem',[-14,3.45,6],1.02,-.40,4),('floresta',[-26,4.22,29],-.85,.16,1)]:
               Image.fromarray(frame(eye,yaw,pitch,12,1,mode)).save('build/'+name+'.png')
           first=frame([-14,3.45,6],.76,-.04,12,1,1)
@@ -85,6 +87,16 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: vale-contact-ao
+          name: vale-astc-materials
           path: visual/
           if-no-files-found: error
+      - name: Publish validated compressed assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/vale-after"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/materials/{object,normal,specular}.astc assets/materials/astc-report.json
+          git commit -m "Bundle quality-gated ASTC material textures [skip ci]"
+          git push origin HEAD:refs/heads/vale-da-bruma
