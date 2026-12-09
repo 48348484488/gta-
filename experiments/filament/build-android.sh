@@ -7,6 +7,24 @@ JAR="$SDK/platforms/android-35/android.jar"
 OUT="$PWD/build/filament-android"
 mkdir -p "$OUT"/{assets,classes,dex,package,aar}
 cp build/filament/vale.glb "$OUT/assets/"
+# Optional prepared and credited specimens. Clean old staging so a normal build
+# never accidentally ships an earlier experiment.
+rm -rf "$OUT/assets/fauna"
+if [[ -n "${VALE_FAUNA_DIR:-}" ]]; then
+  test -d "$VALE_FAUNA_DIR"
+  test -s "$VALE_FAUNA_DIR/manifest.json"
+  test -s "$VALE_FAUNA_DIR/CREDITS.txt"
+  mkdir -p "$OUT/assets/fauna"
+  cp "$VALE_FAUNA_DIR"/{manifest.json,CREDITS.txt} "$OUT/assets/fauna/"
+  count=0
+  for species in deer wolf fox; do
+    if [[ -f "$VALE_FAUNA_DIR/$species.glb" ]]; then
+      cp "$VALE_FAUNA_DIR/$species.glb" "$OUT/assets/fauna/"
+      count=$((count+1))
+    fi
+  done
+  test "$count" -gt 0
+fi
 curl -fL --retry 3 https://github.com/google/filament/releases/download/v1.56.0/filament-v1.56.0-linux.tgz -o "$OUT/filament-linux.tgz"
 mkdir -p "$OUT/filament-sdk"
 tar -xzf "$OUT/filament-linux.tgz" -C "$OUT/filament-sdk"
@@ -34,7 +52,7 @@ cat > "$OUT/AndroidManifest.xml" <<'XML'
 </manifest>
 XML
 CP="$OUT/aar/filament-android/classes.jar:$OUT/aar/gltfio-android/classes.jar"
-javac -source 8 -target 8 -Xlint:-options -cp "$JAR:$CP" -d "$OUT/classes" experiments/filament/{ValeFilamentWorld,FilamentActivity,ValeLake}.java
+javac -source 8 -target 8 -Xlint:-options -cp "$JAR:$CP" -d "$OUT/classes" experiments/filament/{ValeFilamentWorld,FilamentActivity,ValeLake,ValeFauna}.java
 jar cf "$OUT/classes.jar" -C "$OUT/classes" .
 "$BT/d8" --min-api 26 --lib "$JAR" --output "$OUT/dex" "$OUT/classes.jar" "$OUT/aar/filament-android/classes.jar" "$OUT/aar/gltfio-android/classes.jar"
 "$BT/aapt2" link -I "$JAR" --manifest "$OUT/AndroidManifest.xml" -A "$OUT/assets" -0 glb -o "$OUT/unsigned.apk"
