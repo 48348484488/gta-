@@ -29,7 +29,7 @@ final class ValePuddles implements AutoCloseable {
         }
         vertices.setBufferAt(engine,0,vb);indices.setBuffer(engine,ib);
         entity=EntityManager.get().create();
-        new RenderableManager.Builder(1).boundingBox(new Box(0,10,0,50,30,50))
+        new RenderableManager.Builder(1).boundingBox(new Box(0,10,0,82,30,75))
             .material(0,instance).geometry(0,RenderableManager.PrimitiveType.TRIANGLES,vertices,indices,0,n*6)
             .castShadows(false).receiveShadows(false).build(engine,entity);
         renderable=engine.getRenderableManager().getInstance(entity);

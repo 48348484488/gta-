@@ -1,0 +1,56 @@
+material {
+    name : ValeAtmosphere,
+    shadingModel : unlit,
+    vertexDomain : device,
+    variables : [ eyeDirection ],
+    depthWrite : false,
+    culling : none,
+    variantFilter : [ skinning, shadowReceiver, vsm ],
+    parameters : [
+        { type : float3, name : horizonColor },
+        { type : float3, name : sunDir },
+        { type : float, name : daylight },
+        { type : float, name : rain },
+        { type : float, name : warm },
+        { type : float2, name : drift },
+        { type : sampler2d, name : cloudNoise }
+    ]
+}
+vertex {
+    void materialVertex(inout MaterialVertexInputs material) {
+        // Same device-space far-plane convention as Filament 1.56's skybox.
+        vec4 p=getPosition();
+        p.z=p.z*-.5+.5;
+        material.eyeDirection.xyz=(getWorldFromClipMatrix()*p).xyz;
+    }
+}
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        vec3 d=normalize(variable_eyeDirection.xyz);
+        float altitude=max(0.,d.y);
+        float h=smoothstep(0.,.78,altitude);
+        float day=materialParams.daylight;
+        vec3 low=materialParams.horizonColor*(1.22-.22*materialParams.rain);
+        vec3 high=materialParams.horizonColor*vec3(.48,.79,1.05);
+        vec3 sky=mix(low,high,h);
+        float facing=max(0.,dot(d,materialParams.sunDir));
+        float sunset=materialParams.warm*smoothstep(.4,.99,facing)*(1.-h);
+        sky+=vec3(.14,.052,.012)*sunset;
+        float sun=smoothstep(.99993,.999986,facing)*day*(1.-materialParams.rain)*smoothstep(0.,.025,materialParams.sunDir.y);
+        // Clouds stay in world-direction coordinates when the player turns.
+        if(altitude>.015){
+            vec2 plane=d.xz/(altitude+.24);
+            float large=texture(materialParams_cloudNoise,plane*.21+materialParams.drift).r;
+            float fine=texture(materialParams_cloudNoise,plane*.61+materialParams.drift*1.7+vec2(.31,.67)).r;
+            float n=large*.72+fine*.28;
+            float cover=smoothstep(mix(.53,.29,materialParams.rain),mix(.73,.60,materialParams.rain),n)*smoothstep(.015,.15,altitude);
+            vec3 cloud=mix(vec3(.012,.018,.035),vec3(.55,.58,.61),day);
+            cloud=mix(cloud,vec3(.20,.23,.26)*(.2+.8*day),materialParams.rain*.83);
+            cloud+=vec3(.12,.055,.012)*sunset;
+            sky=mix(sky,cloud,cover*.90);
+            sun*=1.-cover;
+        }
+        material.baseColor=vec4(sky+vec3(1.2,.89,.52)*sun,1.);
+    }
+}

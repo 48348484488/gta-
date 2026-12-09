@@ -18,6 +18,8 @@ test -x "$MATC"
 test -s "$OUT/assets/lake.filamat"
 "$MATC" -p mobile -a all -o "$OUT/assets/puddles.filamat" experiments/filament/puddles.mat
 test -s "$OUT/assets/puddles.filamat"
+"$MATC" -p mobile -a all -o "$OUT/assets/sky.filamat" experiments/filament/sky.mat
+test -s "$OUT/assets/sky.filamat"
 "$MATC" -p mobile -a all -o "$OUT/assets/fauna.filamat" experiments/filament/fauna.mat
 test -s "$OUT/assets/fauna.filamat"
 "$MATC" -p mobile -a all -o "$OUT/assets/rain.filamat" experiments/filament/rain.mat
@@ -56,7 +58,7 @@ java -cp build/host dev.valepaz.game.CheckFilamentWetness
 java -cp build/host dev.valepaz.game.CheckFilamentPuddles
 mkdir -p build/fauna-check
 java -cp build/host dev.valepaz.game.CheckFauna build/fauna-check
-javac -source 8 -target 8 -Xlint:-options -cp "$JAR:$CP" -d "$OUT/classes" experiments/filament/{ValeFilamentWorld,FilamentActivity,ValeLake,ValeFauna,ValeRain,ValeReflection,ValePuddles}.java src/dev/valepaz/game/{FilamentWalk,FilamentSteps,FilamentRain,FilamentReflectionMath,FilamentQuality,FilamentSunVisibility,FilamentWetness,FilamentPuddles,Ambience,Mesh,AssetPack,Terrain,Vegetation,Cabin,Climate,SurfaceDetail,SceneChunks,Waterfall,Fauna}.java
+javac -source 8 -target 8 -Xlint:-options -cp "$JAR:$CP" -d "$OUT/classes" experiments/filament/{ValeFilamentWorld,FilamentActivity,ValeLake,ValeFauna,ValeRain,ValeReflection,ValePuddles,ValeSky}.java src/dev/valepaz/game/{FilamentWalk,FilamentSteps,FilamentRain,FilamentReflectionMath,FilamentQuality,FilamentSunVisibility,FilamentWetness,FilamentPuddles,Ambience,Mesh,AssetPack,Terrain,Vegetation,Cabin,Climate,SurfaceDetail,SceneChunks,Waterfall,Fauna}.java
 jar cf "$OUT/classes.jar" -C "$OUT/classes" .
 "$BT/d8" --min-api 26 --lib "$JAR" --output "$OUT/dex" "$OUT/classes.jar" "$OUT/aar/filament-android/classes.jar" "$OUT/aar/gltfio-android/classes.jar"
 "$BT/aapt2" link -I "$JAR" --manifest "$OUT/AndroidManifest.xml" -A "$OUT/assets" -0 glb -o "$OUT/unsigned.apk"

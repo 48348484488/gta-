@@ -32,6 +32,7 @@ run_case(){
   grep FIRST_FRAME_COMPLETE "$OUT/$name-progress.txt"
   grep -E 'FPS.*submitted=([2-9]|[1-9][0-9]+)($|[^0-9])' "$OUT/$name-progress.txt"
   ! grep -q 'Initialization failed' "$OUT/$name-progress.txt"
+  grep 'SKY_ATMOSPHERE single triangle' "$OUT/$name-progress.txt"
   grep 'CASCADE_MATERIAL attached' "$OUT/$name-progress.txt"
   if [[ "$quality" == 0 ]]; then grep -E "QUALITY mode=0 tier=[12]" "$OUT/$name-progress.txt"; else grep -E "QUALITY mode=$quality tier=$quality" "$OUT/$name-progress.txt"; fi
   grep -E "PERF fps=" "$OUT/$name-progress.txt"

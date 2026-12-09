@@ -29,7 +29,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
     private Scene scene;
     private Camera camera;
     private SwapChain swap;
-    private Skybox sky;
+    private ValeSky atmosphere;
     private IndirectLight ambient;
     private ValeFilamentWorld world;
     private ValeLake lake;
@@ -129,7 +129,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
         float b=((.42f*(1-rain)+.23f*rain)*(1-warm*.6f)+.075f*warm*.6f)*day+.032f*(1-day);
         // Update slow atmospheric parameters at 5 Hz, wind at frame rate.
         if(lastClimate<0||seconds-lastClimate>=.2f){
-            sky.setColor(r,g,b,1);
+            if(atmosphere!=null)atmosphere.update(seconds,r,g,b,x,y,z,day,rain,warm);
             LightManager lm=engine.getLightManager();int li=lm.getInstance(sun);
             float sign=day>.01f?-1:1;
             lm.setDirection(li,sign*x,sign*y,sign*z);
@@ -208,7 +208,11 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
             ao.enabled=true;view.setAmbientOcclusionOptions(ao);
             com.google.android.filament.View.BloomOptions bloom=new com.google.android.filament.View.BloomOptions();
             bloom.enabled=true;view.setBloomOptions(bloom);
-            sky=new Skybox.Builder().color(.18f,.27f,.42f,1).build(engine);scene.setSkybox(sky);
+            try(InputStream in=getAssets().open("sky.filamat")){
+                java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();byte[] buf=new byte[16384];int n;
+                while((n=in.read(buf))!=-1){bytes.write(buf,0,n);if(bytes.size()>8*1024*1024)throw new IllegalStateException("Sky material too large");}
+                ByteBuffer payload=ByteBuffer.allocateDirect(bytes.size());payload.put(bytes.toByteArray()).flip();atmosphere=new ValeSky(engine,scene,payload);
+            }
             ambient=new IndirectLight.Builder().irradiance(1,new float[]{.7f,.8f,1}).intensity(22000).build(engine);scene.setIndirectLight(ambient);
             sun=EntityManager.get().create();
             LightManager.ShadowOptions shadowOptions=new LightManager.ShadowOptions();
@@ -454,7 +458,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
             if(scene!=null){scene.setSkybox(null);scene.setIndirectLight(null);if(sun!=0)scene.removeEntity(sun);}
             if(sun!=0){engine.destroyEntity(sun);EntityManager.get().destroy(sun);}
             if(lamp!=0){if(scene!=null)scene.removeEntity(lamp);engine.destroyEntity(lamp);EntityManager.get().destroy(lamp);}
-            if(sky!=null)engine.destroySkybox(sky);
+            if(atmosphere!=null){atmosphere.close();atmosphere=null;}
             if(ambient!=null)engine.destroyIndirectLight(ambient);
             if(view!=null)engine.destroyView(view);
             if(cameraEntity!=0){engine.destroyCameraComponent(cameraEntity);EntityManager.get().destroy(cameraEntity);}

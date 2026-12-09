@@ -179,19 +179,24 @@ final class Terrain {
     static float[][] puddleSites(){
         java.util.ArrayList<float[]> sites=new java.util.ArrayList<>();
         float[][] h=Heights.VALUES;
-        for(int i=1;i<GRID_X.length-1;i++)for(int j=1;j<GRID_Z.length-1;j++){
+        for(int i=3;i<GRID_X.length-3;i++)for(int j=3;j<GRID_Z.length-3;j++){
             float x=GRID_X[i],z=GRID_Z[j],y=h[i][j];
-            if(x< -44||x>36||z< -36||z>39||y<.3f||radius(x,z)<1.12f||Waterfall.channel(x,z,2f))continue;
-            if(Math.abs(x+29)<6&&z>-5&&z<10)continue;
-            if(pathDistance(x,z)>5&&Math.abs(z)>32)continue;
-            float rim=Float.POSITIVE_INFINITY;
-            for(int dx=-1;dx<=1;dx++)for(int dz=-1;dz<=1;dz++)if(dx!=0||dz!=0)rim=Math.min(rim,h[i+dx][j+dz]);
-            float depth=Math.min(.075f,rim-y-.008f);
-            if(depth<.014f)continue;
+            if(x< -68||x>68||z< -60||z>60||y<.2f||y>18||radius(x,z)<1.17f||Waterfall.channel(x,z,4f))continue;
+            if(Math.abs(x+29)<10&&z>-8&&z<13)continue;
             boolean spaced=true;
-            for(float[] s:sites)if(Math.hypot(x-s[5],z-s[6])<2.6){spaced=false;break;}
+            for(float[] s:sites)if(Math.hypot(x-s[5],z-s[6])<6){spaced=false;break;}
             if(!spaced)continue;
-            sites.add(new float[]{GRID_X[i-1],GRID_Z[j-1],GRID_X[i+1],GRID_Z[j+1],y+depth,x,z,depth});
+            for(int ring=1;ring<=3;ring++){
+                float rim=Float.POSITIVE_INFINITY;
+                for(int dx=-ring;dx<=ring;dx++)for(int dz=-ring;dz<=ring;dz++)
+                    if(Math.abs(dx)==ring||Math.abs(dz)==ring)rim=Math.min(rim,h[i+dx][j+dz]);
+                float depth=Math.min(.075f,(rim-y)*.65f);
+                if(depth<.004f)continue;
+                float x0=GRID_X[i-ring],x1=GRID_X[i+ring],z0=GRID_Z[j-ring],z1=GRID_Z[j+ring];
+                if(x1-x0>12||z1-z0>12)continue;
+                sites.add(new float[]{x0,z0,x1,z1,y+depth,x,z,depth});
+                break;
+            }
             if(sites.size()>=48)return sites.toArray(new float[0][]);
         }
         return sites.toArray(new float[0][]);
