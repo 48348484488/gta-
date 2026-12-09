@@ -30,7 +30,21 @@ def accessor(a,kind,component=5126,bounds=False,target=34962,normalized=False):
     doc["accessors"].append(v);return len(doc["accessors"])-1
 def texture(name,a=None,repeat=False):
     if a is None:a=np.fromfile(root/(name+".rgba"),np.uint8).reshape(512,512,4)
-    if name=="object":a[:,:,3]=255
+    if name=="object":
+        a[:,:,3]=255
+        if mobile_chunks:
+            # Slot 3 is the existing cylindrical bark UV atlas. Preserve all other tiles.
+            before=a.copy()
+            yy,xx=np.mgrid[0:256,0:256].astype(np.float32)
+            wave=xx+2.5*np.sin(yy*.037+xx*.041)+1.4*np.sin(yy*.093)
+            ridge=.5+.5*np.sin(wave*.64)
+            split=np.power(.5+.5*np.sin(wave*1.37+np.sin(yy*.029)),9)
+            coarse=.5+.5*np.sin(xx*.091+np.sin(yy*.018)*1.4)
+            tint=1+.08*(ridge-.5)+.05*(coarse-.5)-.13*split
+            bark=a[256:,256:,:3].astype(np.float32)
+            a[256:,256:,:3]=np.rint(np.clip(bark*tint[:,:,None],0,255)).astype(np.uint8)
+            assert np.array_equal(a[:256],before[:256]) and np.array_equal(a[256:,:256],before[256:,:256])
+            print("BARK_ATLAS PASS other tiles unchanged")
     if mobile_chunks and name=="conifers":
         # Independent tile gutters prevent adjacent species bleeding into mip levels.
         from PIL import Image as PILImage
@@ -61,6 +75,16 @@ stem=(.019-a)*15
 mask=np.maximum(np.maximum(pair,tip),stem)
 leaf_rgba=np.full((512,512,4),255,np.uint8)
 leaf_rgba[:,:,3]=np.clip(128+mask*512,0,255).astype(np.uint8)
+if mobile_chunks:
+    # Leaf veins and subtle mottling in the existing alpha texture; no extra lookup.
+    alpha=leaf_rgba[:,:,3].copy()
+    vein=np.exp(-np.abs(y)*76)
+    lateral=np.exp(-np.abs(np.sin((u*3-np.abs(y)*1.2)*np.pi*3))*9)
+    mottling=.5+.5*np.sin(u*71+y*48)*np.cos(y*53-u*26)
+    tint=np.clip(.91+.04*mottling+.05*vein-.045*lateral,.84,1)
+    leaf_rgba[:,:,:3]=np.rint(tint[:,:,None]*np.array([255,255,246])[None,None,:]).astype(np.uint8)
+    assert np.array_equal(alpha,leaf_rgba[:,:,3])
+    print("LEAF_VEINS PASS original alpha mask retained")
 leaftex=texture("procedural-leaf-mask",leaf_rgba)
 # Existing seamless surface masks become repeating detail textures, retaining vertex base color.
 detail=np.fromfile(root/"detail.rgba",np.uint8).reshape(512,512,4).astype(np.float32)/255
@@ -122,6 +146,8 @@ lod_draws_before=0;lod_draws_after=0;lod_nodes_before=0
 cheap_lod={}
 cheap_lod_triangles=0
 color_bytes_saved=0
+foliage_smoothed_corners=0
+bark_smoothed_corners=0
 if mobile_chunks:
     import copy
     doc["extensionsUsed"]=["KHR_materials_unlit"]
@@ -173,6 +199,31 @@ for i in range(mesh_count):
         np.add.at(sums,ii,np.repeat(cross[shrub],3,axis=0))
         sn=sums/np.maximum(np.linalg.norm(sums,axis=1,keepdims=True),1e-9)
         normals_per_vertex[shrub]=sn[ii].reshape(-1,3,3)
+    if mobile_chunks and i==1:
+        # Smooth connected bark and moving green crowns separately, before sector splits.
+        # Keep sharp edges and thin needle cards: never blend opposing normals.
+        bark_mask=is_mapped&(np.abs(raw[:,0,2]-3)<.1)
+        crown_mask=basic&~(wood|stone|cloth|ground|shrub)&(raw[:,0,1]>raw[:,0,0]*1.35)&(raw[:,0,1]>raw[:,0,2]*1.45)
+        for mask_,is_bark in ((bark_mask,True),(crown_mask,False)):
+            if not np.any(mask_):continue
+            pp=np.ascontiguousarray(pos[mask_].reshape(-1,3))
+            _,ii=np.unique(pp.view(np.dtype((np.void,12))).reshape(-1),return_inverse=True)
+            face=normals_per_vertex[mask_].reshape(-1,3).copy()
+            # Equal-face weights avoid an oversized triangle dominating a small branch.
+            sums=np.zeros((int(ii.max())+1,3),np.float64)
+            np.add.at(sums,ii,face)
+            nn=sums[ii]
+            nn/=np.maximum(np.linalg.norm(nn,axis=1,keepdims=True),1e-9)
+            alignment=np.sum(nn*face,axis=1)
+            blend=np.clip((alignment-.45)/.4,0,1)*(.82 if is_bark else .62)
+            mixed=face*(1-blend[:,None])+nn*blend[:,None]
+            mixed/=np.maximum(np.linalg.norm(mixed,axis=1,keepdims=True),1e-9)
+            assert np.isfinite(mixed).all()
+            assert np.all(np.sum(mixed*face,axis=1)>=-.0001)
+            normals_per_vertex[mask_]=mixed.reshape(-1,3,3)
+            changed=int(np.count_nonzero(blend>.05))
+            if is_bark:bark_smoothed_corners+=changed
+            else:foliage_smoothed_corners+=changed
     groups=[(cascade,cascademat),(shrub,shrubmat),(basic&~(wood|stone|cloth|ground|cascade|shrub),plain),(ground,groundmat),(wood,woodmat),(stone,rockmat),(cloth,clothmat),(is_mapped&(raw[:,0,2]<.5),metal),(is_mapped&(raw[:,0,2]>=.5),mapped),(is_photo,photo),(is_card,leaf)]
     moving=bool(np.any(a[:,:,6]!=0))
     moving_triangle=np.any(a[:,:,6]!=0,axis=1)
@@ -356,11 +407,13 @@ for i in range(mesh_count):
         assert lod_draws_after<=lod_draws_before and lod_nodes<=lod_nodes_before
         assert sum(doc["accessors"][p["indices"]]["count"]//3 for ps in low_sectors.values() for p in ps)==lod_triangles
 if mobile_chunks:
+    assert bark_smoothed_corners>0 and foliage_smoothed_corners>0
+    print("TREE_NORMALS PASS bark=%d foliage=%d"%(bark_smoothed_corners,foliage_smoothed_corners))
     assert lod_nodes>0 and 0<lod_triangles<lod_source_triangles,(lod_nodes,lod_triangles,lod_source_triangles)
 while len(blob)%4:blob.append(0)
 doc["buffers"]=[{"byteLength":len(blob)}]
 j=json.dumps(doc,separators=(",",":")).encode();j+=b" "*((-len(j))%4)
 out.write_bytes(struct.pack("<III",0x46546c67,2,12+8+len(j)+8+len(blob))+struct.pack("<I4s",len(j),b"JSON")+j+struct.pack("<I4s",len(blob),b"BIN\0")+blob)
 assert count==sum((root/("mesh%d.bin"%i)).stat().st_size//84 for i in range(mesh_count))
-report={"triangles":count,"degenerate_triangles":degenerate,"bytes":out.stat().st_size,"materials":len(doc["materials"]),"source_vertices":source_total,"unique_vertices":unique_total,"wind_vertices":wind_vertices,"desktop_wind_decomposition_error_m":wind_error,"mobile_wind_approximation":mobile_chunks,"morph_payload_bytes":morph_bytes,"static_triangles_without_morphs":static_triangles,"compact_wind":compact_wind,"mobile_chunks":mobile_chunks,"renderable_nodes":len(doc["nodes"]),"lod_nodes":lod_nodes,"lod_nodes_before_batching":lod_nodes_before,"lod_draws_before_batching":lod_draws_before,"lod_draws_after_batching":lod_draws_after,"lod_source_triangles":lod_source_triangles,"lod_triangles":lod_triangles,"unlit_lod_triangles":cheap_lod_triangles,"color_attribute_bytes_saved":color_bytes_saved,"limitations":["static geometry only","approximate vertex colors","procedural leaf alpha approximated with texture; wind uses position morphs, normals remain static","no water, weather, gameplay or lighting parity"]}
+report={"triangles":count,"degenerate_triangles":degenerate,"bytes":out.stat().st_size,"materials":len(doc["materials"]),"source_vertices":source_total,"unique_vertices":unique_total,"wind_vertices":wind_vertices,"desktop_wind_decomposition_error_m":wind_error,"mobile_wind_approximation":mobile_chunks,"morph_payload_bytes":morph_bytes,"static_triangles_without_morphs":static_triangles,"compact_wind":compact_wind,"mobile_chunks":mobile_chunks,"renderable_nodes":len(doc["nodes"]),"lod_nodes":lod_nodes,"lod_nodes_before_batching":lod_nodes_before,"lod_draws_before_batching":lod_draws_before,"lod_draws_after_batching":lod_draws_after,"lod_source_triangles":lod_source_triangles,"lod_triangles":lod_triangles,"unlit_lod_triangles":cheap_lod_triangles,"color_attribute_bytes_saved":color_bytes_saved,"bark_smoothed_corners":bark_smoothed_corners,"foliage_smoothed_corners":foliage_smoothed_corners,"limitations":["static geometry only","approximate vertex colors","procedural leaf alpha approximated with texture; wind uses position morphs, normals remain static","no water, weather, gameplay or lighting parity"]}
 out.with_suffix(".json").write_text(json.dumps(report,indent=2));print(json.dumps(report))
