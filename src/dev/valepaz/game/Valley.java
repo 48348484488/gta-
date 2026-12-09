@@ -36,12 +36,15 @@ final class Valley implements GLSurfaceView.Renderer,ObserverHud.Input {
     private boolean nextSpot;
     private float dragX,dragY;
     private float speedX,speedZ;
+    private float eyeBase=4.22f,walkPhase,walkBob;
+    private static final float WALK_SPEED=1.40f, SPECTATOR_SPEED=4.0f;
+    private static final float WATER_LIMIT=-.32f;
     private float x=-26,z=29,y=4.22f,yaw=.24f,pitch=-.105f,raised=1.70f,seconds;
     private int preset,frames;
     private long last;
     private float fx,fy,fz,rx,rz,ux,uy,uz, aspect=1.7f;
     Valley(Ambience audio,AssetPack assets){this.audio=audio;this.assets=assets;skyVertices.put(new float[]{-1,-1,1,-1,-1,1,1,1}).position(0);}
-    @Override public void move(float s,float f){lat=s;fwd=f;}
+    @Override public synchronized void move(float s,float f){lat=s;fwd=f;}
     @Override public synchronized void look(float dx,float dy){dragX+=dx;dragY+=dy;}
     @Override public synchronized void spot(){nextSpot=true;}
     @Override public void sound(){audio.toggle();}
@@ -234,9 +237,16 @@ final class Valley implements GLSurfaceView.Renderer,ObserverHud.Input {
         width=w;height=Math.max(1,h);aspect=w/(float)height;GLES20.glViewport(0,0,width,height);
         Matrix.perspectiveM(proj,0,57,aspect,.22f,360f);initReflection();
     }
+    // Preserve the open cabin route; only reject entry into deeper water.
+    // If a spawn is already in water, allow movement toward shallower ground.
+    private static boolean walkingAllowed(float fromX,float fromZ,float toX,float toZ){
+        if(!Cabin.walkable(toX,toZ))return false;
+        float next=Terrain.surface(toX,toZ);
+        return next>=WATER_LIMIT||next>Terrain.surface(fromX,fromZ);
+    }
     private void camera(float dt){
-        float dx,dy;boolean spot;
-        synchronized(this){dx=dragX;dy=dragY;spot=nextSpot;dragX=dragY=0;nextSpot=false;}
+        float dx,dy,forward,strafe;boolean spot;
+        synchronized(this){dx=dragX;dy=dragY;spot=nextSpot;forward=fwd;strafe=lat;dragX=dragY=0;nextSpot=false;}
         if(spot){
             preset=(preset+1)%5;
             switch(preset){
@@ -246,21 +256,41 @@ final class Valley implements GLSurfaceView.Renderer,ObserverHud.Input {
                 case 4: x=-6;z=-19;yaw=.785f;pitch=.055f;raised=5.5f;break;
                 default: x=-26;z=29;yaw=.24f;pitch=-.105f;raised=1.70f;break;
             }
-            speedX=speedZ=0; y=Math.max(1.25f,Cabin.floorHeight(x,z)+raised);
+            speedX=speedZ=walkPhase=walkBob=0;
+            eyeBase=y=Math.max(1.32f,Cabin.floorHeight(x,z)+raised);
             Log.i("ValeBruma","MIRANTE "+preset);
         }
         yaw=(yaw+dx*.0055f)%6.2831855f;pitch=Math.max(-1.18f,Math.min(1.04f,pitch-dy*.0051f));
         float sy=(float)Math.sin(yaw),cy=(float)Math.cos(yaw);
-        float norm=Math.max(1f,(float)Math.sqrt(fwd*fwd+lat*lat));
-        float speed=raised>3?4.0f:1.40f;
-        float blend=1f-(float)Math.exp(-dt*7f);
-        speedX+=((fwd*sy+lat*cy)*speed/norm-speedX)*blend;
-        speedZ+=((-fwd*cy+lat*sy)*speed/norm-speedZ)*blend;
-        float nx=Math.min(126,Math.max(-126,x+speedX*dt)), nz=Math.min(126,Math.max(-126,z+speedZ*dt));
-        if(raised>3||Cabin.walkable(nx,z))x=nx;else speedX=0;
-        if(raised>3||Cabin.walkable(x,nz))z=nz;else speedZ=0;
+        boolean spectator=raised>3;
+        float norm=Math.max(1f,(float)Math.hypot(forward,strafe));
+        float speed=spectator?SPECTATOR_SPEED:WALK_SPEED;
+        if(!spectator&&Terrain.surface(x,z)<.08f)speed*=.62f;
+        float input=(float)Math.hypot(forward,strafe);
+        float blend=1f-(float)Math.exp(-dt*(input<.01f?12f:7f));
+        speedX+=((forward*sy+strafe*cy)*speed/norm-speedX)*blend;
+        speedZ+=((-forward*cy+strafe*sy)*speed/norm-speedZ)*blend;
+        if(input<.01f&&Math.hypot(speedX,speedZ)<.015f)speedX=speedZ=0;
+        float oldX=x,oldZ=z;
+        // Sweep in short steps so a slow frame cannot jump through thin walls.
+        int steps=Math.max(1,(int)Math.ceil(Math.hypot(speedX,speedZ)*dt/.08f));
+        for(int step=0;step<steps;step++){
+            float nx=Math.min(126,Math.max(-126,x+speedX*dt/steps));
+            float nz=Math.min(126,Math.max(-126,z+speedZ*dt/steps));
+            if(spectator||walkingAllowed(x,z,nx,z))x=nx;else speedX=0;
+            if(spectator||walkingAllowed(x,z,x,nz))z=nz;else speedZ=0;
+        }
+        float distance=(float)Math.hypot(x-oldX,z-oldZ);
+        // Drive the subtle head motion by actual distance, not by the joystick.
+        float moving=spectator||dt<=0?0:Math.min(1f,distance/(dt*WALK_SPEED));
+        walkPhase=(walkPhase+distance*9.0f)%6.2831855f;
+        float targetBob=moving*.024f*(float)Math.sin(walkPhase);
+        walkBob+=(targetBob-walkBob)*(1f-(float)Math.exp(-dt*14f));
         float ideal=Math.max(1.32f,Cabin.floorHeight(x,z)+raised);
-        y+=(ideal-y)*Math.min(1,dt*4.5f);
+        eyeBase+=(ideal-eyeBase)*(1f-(float)Math.exp(-dt*5f));
+        // Keep the camera above the floor even during a sudden uphill step.
+        eyeBase=Math.max(ideal-.12f,eyeBase);
+        y=eyeBase+walkBob;
         float cp=(float)Math.cos(pitch),sp=(float)Math.sin(pitch);
         fx=sy*cp;fy=sp;fz=-cy*cp;rx=cy;rz=sy;ux=-sy*sp;uy=cp;uz=cy*sp;
         Matrix.setLookAtM(view,0,x,y,z,x+fx,y+fy,z+fz,0,1,0);Matrix.multiplyMM(vp,0,proj,0,view,0);
