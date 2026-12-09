@@ -113,6 +113,12 @@ assert G('CheckFramebufferStatus',U,U)(0x8D40)==0x8CD5
 bf(0x8D40,0)
 climates=np.loadtxt('build/host/climate.csv',delimiter=',')
 from pathlib import Path
+specular_path=Path('build/host/specular.rgba')
+speculartex=tex(128,np.fromfile(specular_path,dtype=np.uint8).reshape(128,128,4),linear=True) if specular_path.is_file() else 0
+if speculartex:
+    G("TexParameteri",None,U,U,I)(0x0DE1,0x2801,0x2601)
+    G("TexParameteri",None,U,U,I)(0x0DE1,0x2802,0x812F)
+    G("TexParameteri",None,U,U,I)(0x0DE1,0x2803,0x812F)
 irradiance_path=Path('build/host/irradiance.bin')
 irradiance=np.fromfile(irradiance_path,dtype='>f4').reshape(2,6,3) if irradiance_path.is_file() else None
 def frame(eye,yaw,pitch,t,cast,mode=2,wind_override=None,reflection=True,cull=True,lod=True,relief=True,fauna=None):
@@ -148,7 +154,7 @@ def frame(eye,yaw,pitch,t,cast,mode=2,wind_override=None,reflection=True,cull=Tr
         if irradiance is not None:
             for name,value in zip(('PX','NX','PY','NY','PZ','NZ'),irradiance[0]*(1-rain)+irradiance[1]*rain):s(world,'irradiance'+name,*value)
         s(world,'clock',t);s(world,'wind',wind if wind_override is None else wind_override)
-        active(0x84C0);bindtex(0x0DE1,detail);si(world,'detail',0);active(0x84C3);bindtex(0x0DE1,objecttex);si(world,'objectAtlas',3);active(0x84C4);bindtex(0x0DE1,normaltex);si(world,'normalAtlas',4);active(0x84C5);bindtex(0x0DE1,conifertex);si(world,'coniferAtlas',5)
+        active(0x84C0);bindtex(0x0DE1,detail);si(world,'detail',0);active(0x84C3);bindtex(0x0DE1,objecttex);si(world,'objectAtlas',3);active(0x84C4);bindtex(0x0DE1,normaltex);si(world,'normalAtlas',4);active(0x84C5);bindtex(0x0DE1,conifertex);si(world,'coniferAtlas',5);active(0x84C6);bindtex(0x0DE1,speculartex);si(world,'specularAtlas',6);s(world,'hasSpecular',float(speculartex!=0))
         active(0x84C1);bindtex(0x0DE1,maptex);si(world,'shadow',1)
         for i,(o,m) in enumerate(zip(objs,meshes)):
             bindbuf(0x8892,o);a=attrib(world,'pos',3,28);b=attrib(world,'rgb',3,28,12)
