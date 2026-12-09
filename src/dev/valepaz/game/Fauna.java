@@ -12,13 +12,14 @@ public final class Fauna {
     private int nextIdentity=1;
     private final float[] spawnAge=new float[FROGS],spawnSurvival=new float[FROGS];
     private float frogBreedingWait;
-    private static final int SAVE_MAGIC=0x56454331,SAVE_VERSION=6;
+    private static final int SAVE_MAGIC=0x56454331,SAVE_VERSION=7;
     private final float[] forage=new float[PATCHES],patchX=new float[PATCHES],patchZ=new float[PATCHES],moisture=new float[PATCHES],nutrients=new float[PATCHES],litter=new float[PATCHES];
     // One simulated day follows the game's 24-hour climate cycle (720 seconds).
     static final float DAY_SECONDS=720f;
     private float ecologyClock;
     private float calendarDays,waterReserve=.82f,temperature=24,heatStress;
     final Catchment catchment=new Catchment();
+    final Forest forest=new Forest();
     private float catchmentClock;
     public float turbidity(){return catchment.turbidity;}
     public float discharge(){return catchment.discharge;}
@@ -96,6 +97,73 @@ public final class Fauna {
             turbidity=clamp(turbidity*.995f+sedDelivered*.7f);
             deposited=clamp(deposited+sedDelivered*.01f);
             return delivered;
+        }
+    }
+    /** A bounded second-generation woodland layered over the static scenery. */
+    static final class Forest {
+        static final int CAPACITY=24;
+        final float[] age=new float[CAPACITY],health=new float[CAPACITY],height=new float[CAPACITY],x=new float[CAPACITY],z=new float[CAPACITY],seed=new float[CAPACITY],fruit=new float[CAPACITY],shade=new float[CAPACITY];
+        final boolean[] alive=new boolean[CAPACITY];
+        int recruits,deaths;
+        float timer;
+        static boolean site(float x,float z){
+            if(!safe(x,z)||Terrain.radius(x,z)<1.10f||Terrain.pathDistance(x,z)<2.6f||Waterfall.channel(x,z,1.8f))return false;
+            if(Math.hypot(x+29,z-2)<10||Math.hypot(x+24,z-24)<6)return false;
+            if(Math.abs(Terrain.surface(x+.7f,z)-Terrain.surface(x-.7f,z))+Math.abs(Terrain.surface(x,z+.7f)-Terrain.surface(x,z-.7f))>1.5f)return false;
+            // Preserve the original foreground trees and open food patches.
+            float[][] anchors={{-35,22},{-16,14},{-42,5},{-16,36},{-37,33},{-3,11},{11,12},{-31,-11},{-26,-20},{37,4},{41,-19},{-18,-32}};
+            for(float[] a:anchors)if(Math.hypot(x-a[0],z-a[1])<3.5f)return false;
+            return Math.hypot(x+7,z-18)>7;
+        }
+        void reset(){
+            recruits=deaths=0;timer=0;
+            java.util.Arrays.fill(alive,false);java.util.Arrays.fill(seed,0);java.util.Arrays.fill(fruit,0);java.util.Arrays.fill(shade,0);
+            int n=0;
+            for(int k=0;k<800&&n<CAPACITY;k++){
+                float xx=-44+((k*137)%701)*.1f,zz=7+((k*271)%341)*.1f;
+                if(!site(xx,zz))continue;
+                boolean close=false;for(int j=0;j<n;j++)if(Math.hypot(xx-x[j],zz-z[j])<2.8f){close=true;break;}
+                if(close)continue;
+                x[n]=xx;z[n]=zz;alive[n]=n<8;age[n]=alive[n]?250+n*100:0;height[n]=alive[n]?1.1f+n*.18f:0;health[n]=alive[n]?1:0;seed[n]=alive[n]?0:.25f;n++;
+            }
+            if(n!=CAPACITY)throw new IllegalStateException("Forest sites "+n);
+        }
+        int living(){int n=0;for(boolean a:alive)if(a)n++;return n;}
+        void disperse(float px,float pz,float amount){
+            int closest=-1;float d=12;
+            for(int i=0;i<CAPACITY;i++)if(!alive[i]){float q=(float)Math.hypot(x[i]-px,z[i]-pz);if(q<d){d=q;closest=i;}}
+            if(closest>=0)seed[closest]=clamp(seed[closest]+amount);
+        }
+        void tick(float days,float wet,Catchment basin){
+            for(int i=0;i<CAPACITY;i++){
+                float cover=0;
+                for(int j=0;j<CAPACITY;j++)if(j!=i&&alive[j]&&height[j]>height[i]){
+                    float d=(float)Math.hypot(x[i]-x[j],z[i]-z[j]);cover+=Math.max(0,1-d/(1+height[j]*.8f))*.55f;
+                }
+                shade[i]=clamp(cover);
+            }
+            for(int i=0;i<CAPACITY;i++){
+                int cell=Catchment.cell(x[i],z[i]);float moisture=basin.soil[cell],fertility=basin.topsoil[cell];
+                if(!alive[i]){
+                    if(seed[i]>.32f&&moisture>.30f&&fertility>.30f&&shade[i]<.75f){
+                        alive[i]=true;age[i]=0;height[i]=.18f;health[i]=.85f;fruit[i]=0;seed[i]=0;recruits++;
+                    }else seed[i]=Math.max(0,seed[i]-days*.0004f);
+                    continue;
+                }
+                age[i]+=days;
+                float growth=clamp((moisture-.12f)/.55f)*fertility*(1-.75f*shade[i]);
+                height[i]=Math.min(2.8f,height[i]+days*.0032f*growth*(1-height[i]/3.2f));
+                float stress=Math.max(0,.23f-moisture)+Math.max(0,shade[i]-.8f)+Math.max(0,.25f-fertility);
+                health[i]=clamp(health[i]+days*(stress>0?-stress*.018f:.002f));
+                basin.soil[cell]=clamp(basin.soil[cell]-days*.00035f*height[i]);
+                if(health[i]<=0||age[i]>18000){alive[i]=false;deaths++;fruit[i]=0;seed[i]=.10f;basin.topsoil[cell]=clamp(basin.topsoil[cell]+.06f);continue;}
+                if(age[i]>450&&health[i]>.55f&&wet>.4f){
+                    fruit[i]=clamp(fruit[i]+days*.004f*growth);
+                    // Downwind seed rain; deterministic prevailing wind shifts with the season.
+                    float angle=wet*2.2f+.5f;
+                    disperse(x[i]+cos(angle)*5,z[i]+sin(angle)*5,days*.006f*growth);
+                }
+            }
         }
     }
     final FoodWeb food=new FoodWeb();
@@ -200,7 +268,7 @@ public final class Fauna {
     }
     private void resetGround(){
         java.util.Arrays.fill(forage,1);java.util.Arrays.fill(moisture,.55f);java.util.Arrays.fill(nutrients,.70f);java.util.Arrays.fill(litter,0);
-        ecologyClock=0;catchmentClock=0;catchment.reset();calendarDays=0;waterReserve=.82f;temperature=24;heatStress=0;nextIdentity=1;births=deaths=fishBirths=fishDeaths=captures=alarmResponses=frogBirths=frogDeaths=0;food.reset();
+        ecologyClock=0;catchmentClock=0;catchment.reset();forest.reset();calendarDays=0;waterReserve=.82f;temperature=24;heatStress=0;nextIdentity=1;births=deaths=fishBirths=fishDeaths=captures=alarmResponses=frogBirths=frogDeaths=0;food.reset();
         java.util.Arrays.fill(spawnAge,0);java.util.Arrays.fill(spawnSurvival,0);frogBreedingWait=0;
         for(int i=FISH_START;i<FISH_START+FISH;i++){Pose p=poses[i];p.alive=true;p.age=365;p.health=1;p.hunger=.20f;p.cooldown=0;p.female=(i-FISH_START)%2==0;}
         for(int i=GROUND;i<COUNT;i++){Pose p=poses[i];personality(p,i);p.identity=nextIdentity++;p.parentIdentity=0;p.rank=.5f;p.nestX=p.nestZ=0;founderGenes(p);p.hunger=.18f+.26f*random(p);p.energy=.7f+.25f*random(p);p.health=1;p.activity=0;p.behavior=ROAM;p.phase=random(p)*6.28f;p.yaw=random(p)*6.28f;p.foodCell=0;
@@ -313,7 +381,8 @@ public final class Fauna {
                 int j=i-GROUND;
                 if(i<GROUND+BIRDS){
                     p.hunger=clamp(p.hunger+dt*.002f);
-                    if(p.visible&&p.behavior==FEED&&p.activity<.1f){p.hunger=clamp(p.hunger-food.eat(p.foodCell,dt*.012f*p.hunger)*4);}
+                    if(p.visible&&p.behavior==FEED&&p.activity<.1f){p.hunger=clamp(p.hunger-food.eat(p.foodCell,dt*.012f*p.hunger)*4);
+                        for(int k=0;k<Forest.CAPACITY;k++)if(forest.alive[k]&&forest.fruit[k]>.02f&&Math.hypot(p.x-forest.x[k],p.z-forest.z[k])<2.5f){float eaten=Math.min(forest.fruit[k],dt*.002f);forest.fruit[k]-=eaten;p.hunger=clamp(p.hunger-eaten*3);forest.disperse(p.x+4*cos(p.yaw),p.z+4*sin(p.yaw),eaten*.5f);break;}}
                 }else if(p.visible&&p.behavior==FEED&&p.activity<.1f){food.visitFlower(p.foodCell,dt);}
             }else if(i<FISH_START+FISH){
                 if(!p.alive)continue;
@@ -421,7 +490,9 @@ public final class Fauna {
         // Small bounded movement steps prevent skipping across shoreline or cabin walls.
         climateTick(delta,day,rain);
         int ticks=Math.max(1,(int)Math.ceil(delta/.15f));for(int k=0;k<ticks;k++)ground(delta/ticks,day,rain,playerX,playerZ);
-        ecologyClock+=delta;while(ecologyClock>=1){foodTick(1,day,rain);healthTick(1/DAY_SECONDS,rain);lifeTick(1/DAY_SECONDS);fishLifeTick(1/DAY_SECONDS);frogLifeTick(1/DAY_SECONDS,rain);ecologyClock-=1;}
+        ecologyClock+=delta;while(ecologyClock>=1){foodTick(1,day,rain);healthTick(1/DAY_SECONDS,rain);lifeTick(1/DAY_SECONDS);fishLifeTick(1/DAY_SECONDS);frogLifeTick(1/DAY_SECONDS,rain);
+            forest.timer+=1;if(forest.timer>=30){forest.tick(forest.timer/DAY_SECONDS,seasonalWetness(calendarDays),catchment);forest.timer=0;}
+            ecologyClock-=1;}
         for(int k=0;k<ticks;k++){wildlife(delta/ticks,day,rain,playerX,playerZ);heron(delta/ticks,day,rain,playerX,playerZ);}
     }
     private void chooseGoal(Pose p,float x,float z,float radius,float seconds){
@@ -567,6 +638,8 @@ public final class Fauna {
         out.writeInt(SAVE_MAGIC);out.writeInt(SAVE_VERSION);out.writeInt(COUNT);
         out.writeFloat(ecologyClock);out.writeFloat(frogBreedingWait);out.writeInt(nextIdentity);out.writeFloat(calendarDays);out.writeFloat(waterReserve);out.writeFloat(temperature);out.writeFloat(heatStress);out.writeFloat(catchmentClock);out.writeFloat(catchment.turbidity);out.writeFloat(catchment.discharge);out.writeFloat(catchment.deposited);
         for(float[] a:new float[][]{catchment.soil,catchment.water,catchment.sediment,catchment.topsoil})for(float v:a)out.writeFloat(v);
+        out.writeInt(forest.recruits);out.writeInt(forest.deaths);out.writeFloat(forest.timer);
+        for(int i=0;i<Forest.CAPACITY;i++){out.writeBoolean(forest.alive[i]);for(float v:new float[]{forest.age[i],forest.health[i],forest.height[i],forest.seed[i],forest.fruit[i],forest.shade[i]})out.writeFloat(v);}
         for(int v:new int[]{births,deaths,fishBirths,fishDeaths,captures,alarmResponses,frogBirths,frogDeaths})out.writeInt(v);
         for(float[] array:new float[][]{forage,moisture,nutrients,litter,food.flowers,food.insects,food.pollination,food.nectar,food.seeds,spawnAge,spawnSurvival})for(float v:array)out.writeFloat(v);
         out.writeFloat(food.plankton);out.writeFloat(food.oxygen);
@@ -594,6 +667,7 @@ public final class Fauna {
             ecologyClock=fraction(in);frogBreedingWait=finite(in);if(version>=3){nextIdentity=in.readInt();if(nextIdentity<1)throw new java.io.IOException("Invalid identity counter");}if(version>=5){calendarDays=finite(in);waterReserve=fraction(in);temperature=finite(in);heatStress=fraction(in);if(calendarDays<0||waterReserve<.22f||temperature<0||temperature>50)throw new java.io.IOException("Invalid seasonal climate");}
             if(version>=6){catchmentClock=fraction(in);catchment.turbidity=fraction(in);catchment.discharge=fraction(in);catchment.deposited=fraction(in);
                 for(float[] a:new float[][]{catchment.soil,catchment.water,catchment.sediment,catchment.topsoil})for(int j=0;j<a.length;j++){a[j]=finite(in);if(a[j]<0||a[j]>(a==catchment.water?2:1))throw new java.io.IOException("Invalid catchment");}}
+            if(version>=7){forest.recruits=in.readInt();forest.deaths=in.readInt();forest.timer=finite(in);if(forest.timer<0||forest.timer>=30)throw new java.io.IOException("Invalid forest timer");for(int i=0;i<Forest.CAPACITY;i++){forest.alive[i]=in.readBoolean();forest.age[i]=finite(in);forest.health[i]=fraction(in);forest.height[i]=finite(in);forest.seed[i]=fraction(in);forest.fruit[i]=fraction(in);forest.shade[i]=fraction(in);if(forest.age[i]<0||forest.height[i]<0||forest.height[i]>2.8f)throw new java.io.IOException("Invalid tree");}}
             births=in.readInt();deaths=in.readInt();fishBirths=in.readInt();fishDeaths=in.readInt();captures=in.readInt();alarmResponses=in.readInt();frogBirths=in.readInt();frogDeaths=in.readInt();
             for(float[] array:new float[][]{forage,moisture,nutrients,litter,food.flowers,food.insects,food.pollination,food.nectar,food.seeds})for(int i=0;i<array.length;i++)array[i]=fraction(in);
             for(int i=0;i<FROGS;i++)spawnAge[i]=finite(in);
@@ -700,6 +774,16 @@ public final class Fauna {
                 tri(ax-nx,h2,az-nz,bx+nx,h3,bz+nz,bx-nx,h4,bz-nz,rr,gg,bb);
             }
             strips++;
+        }
+        // Low-cost saplings share the existing dynamic batch; distance and vertex budgets are fixed.
+        for(int i=0;i<Forest.CAPACITY;i++){
+            if(!forest.alive[i]||Math.hypot(forest.x[i]-x,forest.z[i]-z)>36||mesh.size()+300>MAX_VERTICES)continue;
+            ox=forest.x[i];oz=forest.z[i];oy=Terrain.surface(ox,oz);cs=1;sn=0;modelScale=1;
+            float h=forest.height[i],radius=.02f+.025f*h,g=.22f+.22f*forest.health[i];
+            limb(0,0,0,h*.82f,0,radius,radius*.45f,.29f,.20f,.12f);
+            ell(0,h*.78f,0,h*.27f,h*.30f,h*.26f,6,3,.16f,g,.11f);
+            if(h>.7f){ell(h*.16f,h*.65f,0,h*.19f,h*.17f,h*.18f,5,2,.17f,g*.90f,.10f);ell(-h*.16f,h*.70f,0,h*.18f,h*.18f,h*.19f,5,2,.15f,g,.10f);}
+            if(forest.fruit[i]>.15f)for(int k=0;k<3;k++){float a=k*2.094f;ell(h*.18f*cos(a),h*.62f,h*.18f*sin(a),.035f,.035f,.035f,4,2,.73f,.37f,.09f);}
         }
         if(mesh.size()>MAX_VERTICES)throw new IllegalStateException("fauna vertex budget");
         mesh.copyTo(data);return data;

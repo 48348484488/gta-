@@ -78,6 +78,14 @@ public final class CheckFauna {
   check(basin.turbidity<previous,"sediment settling after rain");
   byte[] hydSave=hydro.snapshot();Fauna hydroRestore=new Fauna();check(hydroRestore.restore(hydSave,0)&&java.util.Arrays.equals(hydSave,hydroRestore.snapshot()),"catchment persistence");
   System.out.println("CATCHMENT PASS 256 cells, downhill drainage, infiltration, erosion, deposition and persistent state");
+  Fauna woodland=new Fauna();woodland.update(0,1,0);Fauna.Forest woods=woodland.forest;
+  check(woods.living()==8,"initial trees");int vacant=8;
+  woods.seed[vacant]=.9f;int site=Fauna.Catchment.cell(woods.x[vacant],woods.z[vacant]);woodland.catchment.soil[site]=.8f;
+  woods.tick(1,.8f,woodland.catchment);check(woods.alive[vacant]&&woods.recruits>0,"tree recruitment");
+  float initialHeight=woods.height[vacant];woods.tick(30,.8f,woodland.catchment);check(woods.height[vacant]>initialHeight,"tree growth");
+  woods.age[0]=18001;woods.tick(1,.8f,woodland.catchment);check(!woods.alive[0]&&woods.deaths>0,"tree mortality");
+  byte[] forestSave=woodland.snapshot();Fauna forestRestore=new Fauna();check(forestRestore.restore(forestSave,0)&&java.util.Arrays.equals(forestSave,forestRestore.snapshot()),"forest persistence");
+  System.out.println("FOREST PASS seed recruitment, individual growth, mortality and persistent forest");
   Fauna web=new Fauna();web.update(0,1,0);
   float insects=web.food.insects[0],nectar=web.food.nectar[0],pollination=web.food.pollination[0];
   check(web.food.eat(0,.2f)>.19f&&web.food.insects[0]<insects,"insect consumption");
