@@ -33,11 +33,12 @@ run_case(){
   grep -E 'FPS.*submitted=([2-9]|[1-9][0-9]+)($|[^0-9])' "$OUT/$name-progress.txt"
   ! grep -q 'Initialization failed' "$OUT/$name-progress.txt"
   grep 'CASCADE_MATERIAL attached' "$OUT/$name-progress.txt"
-  grep -E "QUALITY mode=$quality tier=$quality" "$OUT/$name-progress.txt"
+  if [[ "$quality" == 0 ]]; then grep -E "QUALITY mode=0 tier=[12]" "$OUT/$name-progress.txt"; else grep -E "QUALITY mode=$quality tier=$quality" "$OUT/$name-progress.txt"; fi
   grep -E "PERF fps=" "$OUT/$name-progress.txt"
   grep -E "WORLD_SECTORS vegetation=[1-9][0-9]*" "$OUT/$name-progress.txt"
   grep -E "WIND_TARGETS simple=[1-9][0-9]* exact=0" "$OUT/$name-progress.txt"
   grep -E "STAGE_CPU_MS" "$OUT/$name-progress.txt"
+  grep -E "FRAME_PACING accepted=" "$OUT/$name-progress.txt"
   grep -E "LOD_NODES [1-9][0-9]*" "$OUT/$name-progress.txt"
   grep -E "LOD_VISIBLE high=[0-9]+ low=[1-9][0-9]*" "$OUT/$name-progress.txt"
   if [[ "$name" == day ]]; then grep -E 'FAUNA_UPLOAD count=[1-9][0-9]* updates=[1-9][0-9]*' "$OUT/$name-progress.txt"; fi
@@ -83,6 +84,32 @@ run_case lake 3 1
 run_case lake-no-reflection 3 1 0
 run_case rain 0 4
 run_case economy 3 1 1 1
+# Reported device regression: sustained idle -> actual walking -> idle recovery, automatic quality.
+run_case stable-auto 0 1 0 0
+sleep 20
+adb logcat -d -s ValeFilament:I > "$OUT/stable-idle.txt"
+for step in $(seq 1 4); do
+  adb shell input swipe "$((w/5))" "$((h*4/5))" "$((w/5))" "$((h/3))" 4500
+  sleep 1
+done
+sleep 12
+adb logcat -d -s ValeFilament:I > "$OUT/stable-after-walk.txt"
+adb exec-out screencap -p > "$OUT/stable-after-walk.png"
+/usr/bin/python3 - "$OUT/stable-idle.txt" "$OUT/stable-after-walk.txt" <<'PY'
+import re,sys,json
+from pathlib import Path
+idle,after=[Path(p).read_text() for p in sys.argv[1:]]
+def frames(s):return [int(x) for x in re.findall(r'FPS.*submitted=(\d+)',s)]
+assert frames(idle) and frames(after) and frames(after)[-1]>frames(idle)[-1], "Rendering stopped during movement"
+assert not re.search(r'QUALITY mode=0 tier=3',after), "Automatic high-quality escalation"
+assert len(set(re.findall(r'RENDER_BUFFER (\d+x\d+)',after)))==1,"Automatic surface resize"
+moves=re.findall(r'WALK_RELEASE .*?meters=([\d.]+)',after)
+assert len(moves)>=4 and sum(map(float,moves))>.05,"No walking evidence"
+pacing=re.findall(r'FRAME_PACING accepted=(\d+) rejected=(\d+) maxRejectRun=(\d+) moving=(\w+) walkCpuMs=([\d.]+) surfaces=(\d+)',after)
+assert pacing,"Missing pacing evidence"
+Path("build/android-smoke/stability.json").write_text(json.dumps({"idle_submitted":frames(idle)[-1],"after_submitted":frames(after)[-1],"movement_meters":sum(map(float,moves)),"pacing":pacing},indent=2))
+print("Sustained auto walking and frame progress PASS")
+PY
 # Contextual controls: find and tap actual Android accessibility bounds.
 tap_label(){
   local label="$1"

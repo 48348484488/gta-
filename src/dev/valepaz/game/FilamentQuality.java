@@ -9,13 +9,14 @@ public final class FilamentQuality {
     public void setMode(int value){mode=Math.max(AUTO,Math.min(HIGH,value));tier=mode==AUTO?MEDIUM:mode;bad=good=cooldown=0;}
     public boolean sample(double submittedFps,int thermal){
         if(mode!=AUTO||!Double.isFinite(submittedFps)||submittedFps<0)return false;
-        if(thermal>=4){bad=good=0;cooldown=4;if(tier!=LOW){tier=LOW;return true;}return false;}
+        if(submittedFps<12||thermal>=4){bad=good=0;cooldown=4;if(tier!=LOW){tier=LOW;return true;}return false;}
         if(cooldown>0){cooldown--;return false;}
         if(submittedFps<25||thermal>=3){bad++;good=0;}
         else if(submittedFps>=48&&thermal<2){good++;bad=0;}
         else{bad=good=0;}
         if(bad>=2&&tier>LOW){tier--;bad=good=0;cooldown=3;return true;}
-        if(good>=5&&tier<HIGH){tier++;bad=good=0;cooldown=4;return true;}
+        // Automatic mode never enables the expensive planar reflection / high profile.
+        if(good>=5&&tier<MEDIUM){tier++;bad=good=0;cooldown=4;return true;}
         return false;
     }
     public static String label(int value){switch(value){case LOW:return "Economia";case MEDIUM:return "Equilibrado";case HIGH:return "Alta";default:return "Automático";}}

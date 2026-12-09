@@ -51,12 +51,16 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
     private int width,height,frames;
     private SurfaceView renderSurface;
     private int requestedW,requestedH;
+    private boolean lastFrameAccepted=true;
+    private int rejectedRun,maxRejectedRun;
+    private long movementNs;
+    private int surfaceChanges;
     private long simulationNs,reflectionNs,renderNs;
     private int profileFrames;
     private void resizeRenderBuffer(){
         if(renderSurface==null)return;
         int w=renderSurface.getWidth(),h=renderSurface.getHeight();if(w<=0||h<=0)return;
-        int limit=FilamentQuality.bufferLongEdge(quality.tier());float scale=Math.min(1f,limit/(float)Math.max(w,h));
+        int limit=FilamentQuality.bufferLongEdge(quality.mode()==FilamentQuality.AUTO?FilamentQuality.MEDIUM:quality.tier());float scale=Math.min(1f,limit/(float)Math.max(w,h));
         int rw=Math.max(2,Math.round(w*scale)),rh=Math.max(2,Math.round(h*scale));
         if(rw==requestedW&&rh==requestedH)return;
         requestedW=rw;requestedH=rh;renderSurface.getHolder().setFixedSize(rw,rh);
@@ -273,22 +277,23 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
         dr.minScale=FilamentQuality.minScale(tier);dr.maxScale=FilamentQuality.maxScale(tier);
         dr.quality=com.google.android.filament.View.QualityLevel.MEDIUM;view.setDynamicResolutionOptions(dr);
         com.google.android.filament.View.AmbientOcclusionOptions ao=new com.google.android.filament.View.AmbientOcclusionOptions();
-        ao.enabled=tier>=2;view.setAmbientOcclusionOptions(ao);
+        ao.enabled=tier>=3;view.setAmbientOcclusionOptions(ao);
         com.google.android.filament.View.BloomOptions bloom=new com.google.android.filament.View.BloomOptions();
         bloom.enabled=tier>=3;view.setBloomOptions(bloom);
-        view.setShadowingEnabled(tier>=2);
+        view.setShadowingEnabled(tier>=3);
         if(fauna!=null)fauna.setRate(FilamentQuality.faunaHz(tier));
         if(rainEffect!=null)rainEffect.setRate(FilamentQuality.rainHz(tier));
         if(reflection!=null)reflection.setRate(tier>=3?8:2);
         resizeRenderBuffer();
         android.util.Log.i("ValeFilament","QUALITY mode="+quality.mode()+" tier="+tier+" minScale="+dr.minScale+" maxScale="+dr.maxScale+" dynamic="+dr.enabled);
     }
-    private void resetMetrics(){frames=callbacks=skipped=0;cpuTotalNs=cpuMaxNs=0;simulationNs=reflectionNs=renderNs=0;profileFrames=0;windowStart=SystemClock.elapsedRealtime();}
+    private void resetMetrics(){frames=callbacks=skipped=0;cpuTotalNs=cpuMaxNs=0;simulationNs=reflectionNs=renderNs=movementNs=0;profileFrames=0;maxRejectedRun=rejectedRun;windowStart=SystemClock.elapsedRealtime();}
     private void clearInput(){walkPointer=lookPointer=-1;forward=strafe=0;walk.stop();steps.reset();lastWalkNanos=0;}
     private void schedule(){if(ready&&resumed&&swap!=null&&world!=null&&width>0&&height>0&&!posted){posted=true;Choreographer.getInstance().postFrameCallback(this);}}
     @Override public void surfaceCreated(SurfaceHolder h){if(ready&&engine!=null&&world!=null){swap=engine.createSwapChain(h.getSurface());firstFrameComplete=false;android.util.Log.i("ValeFilament","Swap chain created");schedule();}}
     @Override public void surfaceChanged(SurfaceHolder h,int format,int w,int hgt){
         width=w;height=hgt;if(reflection!=null)reflection.invalidate();
+        android.util.Log.i("ValeFilament","SURFACE_CHANGED "+(++surfaceChanges)+" buffer="+w+"x"+hgt);
         if(view!=null&&w>0&&hgt>0){view.setViewport(new Viewport(0,0,w,hgt));camera.setProjection(57,(double)w/hgt,.22,360,Camera.Fov.VERTICAL);}
         schedule();
     }
@@ -301,6 +306,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
         if(!ready||!resumed||swap==null||world==null)return;
         long cpuStart=System.nanoTime();callbacks++;
         long now=SystemClock.elapsedRealtime();
+        long movementStart=System.nanoTime();
         float dt=lastWalkNanos==0?0:(nanos-lastWalkNanos)*1e-9f;lastWalkNanos=nanos;
         walk.animateDoor(dt);world.updateDoor(walk.doorOpen());
         int endpoint=walk.doorOpen()<.001f?0:walk.doorOpen()>.999f?1:-1;
@@ -322,21 +328,27 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
         double c=Math.cos(pitch);
         camera.lookAt(eye[0],eye[1],eye[2],eye[0]+Math.sin(yaw)*c,eye[1]+Math.sin(pitch),eye[2]-Math.cos(yaw)*c,0,1,0);
         float seconds=(now-start)/1000f;
-        long simulationStart=System.nanoTime();
-        int visible=world.updateVisibility(seconds,(float)eye[0],(float)eye[2],quality.tier());
-        if(visible>=0&&metricWindows==0)android.util.Log.i("ValeFilament","VISIBLE_SECTORS "+visible);
-        world.updateWind(seconds,applyClimate(seconds));
-        long reflectionStart=System.nanoTime();simulationNs+=reflectionStart-simulationStart;
-        if(reflection!=null)reflection.render(renderer,camera,fog,seconds,(float)eye[0],(float)eye[1],(float)eye[2],yaw,pitch,reflectionAllowed&&FilamentQuality.reflections(quality.tier()),submittedFrames);
-        long renderStart=System.nanoTime();reflectionNs+=renderStart-reflectionStart;
+        movementNs+=System.nanoTime()-movementStart;
+        // Never enqueue secondary passes while the main swap chain is backpressured.
+        long reflectionStart=System.nanoTime();
+        if(reflection!=null&&lastFrameAccepted&&firstFrameComplete)
+            reflection.render(renderer,camera,fog,seconds,(float)eye[0],(float)eye[1],(float)eye[2],yaw,pitch,reflectionAllowed&&FilamentQuality.reflections(quality.tier()),submittedFrames);
+        reflectionNs+=System.nanoTime()-reflectionStart;
+        long renderStart=System.nanoTime();
         if(renderer.beginFrame(swap,nanos)){
+            lastFrameAccepted=true;rejectedRun=0;
+            long simulationStart=System.nanoTime();
+            int visible=world.updateVisibility(seconds,(float)eye[0],(float)eye[2],quality.tier());
+            if(visible>=0&&metricWindows==0)android.util.Log.i("ValeFilament","VISIBLE_SECTORS "+visible);
+            world.updateWind(seconds,applyClimate(seconds));
+            long simulationCost=System.nanoTime()-simulationStart;simulationNs+=simulationCost;renderStart+=simulationCost;
             renderer.render(view);renderer.endFrame();frames++;submittedFrames++;
             if(!firstFrameComplete){
                 engine.flushAndWait();firstFrameComplete=true;
                 android.util.Log.i("ValeFilament","FIRST_FRAME_COMPLETE "+width+"x"+height+" submitted="+submittedFrames);
                 resetMetrics();cpuStart=System.nanoTime();
             }
-        }else skipped++;
+        }else {skipped++;lastFrameAccepted=false;maxRejectedRun=Math.max(maxRejectedRun,++rejectedRun);}
         renderNs+=System.nanoTime()-renderStart;profileFrames++;
         long cpu=System.nanoTime()-cpuStart;cpuTotalNs+=cpu;cpuMaxNs=Math.max(cpuMaxNs,cpu);
         now=SystemClock.elapsedRealtime();
@@ -347,6 +359,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
             android.util.Log.i("ValeFilament",String.format(java.util.Locale.US,"PERF fps=%.2f callbacks=%d skipped=%d cpuMeanMs=%.2f cpuMaxMs=%.2f thermal=%d tier=%d heapMiB=%.2f",
                 fps,callbacks,skipped,cpuTotalNs/1e6/Math.max(1,callbacks),cpuMaxNs/1e6,heat,quality.tier(),
                 (Runtime.getRuntime().totalMemory()-Runtime.getRuntime().freeMemory())/1048576.0));
+            android.util.Log.i("ValeFilament",String.format(java.util.Locale.US,"FRAME_PACING accepted=%d rejected=%d maxRejectRun=%d moving=%s walkCpuMs=%.3f surfaces=%d",frames,skipped,maxRejectedRun,walkPointer>=0||lookPointer>=0,movementNs/1e6/Math.max(1,callbacks),surfaceChanges));
             if(++metricWindows%5==0){android.os.Debug.MemoryInfo mem=new android.os.Debug.MemoryInfo();android.os.Debug.getMemoryInfo(mem);
                 android.util.Log.i("ValeFilament","MEMORY totalPssKiB="+mem.getTotalPss()+" nativePssKiB="+mem.nativePss);}
             android.util.Log.i("ValeFilament",String.format(java.util.Locale.US,"STAGE_CPU_MS simulation=%.2f reflection=%.2f renderer=%.2f callbacks=%d",simulationNs/1e6/Math.max(1,profileFrames),reflectionNs/1e6/Math.max(1,profileFrames),renderNs/1e6/Math.max(1,profileFrames),profileFrames));
