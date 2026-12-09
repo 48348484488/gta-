@@ -3,7 +3,7 @@ on:
   push:
     branches: [vale-visual-lab]
 permissions:
-  contents: read
+  contents: write
 jobs:
   render:
     runs-on: ubuntu-latest
@@ -26,11 +26,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git worktree add --detach "$RUNNER_TEMP/vale-before" 32e5f917bb70b4735eb5dc5b8db96745581d3eae
-          git worktree add --detach "$RUNNER_TEMP/vale-after" c1ab44344c62cfd5048e0a3800f07859d5838b8b
+          git worktree add --detach "$RUNNER_TEMP/vale-before" c1ab44344c62cfd5048e0a3800f07859d5838b8b
+          git worktree add --detach "$RUNNER_TEMP/vale-after" 8261399b5cd48aab034607dcf26f8c9a0e2f5e1f
           mkdir -p "$GITHUB_WORKSPACE/visual"
           for version in after before; do
             if [[ "$version" == before ]]; then cd "$RUNNER_TEMP/vale-before"; else cd "$RUNNER_TEMP/vale-after"; fi
+            if [[ "$version" == after ]]; then
+              /usr/bin/python3 tools/import_photo_materials.py | tee "$GITHUB_WORKSPACE/visual/import-log.txt"
+              cp assets/materials/photogrammetry-sources.json "$GITHUB_WORKSPACE/visual/"
+            fi
             mkdir -p build/host
             javac -d build/host src/dev/valepaz/game/{Mesh,AssetPack,Terrain,Vegetation,Cabin,Climate,SurfaceDetail,SceneChunks,Waterfall,Fauna}.java tests/ExportValley.java
             java -Dvale.visualRock=true -cp build/host dev.valepaz.game.ExportValley build/host | tee "$GITHUB_WORKSPACE/visual/$version-mesh.txt"
@@ -40,7 +44,7 @@ jobs:
           marker='a=frame([-26,4.22,29]'
           assert marker in s
           exec(s[:s.index(marker)],globals())
-          for name,eye,yaw,pitch,mode in [('lago',[-14,3.45,6],.76,-.04,1),('margem',[-14,3.45,6],1.02,-.40,1),('cachoeira',[-6,3.5,-19],.785,.055,1),('chuva',[-6,3.5,-19],.785,.055,4),('entardecer',[-14,3.45,6],.76,-.04,2),('vista-alta',[-41,17,39],.59,-.29,1)]:
+          for name,eye,yaw,pitch,mode in [('cabana',[-26,4.22,29],.24,-.105,1),('varanda',[-29.8,3.82,8.3],.12,-.24,1),('interior',[-29.35,3.97,4.05],-.25,-.16,1),('arvore',[-32,3.5,27],-.54,.36,1),('trilha',[-24,2.95,20],.42,-.38,1),('montanhas',[-41,17,39],.59,-.20,1)]:
               Image.fromarray(frame(eye,yaw,pitch,12,1,mode)).save('build/'+name+'.png')
           first=frame([-14,3.45,6],.76,-.04,12,1,1)
           second=frame([-14,3.45,6],.76,-.04,12.7,1,1)
@@ -50,7 +54,7 @@ jobs:
           assert total<720000,total
           print('GL replay success')
           PY
-            for name in lago margem cachoeira chuva entardecer vista-alta; do cp "build/$name.png" "$GITHUB_WORKSPACE/visual/$version-$name.png"; done
+            for name in cabana varanda interior arvore trilha montanhas; do cp "build/$name.png" "$GITHUB_WORKSPACE/visual/$version-$name.png"; done
           done
           cd "$GITHUB_WORKSPACE"
           /usr/bin/python3 - <<'PY'
@@ -60,7 +64,7 @@ jobs:
           canvas=Image.new('RGB',(2240,6*670+80),(24,26,28))
           d=ImageDraw.Draw(canvas)
           d.text((20,20),'VALE DA BRUMA | EGL/OpenGL ES 2 - antes / depois (mesma camera e luz)',fill='white')
-          for i,name in enumerate(['lago','margem','cachoeira','chuva','entardecer','vista-alta']):
+          for i,name in enumerate(['cabana','varanda','interior','arvore','trilha','montanhas']):
               a=Image.open('visual/before-'+name+'.png').convert('RGB'); b=Image.open('visual/after-'+name+'.png').convert('RGB')
               y=80+i*670
               canvas.paste(a,(0,y));canvas.paste(b,(1120,y))
@@ -69,12 +73,22 @@ jobs:
               d.text((1136,y+634),f'DEPOIS | {name} | pixels diferentes: {diff}',fill='white')
           canvas.save('visual/comparacao-real.png')
           canvas.resize((1120,2050),Image.Resampling.LANCZOS).save('visual/comparacao-preview.png')
-          for name in ['lago','margem','cachoeira','chuva','entardecer','vista-alta']:
+          for name in ['cabana','varanda','interior','arvore','trilha','montanhas']:
               a=np.asarray(Image.open('visual/before-'+name+'.png').convert('RGB')); b=np.asarray(Image.open('visual/after-'+name+'.png').convert('RGB'))
               print(name, 'mean luminance before/after', np.mean(a@np.array([.2126,.7152,.0722])), np.mean(b@np.array([.2126,.7152,.0722])), 'changed pixels',np.count_nonzero(np.any(a!=b,axis=2)))
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: vale-water-shore
+          name: vale-photo-materials
           path: visual/
           if-no-files-found: error
+      - name: Publish only validated material atlases to game branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/vale-after"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/materials/{object.rgba,normal.rgba,detail.rgba,photogrammetry-sources.json}
+          git commit -m "Bundle validated CC0 photographic materials [skip ci]"
+          git push origin HEAD:refs/heads/vale-da-bruma
