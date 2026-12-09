@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: a344aaf4717ad26eece59aa2d093e46f76179d68
+          ref: 2c7fdf04f475f8a76ae987e67c8d93b88b2122e7
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -24,6 +24,20 @@ jobs:
           javac -d build/host src/dev/valepaz/game/{Mesh,AssetPack,Terrain,Vegetation,Cabin,Climate,SurfaceDetail,SceneChunks,Waterfall,Fauna}.java tests/ExportValley.java
           java -Dvale.verifyIndexed=true -cp build/host dev.valepaz.game.ExportValley build/host
           /usr/bin/python3 tools/export_filament_glb.py
+          /usr/bin/python3 tools/export_filament_glb.py build/host build/filament/dense.glb --dense-wind
+          /usr/bin/python3 - <<'PY'
+          import json
+          from pathlib import Path
+          c=json.loads(Path('build/filament/vale.json').read_text())
+          d=json.loads(Path('build/filament/dense.json').read_text())
+          assert c['triangles']==d['triangles']==218706
+          assert c['wind_max_error_m']<1e-4 and d['wind_max_error_m']<1e-4
+          assert c['morph_payload_bytes']<d['morph_payload_bytes']
+          assert c['bytes']<d['bytes']
+          result={'dense_bytes':d['bytes'],'compact_bytes':c['bytes'],'saved_bytes':d['bytes']-c['bytes'],'reduction_pct':100*(1-c['bytes']/d['bytes']),'dense_morph_bytes':d['morph_payload_bytes'],'compact_morph_bytes':c['morph_payload_bytes'],'rigid_triangles_excluded':c['static_triangles_without_morphs']-d['static_triangles_without_morphs']}
+          Path('build/filament/wind-storage.json').write_text(json.dumps(result,indent=2))
+          print('Wind storage',result)
+          PY
       - name: Validate glTF 2.0 with Khronos validator
         run: |
           npm install --prefix "$RUNNER_TEMP/validator" gltf-validator@2.0.0-dev.3.10
@@ -73,6 +87,8 @@ jobs:
           "$(dirname "$FILAMENT_VIEWER")/matc" -p desktop -a opengl -o build/filament/rain.filamat experiments/filament/rain.mat
           cd build/filament
           xvfb-run -a -s "-screen 0 1280x720x24" timeout 300 ./capture_world vale.glb lake.filamat rain.filamat 2>&1 | tee capture.log
+          mkdir -p dense-render
+          (cd dense-render && xvfb-run -a -s "-screen 0 1280x720x24" timeout 300 ../capture_world ../dense.glb ../lake.filamat ../rain.filamat 2>&1 | tee capture.log)
           /usr/bin/python3 - <<'PY'
           from PIL import Image,ImageDraw
           import numpy as np
@@ -143,11 +159,21 @@ jobs:
               x=(i%2)*560;top=(i//2)*345
               d.text((x+10,top+6),label,fill='white');panel.paste(im.resize((560,315)),(x,top+25))
           panel.save('comparacao-chuva.png')
+          import json
+          report={}
+          for name in ('vale-on','cabana-on','interior-on','wind-off','wind-t0','wind-t1'):
+              a=np.asarray(Image.open(name+'.ppm').convert('RGB'),dtype=np.int16)
+              b=np.asarray(Image.open('dense-render/'+name+'.ppm').convert('RGB'),dtype=np.int16)
+              delta=abs(a-b)
+              report[name]={'mae':float(delta.mean()),'changed_pixels':int(np.count_nonzero(np.any(delta>3,axis=-1)))}
+          print('Dense vs compact rendering',report)
+          Path('wind-render-parity.json').write_text(json.dumps(report,indent=2))
+          assert all(v['mae']<3 for v in report.values()),'Excessive visual difference after storage optimization'
           PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: vale-filament-rain-v1
+          name: vale-filament-compact-wind-v1
           path: |
             build/filament/
 
