@@ -1,0 +1,52 @@
+package dev.valepaz.experimental;
+
+import com.google.android.filament.*;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+
+/** Android counterpart of the validated planar lake; analytic sky reflection fallback. */
+final class ValeLake implements AutoCloseable {
+    private final Engine engine;
+    private final Scene scene;
+    private final Material material;
+    private final MaterialInstance instance;
+    private final VertexBuffer vertices;
+    private final IndexBuffer indices;
+    private final int entity;
+    ValeLake(Engine engine,Scene scene,ByteBuffer payload){
+        this.engine=engine;this.scene=scene;
+        material=new Material.Builder().payload(payload,payload.remaining()).build(engine);
+        instance=material.createInstance();
+        vertices=new VertexBuffer.Builder().vertexCount(4).bufferCount(1)
+            .attribute(VertexBuffer.VertexAttribute.POSITION,0,VertexBuffer.AttributeType.FLOAT3,0,20)
+            .attribute(VertexBuffer.VertexAttribute.UV0,0,VertexBuffer.AttributeType.FLOAT2,12,20).build(engine);
+        ByteBuffer vb=ByteBuffer.allocateDirect(80).order(ByteOrder.nativeOrder());
+        vb.asFloatBuffer().put(new float[]{-19,0,6,0,1,39,0,6,1,1,-19,0,-32,0,0,39,0,-32,1,0});
+        vertices.setBufferAt(engine,0,vb);
+        indices=new IndexBuffer.Builder().indexCount(6).bufferType(IndexBuffer.Builder.IndexType.USHORT).build(engine);
+        ByteBuffer ib=ByteBuffer.allocateDirect(12).order(ByteOrder.nativeOrder());
+        ib.asShortBuffer().put(new short[]{0,1,2,2,1,3});
+        indices.setBuffer(engine,ib);
+        entity=EntityManager.get().create();
+        new RenderableManager.Builder(1).boundingBox(new Box(10,0,-13,29,.01f,19))
+            .material(0,instance).geometry(0,RenderableManager.PrimitiveType.TRIANGLES,vertices,indices,0,6)
+            .castShadows(false).receiveShadows(false).build(engine,entity);
+        update(12,.35f,1,0,.45f,.8f,.35f,-26,4.22f,29);
+        scene.addEntity(entity);
+        engine.flushAndWait();
+    }
+    void update(float phase,float wind,float daylight,float rain,float sx,float sy,float sz,float x,float y,float z){
+        instance.setParameter("phase",phase%628.31854f);
+        instance.setParameter("wind",wind);
+        instance.setParameter("daylight",daylight);
+        instance.setParameter("rain",rain);
+        instance.setParameter("sunDir",sx,sy,sz);
+        instance.setParameter("eye",x,y,z);
+    }
+    @Override public void close(){
+        scene.removeEntity(entity);
+        engine.destroyEntity(entity);EntityManager.get().destroy(entity);
+        engine.destroyMaterialInstance(instance);engine.destroyMaterial(material);
+        engine.destroyVertexBuffer(vertices);engine.destroyIndexBuffer(indices);
+    }
+}
