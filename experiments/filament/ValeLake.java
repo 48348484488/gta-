@@ -13,10 +13,16 @@ final class ValeLake implements AutoCloseable {
     private final VertexBuffer vertices;
     private final IndexBuffer indices;
     private final int entity;
+    private final Texture fallbackReflection;
     ValeLake(Engine engine,Scene scene,ByteBuffer payload){
         this.engine=engine;this.scene=scene;
         material=new Material.Builder().payload(payload,payload.remaining()).build(engine);
         instance=material.createInstance();
+        // Bind a valid texture even if planar rendering is unsupported or disabled.
+        fallbackReflection=new Texture.Builder().width(1).height(1).levels(1).format(Texture.InternalFormat.RGBA8).build(engine);
+        ByteBuffer black=ByteBuffer.allocateDirect(4);black.put(new byte[]{0,0,0,(byte)255}).flip();
+        fallbackReflection.setImage(engine,0,new Texture.PixelBufferDescriptor(black,Texture.Format.RGBA,Texture.Type.UBYTE));
+        bindReflection(fallbackReflection);
         vertices=new VertexBuffer.Builder().vertexCount(4).bufferCount(1)
             .attribute(VertexBuffer.VertexAttribute.POSITION,0,VertexBuffer.AttributeType.FLOAT3,0,20)
             .attribute(VertexBuffer.VertexAttribute.UV0,0,VertexBuffer.AttributeType.FLOAT2,12,20).build(engine);
@@ -50,6 +56,7 @@ final class ValeLake implements AutoCloseable {
         scene.removeEntity(entity);
         engine.destroyEntity(entity);EntityManager.get().destroy(entity);
         engine.destroyMaterialInstance(instance);engine.destroyMaterial(material);
+        engine.destroyTexture(fallbackReflection);
         engine.destroyVertexBuffer(vertices);engine.destroyIndexBuffer(indices);
     }
 }

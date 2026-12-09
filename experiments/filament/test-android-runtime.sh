@@ -52,6 +52,24 @@ print(sys.argv[1], 'image variation', c.std(axis=(0,1)).mean())
 PY
 }
 run_case day 0 1
+# Drive the actual touchscreen input path, not a debug movement command.
+read -r w h < <(sed -nE 's/.*FIRST_FRAME_COMPLETE ([0-9]+)x([0-9]+).*/\1 \2/p' "$OUT/day-progress.txt" | head -1)
+adb shell input swipe "$((w/5))" "$((h*4/5))" "$((w/5))" "$((h/3))" 4500
+for i in $(seq 1 15); do
+  adb logcat -d -s ValeFilament:I > "$OUT/walk-progress.txt"
+  if grep -q WALK_RELEASE "$OUT/walk-progress.txt"; then break; fi
+  sleep 1
+done
+adb exec-out screencap -p > "$OUT/day-after-walk.png"
+/usr/bin/python3 - "$OUT/walk-progress.txt" <<'PY'
+import re, sys
+s=open(sys.argv[1]).read()
+m=re.findall(r'WALK_RELEASE dx=([-0-9.]+) dz=([-0-9.]+) meters=([0-9.]+)',s)
+assert m, "No real touchscreen movement release"
+dx,dz,meters=map(float,m[-1])
+assert meters>.05 and dz<-.03, (dx,dz,meters)
+print("Real touchscreen walking PASS",dx,dz,meters)
+PY
 run_case night 2 3
 run_case lake 3 1
 run_case lake-no-reflection 3 1 0

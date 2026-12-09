@@ -56,7 +56,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
     private final FilamentSteps steps=new FilamentSteps();
     private Ambience audio;
     private int walkPointer=-1,lookPointer=-1;
-    private float stickX,stickY,forward,strafe;
+    private float stickX,stickY,forward,strafe,gestureStartX,gestureStartZ;
     private boolean walking;
     private long lastWalkNanos;
     private final double[] eye={-26,4.22,29};
@@ -108,7 +108,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
         selectPose(getIntent().getIntExtra("pose",0));
-        weather=Math.max(0,Math.min(4,getIntent().getIntExtra("weather",1)));
+        weather=Math.max(0,Math.min(4,getIntent().getIntExtra("weather",0)));
         reflectionAllowed=getIntent().getIntExtra("reflection",1)!=0;
         quality.setMode(getIntent().getIntExtra("quality",FilamentQuality.AUTO));
         power=(android.os.PowerManager)getSystemService(POWER_SERVICE);
@@ -203,6 +203,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
                     int id=event.getPointerId(i);float px=event.getX(i),py=event.getY(i);
                     if(px<v.getWidth()*.40f&&walkPointer<0){
                         walkPointer=id;stickX=px;stickY=py;forward=strafe=0;
+                        gestureStartX=walk.x();gestureStartZ=walk.z();
                     }else if(lookPointer<0){lookPointer=id;lastX=px;lastY=py;}
                 }else if(action==MotionEvent.ACTION_MOVE){
                     int w=event.findPointerIndex(walkPointer),l=event.findPointerIndex(lookPointer);
@@ -220,7 +221,9 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
                     }
                 }else if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_POINTER_UP){
                     int id=event.getPointerId(i);
-                    if(id==walkPointer){walkPointer=-1;forward=strafe=0;}
+                    if(id==walkPointer){walkPointer=-1;forward=strafe=0;
+                        android.util.Log.i("ValeFilament",String.format(java.util.Locale.US,"WALK_RELEASE dx=%.4f dz=%.4f meters=%.4f",walk.x()-gestureStartX,walk.z()-gestureStartZ,Math.hypot(walk.x()-gestureStartX,walk.z()-gestureStartZ)));
+                    }
                     if(id==lookPointer)lookPointer=-1;
                 }else if(action==MotionEvent.ACTION_CANCEL){clearInput();}
                 return true;
