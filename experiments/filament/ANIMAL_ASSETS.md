@@ -17,3 +17,7 @@ Target mobile budgets: 1–3k triangles for close cattle, 500–1500 for hens/bi
 ## First integration
 
 Two experimental Animundo proxies: up to three near-camera fish and two frogs share per-species mesh resources. The original species behavior is unchanged; these are visual prototypes, not scientifically accurate species replacements. Original distant fauna remains in the existing batch. Runtime uses gltfio animation and bounded distance culling. Validate orientation, size, species selection and appearance on a real device before production.
+
+### Expanded rigged-model pipeline
+
+Chaffinch (Animundo, CC BY 4.0): 900 triangles, six clips including flight. https://animundo.app/animals/chaffinch/ . Dairy Cow (vinish.dev, CC BY 4.0): 60,435 original triangles, Idle/Walk/Trot/Gallop/Graze. The optional Blender preprocessing step must pass the 6,000 triangle and rig/clip checks before shipping. One nearby detailed cow; fallback otherwise. Hen candidate (54,562 triangles): https://vinish.dev/free-3d-models/chickens-ducks-and-geese ; not integrated until a mobile-ready animated version is verified.

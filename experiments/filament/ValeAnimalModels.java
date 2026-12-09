@@ -11,7 +11,7 @@ import java.nio.*;
 final class ValeAnimalModels implements AutoCloseable {
     private final Engine engine;private final Scene scene;
     private UbershaderProvider materials;private AssetLoader loader;private ResourceLoader resources;
-    private final Group[] groups=new Group[2];
+    private final Group[] groups=new Group[4];
     private final float[] pose=new float[7],matrix=new float[16];
     private static final class Group {
         FilamentAsset asset;FilamentInstance[] instances;int[][] entities;int[] root,slot,animation,idle,move,eat,sleep;float[] started;
@@ -24,6 +24,8 @@ final class ValeAnimalModels implements AutoCloseable {
             loader=new AssetLoader(engine,materials,EntityManager.get());resources=new ResourceLoader(engine);
             groups[0]=load(assets,"piranha",3,3,13,.28f);
             groups[1]=load(assets,"amazon_milk_frog",5,2,10,.095f);
+            groups[2]=load(assets,"chaffinch",1,2,16,.20f);
+            groups[3]=load(assets,"dairy_cow",0,1,14,2.25f);
         }catch(RuntimeException failure){Log.w("ValeFilament","LICENSED_ANIMALS disabled",failure);}
     }
     private Group load(AssetManager assets,String name,int kind,int count,float radius,float length){
@@ -38,7 +40,7 @@ final class ValeAnimalModels implements AutoCloseable {
             Box bounds=g.asset.getBoundingBox();float[] center=bounds.getCenter(),half=bounds.getHalfExtent();
             float extent=2*Math.max(half[0],Math.max(half[1],half[2]));
             if(!(extent>.0001f&&Float.isFinite(extent)))throw new IllegalArgumentException("Invalid animal extent");
-            g.cx=center[0];g.cy=kind==5?center[1]-half[1]:center[1];g.cz=center[2];g.scale=length/extent;
+            g.cx=center[0];g.cy=(kind==5||kind==0||kind==4)?center[1]-half[1]:center[1];g.cz=center[2];g.scale=length/extent;
             g.entities=new int[count][];g.root=new int[count];g.slot=new int[count];g.animation=new int[count];g.started=new float[count];
             g.idle=new int[count];g.move=new int[count];g.eat=new int[count];g.sleep=new int[count];
             java.util.Arrays.fill(g.slot,-1);java.util.Arrays.fill(g.animation,-1);
@@ -46,7 +48,7 @@ final class ValeAnimalModels implements AutoCloseable {
             for(int i=0;i<count;i++){
                 FilamentInstance instance=g.instances[i];g.entities[i]=instance.getEntities();g.root[i]=engine.getTransformManager().getInstance(instance.getRoot());
                 Animator a=instance.getAnimator();if(a.getAnimationCount()==0)throw new IllegalArgumentException("Missing animal animation");
-                g.idle[i]=find(a,"idle",0);g.move[i]=find(a,kind==3?"swim":"walk",g.idle[i]);g.eat[i]=find(a,"eat",g.idle[i]);g.sleep[i]=find(a,"sleep",g.idle[i]);
+                g.idle[i]=find(a,"idle",0);g.move[i]=find(a,kind==3?"swim":kind==1?"fly":"walk",g.idle[i]);g.eat[i]=find(a,kind==0?"graze":"eat",g.idle[i]);g.sleep[i]=find(a,"sleep",g.idle[i]);
                 for(int e:g.entities[i]){int ri=rm.getInstance(e);if(ri!=0){rm.setCastShadows(ri,false);rm.setReceiveShadows(ri,false);}}
             }
             g.asset.releaseSourceData();
@@ -78,7 +80,7 @@ final class ValeAnimalModels implements AutoCloseable {
                 matrix[12]=pose[0]-cs*g.cx-sn*g.cz;matrix[13]=pose[1]-s*g.cy;matrix[14]=pose[2]+sn*g.cx-cs*g.cz;
                 engine.getTransformManager().setTransform(g.root[i],matrix);
                 Animator a=g.instances[i].getAnimator();int behavior=(int)pose[6];
-                int clip=pose[5]>.08f?g.move[i]:behavior==5||behavior==7?g.eat[i]:g.idle[i];
+                int clip=pose[5]>.08f?g.move[i]:behavior==2?g.sleep[i]:behavior==0||behavior==5||behavior==7?g.eat[i]:g.idle[i];
                 if(clip!=g.animation[i]){g.animation[i]=clip;g.started[i]=seconds;}
                 float duration=a.getAnimationDuration(clip);
                 if(duration>0)a.applyAnimation(clip,Math.max(0,seconds-g.started[i])%duration);

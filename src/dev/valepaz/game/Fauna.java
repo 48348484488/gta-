@@ -304,7 +304,7 @@ public final class Fauna {
         java.util.Arrays.fill(spawnAge,0);java.util.Arrays.fill(spawnSurvival,0);frogBreedingWait=0;
         for(int i=FISH_START;i<FISH_START+FISH;i++){Pose p=poses[i];p.alive=true;p.age=365;p.health=1;p.hunger=.20f;p.cooldown=0;p.female=(i-FISH_START)%2==0;}
         for(int i=GROUND;i<COUNT;i++){Pose p=poses[i];personality(p,i);p.identity=nextIdentity++;p.parentIdentity=0;p.rank=.5f;p.nestX=p.nestZ=0;founderGenes(p);p.hunger=.18f+.26f*random(p);p.energy=.7f+.25f*random(p);p.health=1;p.activity=0;p.behavior=ROAM;p.phase=random(p)*6.28f;p.yaw=random(p)*6.28f;p.foodCell=0;
-            if(i<GROUND+BIRDS){int j=i-GROUND;p.kind=1;float a=j*.9f;p.x=2+17*cos(a);p.z=-10+12*sin(a);p.y=Terrain.surface(p.x,p.z)+7;p.foodCell=j%PATCHES;}
+            if(i<GROUND+BIRDS){int j=i-GROUND;p.kind=1;p.alive=true;float a=j*.9f;p.x=2+17*cos(a);p.z=-10+12*sin(a);p.y=Terrain.surface(p.x,p.z)+7;p.foodCell=j%PATCHES;}
             else if(i<FISH_START){int j=(i-GROUND-BIRDS)%PATCHES;p.kind=2;p.x=patchX[j]+random(p);p.z=patchZ[j]+random(p);p.y=Terrain.surface(p.x,p.z)+.65f;p.foodCell=j;}
             else if(i<FROG_START){int j=i-FISH_START;p.kind=3;float a=1.80f+j*.09f;p.x=10+22.4f*cos(a);p.z=-13+14.1f*sin(a);p.y=-.28f;}
             else if(i<HERON_START){int j=i-FROG_START;p.kind=5;p.alive=true;p.female=j%2==0;p.age=365;p.cooldown=0;p.x=frogX[j];p.z=frogZ[j];p.y=Terrain.surface(p.x,p.z)+.035f;p.foodCell=PATCHES+j;}
@@ -762,7 +762,7 @@ public final class Fauna {
     public boolean modelPose(int i,int kind,float x,float z,float radius,float[] out){
         if(i<0||i>=COUNT)return false;Pose p=poses[i];float dx=p.x-x,dz=p.z-z;
         if(p.kind!=kind||!p.visible||!p.alive||dx*dx+dz*dz>radius*radius)return false;
-        out[0]=p.x;out[1]=p.y;out[2]=p.z;out[3]=p.yaw;out[4]=p.kind==3?.42f+.58f*clamp(p.age/180f):.45f+.55f*clamp(p.age/180f);out[5]=p.activity;out[6]=p.behavior;return true;
+        out[0]=p.x;out[1]=p.y;out[2]=p.z;out[3]=p.yaw;out[4]=p.kind==0?(.55f+.45f*clamp(p.age/540f))*p.sizeGene:p.kind==1?1:p.kind==3?.42f+.58f*clamp(p.age/180f):.45f+.55f*clamp(p.age/180f);out[5]=p.activity;out[6]=p.behavior;return true;
     }
     public FloatBuffer geometry(float x,float z){return geometry(x,z,null);}
     public FloatBuffer geometry(float x,float z,boolean[] replaced){
