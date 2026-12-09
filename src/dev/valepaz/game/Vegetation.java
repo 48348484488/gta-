@@ -17,8 +17,9 @@ final class Vegetation {
         return Terrain.radius(x,z);
     }
     static int build(Mesh m){return build(m,false);}
-    static int build(Mesh m,boolean uvMaterials){
-        m.uvMaterials=uvMaterials;
+    static int build(Mesh m,boolean uvMaterials){return build(m,uvMaterials,false);}
+    static int build(Mesh m,boolean uvMaterials,boolean photoTrees){
+        m.uvMaterials=uvMaterials;m.photoTrees=photoTrees;
         Random rng=new Random(64998562L);
         // Deliberately frame the meadow without blocking the cabin and lake at the start.
         float[][] anchors={{-35,22,7.8f},{-16,14,6.3f},{-42,5,8.2f},{-16,36,7.1f},
@@ -267,6 +268,10 @@ final class Vegetation {
     }
     private static void pine(Mesh m,Random r,float x,float z,float h){
         float y=rootBase(x,z,h*.026f*(x*x+z*z<3200?1.40f:1),.38f);
+        Mesh output=m;
+        boolean photo=m.photoTrees&&x*x+z*z>8000;
+        // Generate into a scratch mesh to preserve the original RNG sequence and all scatter.
+        if(photo)m=new Mesh();
         m.wind(y,h,.34f);
         if(x*x+z*z<3200) trunk(m,x,y,z,x+.10f,y+h*.85f,z,h*.026f,h*.008f,7,.26f,.18f,.115f);
         else limb(m,x,y,z,x+.10f,y+h*.85f,z,h*.026f,h*.008f,6,.26f,.18f,.115f);
@@ -333,6 +338,22 @@ final class Vegetation {
                 else {m.tri(u[0],u[1],u[2],x+.08f,peak,z-.08f,v[0],v[1],v[2],.112f*k,.278f*k,.151f*k);}
                 m.tri(v[0],v[1],v[2],x,level+h*.05f,z,u[0],u[1],u[2],.074f*k,.179f*k,.095f*k);
             }
+        }
+        m.wind(0,1,0);
+        if(photo)photoConifer(output,x,y,z,h,yaw,((Float.floatToIntBits(x)^Float.floatToIntBits(z))>>>6)&1);
+    }
+    // Three intersecting textured silhouettes, 6 triangles total. Fixed distant-zone pilot.
+    private static void photoConifer(Mesh m,float x,float y,float z,float h,float yaw,int slot){
+        m.wind(y,h,.075f);
+        for(int i=0;i<3;i++){
+            float angle=yaw+i*TAU/6,dx=(float)Math.cos(angle)*h*.25f,dz=(float)Math.sin(angle)*h*.25f;
+            float bottom=y-h*.008f,top=y+h;
+            m.vertex(x-dx,bottom,z-dz,-6,0,slot);
+            m.vertex(x+dx,bottom,z+dz,-7,0,slot);
+            m.vertex(x+dx,top,z+dz,-7,1,slot);
+            m.vertex(x-dx,bottom,z-dz,-6,0,slot);
+            m.vertex(x+dx,top,z+dz,-7,1,slot);
+            m.vertex(x-dx,top,z-dz,-6,1,slot);
         }
         m.wind(0,1,0);
     }
