@@ -56,7 +56,14 @@ final class Terrain {
             float channel=1-Math.abs(fbm((x+z*.61f)*.072f+fold*1.1f+15,(z-x*.23f)*.036f+fold*.6f));
             float spur=fbm(x*.092f-z*.043f+40,z*.088f+x*.019f-27);
             float bench=fbm(x*.042f+z*.071f+88,z*.031f-32);
-            float geological=alpine*(spur*4.0f+bench*2.6f-3.1f*smooth(.59f,.95f,channel));
+            // A warped ridge field on the distant massifs, with rounded erosion cuts.
+            // Preserve the walkable central valley and the existing terrain grid.
+            float qx=x*.083f+fold*.58f,qz=z*.071f+warp*.53f;
+            float foldRidge=1-Math.abs(fbm(qx+19,qz-51));
+            float cliff=fbm(x*.11f+z*.041f,y*.025f+z*.083f);
+            float high=smooth(24,47,north);
+            float geological=alpine*(spur*4.0f+bench*2.6f-3.1f*smooth(.59f,.95f,channel))
+                +high*(2.8f*(foldRidge-.55f)+1.25f*cliff);
             y += mask * (north + (detail*3.0f+strata*2.25f+(ridges-.72f)*3.2f)*smooth(4,32,north)
                 + alpine*(ledges*4.4f-erosion*5.2f+2.0f)+geological);
         }
@@ -128,6 +135,10 @@ final class Terrain {
         rock=Math.max(rock,smooth(26,48,y)*(.76f+.20f*seams));
         float stratum=fbm(x*.058f+z*.032f,y*.16f+z*.025f);
         float mineral=fbm(x*.095f+78,z*.081f-25);
+        // Continuous geological bands follow elevation instead of polygon boundaries.
+        float layers=.5f+.5f*(float)Math.sin(y*.84f+x*.035f+z*.026f+stratum*1.8f);
+        float fractured=fbm(x*.21f+y*.05f+13,z*.19f-11);
+        stratum=.52f*stratum+.30f*(layers-.5f)+.18f*fractured;
         r=mix(r,.375f+macro*.070f+seams*.035f+stratum*.035f+mineral*.025f,rock);
         g=mix(g,.376f+macro*.068f+seams*.027f+stratum*.030f,rock);
         b=mix(b,.363f+macro*.080f+seams*.021f+stratum*.025f-mineral*.015f,rock);
