@@ -3,6 +3,11 @@ public final class CheckValley {
     private static void check(boolean v,String msg){if(!v)throw new AssertionError(msg);}
     public static void main(String[] args){
         for(float z=7.8f;z>=3.5f;z-=.02f)check(Cabin.walkable(-29.35f,z),"door route "+z);
+        check(Cabin.walkable(-29.35f,4.98f,1f),"open door center");
+        check(!Cabin.walkable(-29.35f,4.98f,0f),"closed door blocks passage");
+        check(!Cabin.walkable(-28.33f,3.90f,1f),"open leaf collision");
+        check(Cabin.doorBlocks(-28.825f,4.485f,.5f),"half-open leaf collision");
+        check(Cabin.doorMesh().size()==360,"door mesh triangle count");
         check(!Cabin.walkable(-31.5f,4.95f),"front wall");
         check(!Cabin.walkable(-32.85f,2f),"side wall");
         check(!Cabin.walkable(-29f,-.87f),"back wall");
