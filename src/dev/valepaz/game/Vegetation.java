@@ -86,12 +86,22 @@ final class Vegetation {
                     rand(rng,0,TAU),rand(rng,.42f,1.04f),rand(rng,.019f,.048f),rand(rng,.32f,.47f),true);
         }
         // Pebbles and exposed rock break up the clean banks.
+        int detailedRocks=0;
+        Mesh discardRock=new Mesh();
         for(int i=0;i<270;i++){
             float a=rand(rng,0,TAU),q=rand(rng,.995f,1.16f);
             float x=10+(float)Math.cos(a)*27*q,z=-13+(float)Math.sin(a)*17*q;
             float y=Terrain.surface(x,z);if(y<-.12f||y>2.2f||!open(x,z,0))continue;
             float k=rand(rng,.09f,.46f),tone=rand(rng,.25f,.43f);
-            clump(m,rng,x,y+k*.13f,z,k, k*.49f,k*rand(rng,.75f,1.38f),7,2,tone,tone*.96f,tone*.86f);
+            float sz=k*rand(rng,.75f,1.38f);
+            if(detailedRocks<12&&x<5&&z>-19&&k>.26f){
+                // Consume the exact old random sequence so unrelated vegetation is unchanged.
+                discardRock.clear();
+                clump(discardRock,rng,x,y+k*.13f,z,k,k*.49f,sz,7,2,tone,tone*.96f,tone*.86f);
+                m.implicit(x,y+k*.13f,z,k,k*.49f,sz,Mesh.ROCK,7,12,tone,tone*.96f,tone*.86f,i*.73);
+                detailedRocks++;
+                if(Boolean.getBoolean("vale.visualRock"))System.out.println("implicit rock "+x+" "+(y+k*.13f)+" "+z+" "+k);
+            }else clump(m,rng,x,y+k*.13f,z,k,k*.49f,sz,7,2,tone,tone*.96f,tone*.86f);
         }
 
         understory(m,new Random(60631));
