@@ -55,6 +55,19 @@ final class AssetPack {
     private byte[] uvBytes;private boolean uvChecked;
     boolean uvAvailable(){if(!uvChecked){uvChecked=true;try{uvBytes=new byte[UV_SIZE*UV_SIZE*4];try(DataInputStream in=new DataInputStream(source.open("materials/object.rgba"))){in.readFully(uvBytes);require(in.read()==-1,"UV atlas size");}}catch(IOException e){uvBytes=null;}}return uvBytes!=null;}
     ByteBuffer uvAtlasOrDefault(){ByteBuffer b=ByteBuffer.allocateDirect(UV_SIZE*UV_SIZE*4);if(uvAvailable())b.put(uvBytes);else for(int i=0;i<UV_SIZE*UV_SIZE;i++)b.put((byte)128).put((byte)128).put((byte)128).put((byte)128);b.flip();return b;}
+    private byte[] coniferBytes;private boolean coniferChecked;
+    boolean conifersAvailable(){
+        if(!coniferChecked){coniferChecked=true;
+            try(DataInputStream in=new DataInputStream(source.open("materials/conifers.rgba"))){
+                byte[] b=new byte[UV_SIZE*UV_SIZE*4];in.readFully(b);require(in.read()==-1,"Conifer atlas size");coniferBytes=b;
+            }catch(IOException e){coniferBytes=null;}
+        }return coniferBytes!=null;
+    }
+    ByteBuffer coniferAtlasOrDefault(){
+        ByteBuffer b=ByteBuffer.allocateDirect(UV_SIZE*UV_SIZE*4);
+        if(conifersAvailable())b.put(coniferBytes);else b.position(b.capacity());
+        b.flip();return b;
+    }
     ByteBuffer normalAtlasOrDefault(){
         int length=UV_SIZE*UV_SIZE*4;ByteBuffer out=ByteBuffer.allocateDirect(length);
         try(DataInputStream in=new DataInputStream(source.open("materials/normal.rgba"))){byte[] data=new byte[length];in.readFully(data);require(in.read()==-1,"Normal atlas size");out.put(data);}
