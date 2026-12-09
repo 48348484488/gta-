@@ -151,7 +151,7 @@ def frame(eye,yaw,pitch,t,cast,mode=2,wind_override=None,reflection=True,cull=Tr
     active(0x84C0);use(water);bindbuf(0x8892,vwater);a=attrib(water,'aPosition',3,0)
     active(0x84C2);bindtex(0x0DE1,reftex);si(water,'reflection',2);s(water,'reflectionEnabled',float(reflection));active(0x84C0);mat(water,'uViewProjection',cam);s(water,'uEye',*eye);s(water,'uTime',t);env(water);enable(0x0BE2);G('BlendFunc',None,U,U)(0x0302,0x0303);G('DepthMask',None,C.c_ubyte)(0);draw(5,0,4);G('DepthMask',None,C.c_ubyte)(1);disable(0x0BE2);clearattrib(a)
     if rain>.02 and not(abs(eye[0]+29)<3.75 and abs(eye[2]-2)<2.85):
-        disable(0x0B71);enable(0x0BE2);G('DepthMask',None,C.c_ubyte)(0);use(rainprog);bindbuf(0x8892,vsky);a=attrib(rainprog,'pos',2,0);s(rainprog,'time',t);s(rainprog,'rain',rain);s(rainprog,'wind',wind);s(rainprog,'aspect',w/h);draw(5,0,4);clearattrib(a);disable(0x0BE2);G('DepthMask',None,C.c_ubyte)(1);enable(0x0B71)
+        disable(0x0B71);enable(0x0BE2);G('DepthMask',None,C.c_ubyte)(0);use(rainprog);bindbuf(0x8892,vsky);a=attrib(rainprog,'pos',2,0);s(rainprog,'time',t);s(rainprog,'rain',rain);s(rainprog,'wind',wind);s(rainprog,'aspect',w/h);s(rainprog,'daylight',day);draw(5,0,4);clearattrib(a);disable(0x0BE2);G('DepthMask',None,C.c_ubyte)(1);enable(0x0B71)
     a=np.empty((h,w,4),dtype=np.uint8);G('ReadPixels',None,I,I,I,I,U,U,V)(0,0,w,h,0x1908,0x1401,a.ctypes.data)
     assert G('GetError',U)()==0
     if fauna_obj is not None:G('DeleteBuffers',None,I,C.POINTER(U))(1,(U*1)(fauna_obj))
