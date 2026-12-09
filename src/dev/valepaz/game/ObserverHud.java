@@ -25,13 +25,18 @@ public final class ObserverHud extends FrameLayout {
         void spot();
         void sound();
         void climate(int mode);
+        void interact();
+        String interactionLabel();
     }
 
     private static final int NONE = -1;
     private static final int IVORY = 0xfff2ead6;
     private final Input input;
     private final float density;
-    private final TextView spotButton,climateButton;
+    private final TextView spotButton,climateButton,actionButton;
+    private final Runnable updateAction=new Runnable(){
+        @Override public void run(){refreshAction();postDelayed(this,120);}
+    };
     private int climateMode;
     private final IconButton soundButton;
     private final IconButton hideButton;
@@ -82,11 +87,33 @@ public final class ObserverHud extends FrameLayout {
         hideButton.setContentDescription("Ocultar os controles");
         addView(hideButton, topRight(44, 12));
         hideButton.setOnClickListener(v -> toggleOverlay());
+        actionButton=new TextView(context){
+            @Override public CharSequence getAccessibilityClassName(){return "android.widget.Button";}
+        };
+        actionButton.setGravity(Gravity.CENTER);actionButton.setTextColor(IVORY);actionButton.setTextSize(14);
+        actionButton.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        actionButton.setBackground(buttonBackground());actionButton.setFocusable(true);
+        FrameLayout.LayoutParams action=new FrameLayout.LayoutParams(dp(144),dp(44),Gravity.BOTTOM|Gravity.RIGHT);
+        action.rightMargin=dp(16);action.bottomMargin=dp(24);
+        addView(actionButton,action);actionButton.setVisibility(INVISIBLE);
+        actionButton.setOnClickListener(v->input.interact());
         setMotionEventSplittingEnabled(true);
     }
 
+    private void refreshAction(){
+        String label=input.interactionLabel();
+        boolean show=!label.isEmpty()&&(!hidden||"Levantar".equals(label));
+        actionButton.setVisibility(show?VISIBLE:INVISIBLE);
+        if(show&&!label.contentEquals(actionButton.getText())){
+            actionButton.setText(label);actionButton.setContentDescription(label);
+        }
+    }
+    @Override protected void onAttachedToWindow(){
+        super.onAttachedToWindow();removeCallbacks(updateAction);post(updateAction);
+    }
     private void toggleOverlay() {
         hidden = !hidden;
+        refreshAction();
         spotButton.setVisibility(hidden ? INVISIBLE : VISIBLE);
         climateButton.setVisibility(hidden ? INVISIBLE : VISIBLE);
         soundButton.setVisibility(hidden ? INVISIBLE : VISIBLE);
@@ -104,6 +131,7 @@ public final class ObserverHud extends FrameLayout {
     }
 
     @Override protected void onDetachedFromWindow() {
+        removeCallbacks(updateAction);
         resetInput();
         super.onDetachedFromWindow();
     }
