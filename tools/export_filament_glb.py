@@ -81,6 +81,7 @@ metal=material("iron",.43,.72,objecttex,mr=mrtex)
 mapped=material("scanned materials",.78,0,objecttex,mr=mrtex)
 photo=material("photo conifers",.86,0,conifertex,True)
 leaf=material("procedural foliage alpha-mask",.72,0,leaftex,True)
+lod_triangles=0;lod_source_triangles=0;lod_nodes=0
 count=0;degenerate=0;unique_total=0;source_total=0;wind_vertices=0;wind_error=0.;morph_bytes=0;static_triangles=0
 mesh_count=6 if (root/'mesh5.bin').exists() else 5
 for i in range(mesh_count):
@@ -121,6 +122,7 @@ for i in range(mesh_count):
     moving=bool(np.any(a[:,:,6]!=0))
     moving_triangle=np.any(a[:,:,6]!=0,axis=1)
     buckets={}
+    lod_buckets={}
     work=[]
     for mask,mat in groups:
         if moving and compact_wind:
@@ -216,6 +218,39 @@ for i in range(mesh_count):
             static_triangles+=len(p)//3
         buckets.setdefault((moving,cell),[]).append(primitive)
         count+=len(p)//3
+        if mobile_chunks and i==1:
+            # Reuse high-detail vertex attributes, including UVs. Far LOD is static.
+            # Merge nearby vertices only within a coarse color band to preserve trunks vs leaves.
+            low={k:v for k,v in primitive.items() if k!="targets"}
+            original=inv.reshape(-1,3)
+            simplified=original
+            if mat in (plain,shrubmat) and len(original)>=32:
+                points=unique[:,:3]
+                bins=np.concatenate([np.floor(points/.42).astype(np.int32),
+                    np.floor(unique[:,6:9]*12).astype(np.int32)],axis=1)
+                _,members=np.unique(bins,axis=0,return_inverse=True)
+                nbin=int(members.max())+1
+                totals=np.zeros((nbin,3),np.float64);np.add.at(totals,members,points)
+                centers=totals/np.bincount(members)[:,None]
+                errors=np.sum((points-centers[members])**2,axis=1)
+                # Deterministic nearest representative per cluster.
+                order=np.lexsort((np.arange(len(points)),errors,members))
+                keys,first_idx=np.unique(members[order],return_index=True)
+                representative=np.empty(nbin,np.int64);representative[keys]=order[first_idx]
+                candidate=representative[members][original]
+                valid=(candidate[:,0]!=candidate[:,1])&(candidate[:,1]!=candidate[:,2])&(candidate[:,2]!=candidate[:,0])
+                candidate=candidate[valid]
+                if len(candidate):
+                    q=points[candidate]
+                    candidate=candidate[np.linalg.norm(np.cross(q[:,1]-q[:,0],q[:,2]-q[:,0]),axis=1)>1e-7]
+                if len(candidate):
+                    _,first_idx=np.unique(np.sort(candidate,axis=1),axis=0,return_index=True)
+                    candidate=candidate[np.sort(first_idx)]
+                if 0<len(candidate)<len(original)*.9:
+                    simplified=candidate
+                    low["indices"]=accessor(simplified.reshape(-1).astype(dtype),"SCALAR",component,target=34963)
+            lod_source_triangles+=len(original);lod_triangles+=len(simplified)
+            lod_buckets.setdefault((moving,cell),[]).append(low)
     for (animated,cell),primitives in buckets.items():
         if not primitives:continue
         name="cabin-door" if i==5 else "cascade" if i==4 else "world"+str(i)+("-wind" if animated else "-static")+cell
@@ -223,10 +258,17 @@ for i in range(mesh_count):
         if animated:mesh["weights"]=[0.]*(1 if mobile_chunks else 5)
         mi=len(doc["meshes"]);doc["meshes"].append(mesh)
         ni=len(doc["nodes"]);doc["nodes"].append({"name":name,"mesh":mi});doc["scenes"][0]["nodes"].append(ni)
+        if (animated,cell) in lod_buckets:
+            low_name=name+"-lod"
+            mi=len(doc["meshes"]);doc["meshes"].append({"name":low_name,"primitives":lod_buckets[(animated,cell)]})
+            ni=len(doc["nodes"]);doc["nodes"].append({"name":low_name,"mesh":mi});doc["scenes"][0]["nodes"].append(ni)
+            lod_nodes+=1
+if mobile_chunks:
+    assert lod_nodes>0 and 0<lod_triangles<lod_source_triangles,(lod_nodes,lod_triangles,lod_source_triangles)
 while len(blob)%4:blob.append(0)
 doc["buffers"]=[{"byteLength":len(blob)}]
 j=json.dumps(doc,separators=(",",":")).encode();j+=b" "*((-len(j))%4)
 out.write_bytes(struct.pack("<III",0x46546c67,2,12+8+len(j)+8+len(blob))+struct.pack("<I4s",len(j),b"JSON")+j+struct.pack("<I4s",len(blob),b"BIN\0")+blob)
 assert count==sum((root/("mesh%d.bin"%i)).stat().st_size//84 for i in range(mesh_count))
-report={"triangles":count,"degenerate_triangles":degenerate,"bytes":out.stat().st_size,"materials":len(doc["materials"]),"source_vertices":source_total,"unique_vertices":unique_total,"wind_vertices":wind_vertices,"desktop_wind_decomposition_error_m":wind_error,"mobile_wind_approximation":mobile_chunks,"morph_payload_bytes":morph_bytes,"static_triangles_without_morphs":static_triangles,"compact_wind":compact_wind,"mobile_chunks":mobile_chunks,"renderable_nodes":len(doc["nodes"]),"limitations":["static geometry only","approximate vertex colors","procedural leaf alpha approximated with texture; wind uses position morphs, normals remain static","no water, weather, gameplay or lighting parity"]}
+report={"triangles":count,"degenerate_triangles":degenerate,"bytes":out.stat().st_size,"materials":len(doc["materials"]),"source_vertices":source_total,"unique_vertices":unique_total,"wind_vertices":wind_vertices,"desktop_wind_decomposition_error_m":wind_error,"mobile_wind_approximation":mobile_chunks,"morph_payload_bytes":morph_bytes,"static_triangles_without_morphs":static_triangles,"compact_wind":compact_wind,"mobile_chunks":mobile_chunks,"renderable_nodes":len(doc["nodes"]),"lod_nodes":lod_nodes,"lod_source_triangles":lod_source_triangles,"lod_triangles":lod_triangles,"limitations":["static geometry only","approximate vertex colors","procedural leaf alpha approximated with texture; wind uses position morphs, normals remain static","no water, weather, gameplay or lighting parity"]}
 out.with_suffix(".json").write_text(json.dumps(report,indent=2));print(json.dumps(report))

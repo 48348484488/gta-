@@ -20,21 +20,25 @@ public final class ValeFilamentWorld implements AutoCloseable {
     private final java.util.HashMap<Integer,Sector> windSectors=new java.util.HashMap<>();
     private final float[] simpleWeights=new float[1];
     private final java.util.ArrayList<Sector> sectors=new java.util.ArrayList<>();
-    private static final class Sector{int instance,kind;float x,z;boolean visible=true,casts=true;Sector(int i,int k,float x,float z){instance=i;kind=k;this.x=x;this.z=z;}}
+    private static final class Sector{int instance,kind;float x,z;boolean visible=true,casts=true;boolean low;Sector(int i,int k,float x,float z,boolean low){instance=i;kind=k;this.x=x;this.z=z;this.low=low;}}
     private float lastCull=-1,lastWind=-1;
-    private int lastTier=-1;
+    private int lastTier=-1,previousLow=-1,previousHigh=-1;
     public int updateVisibility(float seconds,float x,float z,int tier){
         if(tier==lastTier&&seconds-lastCull<.2f)return -1;
-        lastCull=seconds;lastTier=tier;int visible=0;
+        lastCull=seconds;lastTier=tier;int visible=0,lowVisible=0,highVisible=0;
         com.google.android.filament.RenderableManager rm=engine.getRenderableManager();
         for(Sector s:sectors){float dist=(float)Math.hypot(x-s.x,z-s.z);float limit=s.kind==3?(tier==1?22:tier==2?36:68):(tier==1?85:tier==2?120:210);
             float padding=s.kind==3?12:23;
             boolean show=dist<limit+padding+(s.visible?4:0);
+            if(s.kind==1){float lodDistance=tier==1?34:tier==2?50:76;boolean far=dist>lodDistance;show=show&&(s.low==far);}
             if(show!=s.visible){rm.setLayerMask(s.instance,255,show?1:0);s.visible=show;}
-            boolean casts=show&&tier==3&&dist<75&&s.kind!=3;
+            boolean casts=show&&!s.low&&tier==3&&dist<75&&s.kind!=3;
             if(casts!=s.casts){rm.setCastShadows(s.instance,casts);s.casts=casts;}
-            if(show)visible++;
-        }return visible;
+            if(show){visible++;if(s.kind==1){if(s.low)lowVisible++;else highVisible++;}}
+        }
+        if(lastCull==seconds&&(lowVisible!=previousLow||highVisible!=previousHigh)){previousLow=lowVisible;previousHigh=highVisible;
+            android.util.Log.i("ValeFilament","LOD_VISIBLE high="+highVisible+" low="+lowVisible);}
+        return visible;
     }
     private int renderables,doorInstance;
     private com.google.android.filament.Material cascadeMaterial;
@@ -74,15 +78,18 @@ public final class ValeFilamentWorld implements AutoCloseable {
             com.google.android.filament.RenderableManager rm=engine.getRenderableManager();
             int[] entities=asset.getRenderableEntities();
             renderables=entities.length;
-            int[] instances=new int[renderables],simple=new int[renderables];int count=0,simpleCount=0;
+            int[] instances=new int[renderables],simple=new int[renderables];int count=0,simpleCount=0,lowCount=0;
             for(int entity:entities){
                 int instance=rm.getInstance(entity);
                 if(instance==0)continue;
                 String name=asset.getName(entity);
+                boolean low=name!=null&&name.endsWith("-lod");
+                if(low)name=name.substring(0,name.length()-4);
                 if(name!=null&&name.matches("world[13]-(wind|static)--?\\d+_-?\\d+")){
                     int split=name.indexOf("-",7);String[] xy=name.substring(split+1).split("_");
                     int kind=name.charAt(5)-48;int size=kind==3?16:32;
-                    Sector sector=new Sector(instance,kind,(Integer.parseInt(xy[0])+.5f)*size,(Integer.parseInt(xy[1])+.5f)*size);
+                    Sector sector=new Sector(instance,kind,(Integer.parseInt(xy[0])+.5f)*size,(Integer.parseInt(xy[1])+.5f)*size,low);
+                    if(low){lowCount++;rm.setLayerMask(instance,255,0);sector.visible=false;}
                     sectors.add(sector);windSectors.put(instance,sector);
                 }
                 int targets=rm.getMorphTargetCount(instance);
@@ -95,6 +102,7 @@ public final class ValeFilamentWorld implements AutoCloseable {
             simpleWindInstances=java.util.Arrays.copyOf(simple,simpleCount);
             android.util.Log.i("ValeFilament","WIND_TARGETS simple="+simpleCount+" exact="+count);
             android.util.Log.i("ValeFilament","WORLD_SECTORS vegetation="+sectors.size()+" renderables="+renderables);
+            android.util.Log.i("ValeFilament","LOD_NODES "+lowCount);
             windInstances=java.util.Arrays.copyOf(instances,count);
             int door=asset.getFirstEntityByName("cabin-door");
             if(door==0)throw new IllegalStateException("Missing interactive cabin door");

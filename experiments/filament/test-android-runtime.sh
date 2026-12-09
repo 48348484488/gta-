@@ -38,6 +38,8 @@ run_case(){
   grep -E "WORLD_SECTORS vegetation=[1-9][0-9]*" "$OUT/$name-progress.txt"
   grep -E "WIND_TARGETS simple=[1-9][0-9]* exact=0" "$OUT/$name-progress.txt"
   grep -E "STAGE_CPU_MS" "$OUT/$name-progress.txt"
+  grep -E "LOD_NODES [1-9][0-9]*" "$OUT/$name-progress.txt"
+  grep -E "LOD_VISIBLE high=[0-9]+ low=[1-9][0-9]*" "$OUT/$name-progress.txt"
   if [[ "$name" == day ]]; then grep -E 'FAUNA_UPLOAD count=[1-9][0-9]* updates=[1-9][0-9]*' "$OUT/$name-progress.txt"; fi
   if [[ "$name" == rain ]]; then grep -E 'RAIN_UPLOAD drops=[1-9][0-9]* updates=[1-9][0-9]*' "$OUT/$name-progress.txt"; else ! grep -q RAIN_UPLOAD "$OUT/$name-progress.txt"; fi
   if [[ "$name" == lake ]]; then
