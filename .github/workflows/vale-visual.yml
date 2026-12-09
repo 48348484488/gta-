@@ -26,8 +26,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git worktree add --detach "$RUNNER_TEMP/vale-before" 36200d3434e1e1c6a5415c218fbfa46909c0d3f7
-          git worktree add --detach "$RUNNER_TEMP/vale-after" 87a1f5af889a92df6f92fd4ad840d5b4a1b3d0c4
+          git worktree add --detach "$RUNNER_TEMP/vale-before" 87a1f5af889a92df6f92fd4ad840d5b4a1b3d0c4
+          git worktree add --detach "$RUNNER_TEMP/vale-after" 2eb486ab73d636320e3c61c54c99994cfb15cc00
           mkdir -p "$GITHUB_WORKSPACE/visual"
           for version in after before; do
             if [[ "$version" == before ]]; then cd "$RUNNER_TEMP/vale-before"; else cd "$RUNNER_TEMP/vale-after"; fi
@@ -75,6 +75,29 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: vale-conifers-meadow
+          name: vale-triplanar-conifers
           path: visual/
+          if-no-files-found: error
+  optimize-models:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 2eb486ab73d636320e3c61c54c99994cfb15cc00
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install pinned meshoptimizer CLI
+        run: npm install --prefix "$RUNNER_TEMP/meshopt" --no-audit --no-fund gltfpack@0.25.0
+      - name: Import CC0 pine and generate LODs
+        run: |
+          python3 tools/prepare_conifer_lods.py "$RUNNER_TEMP/pine" "$RUNNER_TEMP/meshopt/node_modules/.bin/gltfpack"
+          mkdir -p model-lab
+          cp -r "$RUNNER_TEMP/pine"/LOD{0,1,2} "$RUNNER_TEMP/pine/manifest.json" model-lab/
+          du -sh model-lab/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vale-pine-meshoptimizer-lods
+          path: model-lab/
           if-no-files-found: error
