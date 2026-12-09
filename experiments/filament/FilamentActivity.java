@@ -67,7 +67,8 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
             lm.setColor(li,1,.94f-.27f*warm,.84f-.43f*warm);
             lm.setIntensity(li,80000*day*(1-.76f*rain));
             ambient.setIntensity(1200+20800*day*(1-.30f*rain));
-            fog.enabled=true;fog.distance=1.5f;fog.maximumOpacity=.92f;fog.height=0;
+            fog.enabled=true;fog.distance=1.5f;fog.cutOffDistance=350;fog.maximumOpacity=.92f;fog.height=0;
+            fog.inScatteringSize=32;fog.inScatteringStart=8;
             fog.heightFalloff=.075f;fog.density=.009f+.028f*rain;
             fog.color[0]=r;fog.color[1]=g;fog.color[2]=b;
             view.setFogOptions(fog);
