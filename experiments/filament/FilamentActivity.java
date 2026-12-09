@@ -149,7 +149,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
             view.setFogOptions(fog);
             camera.setExposure(16,1f/125,100*(float)Math.pow(2,2.5*(1-day)));
             float wet=surfaceWetness.update(seconds,rain,weather==4);
-            if(world!=null){world.updateFarLighting(day,rain);world.updateWetness(wet);}
+            if(world!=null){world.updateFarLighting(day,rain);world.updateWetness(wet);world.updateInterior(day,rain,walk.doorOpen());}
             if(puddles!=null)puddles.setWetness(wet);
             dev.valepaz.game.FilamentSunVisibility.lake(x,y,z,lakeSunVisibility);
             if(lake!=null)lake.setSunVisibility(lakeSunVisibility);
@@ -228,7 +228,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
                 .color(1,.94f,.84f).intensity(80000).castShadows(true).build(engine,sun);
             scene.addEntity(sun);
             lamp=EntityManager.get().create();
-            new LightManager.Builder(LightManager.Type.POINT).position(-26.76f,3.34f,.64f).color(1,.63f,.31f).intensity(1200).falloff(5.6f).castShadows(false).build(engine,lamp);
+            new LightManager.Builder(LightManager.Type.POINT).position(-26.76f,3.34f,.64f).color(1,.63f,.31f).intensity(1200).falloff(4.0f).lightChannel(0,false).lightChannel(1,true).castShadows(false).build(engine,lamp);
             scene.addEntity(lamp);
             try(android.content.res.AssetFileDescriptor afd=getAssets().openFd("vale.glb");
                 InputStream in=afd.createInputStream()){

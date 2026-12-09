@@ -45,6 +45,15 @@ public final class ValeFilamentWorld implements AutoCloseable {
     private float farLight=-1;
     private final java.util.LinkedHashMap<String,com.google.android.filament.MaterialInstance> wetMaterials=new java.util.LinkedHashMap<>();
     private float lastWet=-1;
+    private final java.util.LinkedHashMap<String,com.google.android.filament.MaterialInstance> interiorMaterials=new java.util.LinkedHashMap<>();
+    private float interiorTone=-1;
+    public void updateInterior(float day,float rain,float door){
+        // Approximate diffuse light admitted by the doorway and windows.
+        float tone=.76f+.24f*day*(1-.52f*rain)*(.36f+.64f*door);
+        if(Math.abs(tone-interiorTone)<.008f)return;
+        interiorTone=tone;
+        for(com.google.android.filament.MaterialInstance mi:interiorMaterials.values())mi.setParameter("baseColorFactor",tone,tone,tone,1f);
+    }
     public void updateWetness(float wet){
         if(Math.abs(wet-lastWet)<.015f)return;
         lastWet=wet;
@@ -111,6 +120,14 @@ public final class ValeFilamentWorld implements AutoCloseable {
                     if("terrain microdetail".equals(label)||"leafy shrub microdetail".equals(label)||"photo conifers".equals(label)||"procedural foliage alpha-mask".equals(label))wetMaterials.putIfAbsent(label,mi);
                 }
                 String name=asset.getName(entity);
+                if("world2-static-interior".equals(name)){
+                    // Exterior directional light cannot pass through the cabin in low quality.
+                    rm.setLightChannel(instance,0,false);rm.setLightChannel(instance,1,true);
+                    for(int p=0;p<rm.getPrimitiveCount(instance);p++){
+                        com.google.android.filament.MaterialInstance mi=rm.getMaterialInstanceAt(instance,p);String label=mi.getName();
+                        if(label!=null&&label.startsWith("vale-interior-"))interiorMaterials.putIfAbsent(label,mi);
+                    }
+                }
                 boolean low=name!=null&&name.endsWith("-lod");
                 if(low)name=name.substring(0,name.length()-4);
                 if(name!=null&&name.matches("world[13]-(wind|static)--?\\d+_-?\\d+")){
@@ -139,6 +156,9 @@ public final class ValeFilamentWorld implements AutoCloseable {
             android.util.Log.i("ValeFilament","LOD_NODES "+lowCount);
             android.util.Log.i("ValeFilament","LOD_FAST_MATERIALS "+farMaterials.size());
             updateFarLighting(1,0);
+            if(interiorMaterials.isEmpty())throw new IllegalStateException("Missing interior materials");
+            updateInterior(1,0,1);
+            android.util.Log.i("ValeFilament","INTERIOR_CHANNEL materials="+interiorMaterials.size());
             windInstances=java.util.Arrays.copyOf(instances,count);
             int door=asset.getFirstEntityByName("cabin-door");
             if(door==0)throw new IllegalStateException("Missing interactive cabin door");

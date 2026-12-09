@@ -143,6 +143,10 @@ photo=material("photo conifers",.86,0,conifertex,True)
 leaf=material("procedural foliage alpha-mask",.72,0,leaftex,True)
 lod_triangles=0;lod_source_triangles=0;lod_nodes=0
 lod_draws_before=0;lod_draws_after=0;lod_nodes_before=0
+interior_materials={}
+interior_triangles=0
+interior_exposure_min=1.
+interior_exposure_max=0.
 cheap_lod={}
 cheap_lod_triangles=0
 color_bytes_saved=0
@@ -297,6 +301,17 @@ for i in range(mesh_count):
         work=[(mask&(inverse==j),mat,moving,"-%d_%d"%tuple(cell))
               for j,cell in enumerate(cells) for mask,mat,moving in work
               if np.any(mask&(inverse==j))]
+    elif mobile_chunks and i==2:
+        # The cabin is centered at (-29,2). Derive floor elevation from the
+        # tagged long floor boards, rather than guessing an absolute Y.
+        floor_faces=wood&(np.ptp(pos[:,:,2],axis=1)>5.0)&(np.abs(pos.mean(axis=1)[:,2]-2)<.5)
+        assert np.any(floor_faces),"Missing cabin floor"
+        floor_y=float(pos[floor_faces,:,1].min())
+        center=pos.mean(axis=1)
+        # Only enclosed surfaces: exterior porch, roof, bench and facade stay outside.
+        indoor=(np.abs(center[:,0]+29)<3.85)&(center[:,2]>-.87)&(center[:,2]<4.80)&(center[:,1]>=floor_y-.025)&(center[:,1]<floor_y+2.83)
+        assert np.any(indoor) and np.any(~indoor)
+        work=[entry for mask,mat,moving in work for entry in ((mask&~indoor,mat,moving,""),(mask&indoor,mat,moving,"-interior")) if np.any(entry[0])]
     else:
         work=[(mask,mat,moving,"") for mask,mat,moving in work]
     for mask,mat,moving,cell in work:
@@ -337,6 +352,18 @@ for i in range(mesh_count):
             elif mat==clothmat:uv=np.stack((p[:,0]+p[:,1]*.37,p[:,2]+p[:,1]*.69),axis=-1)*3.2
         # Approximate legacy display-space colors as linear glTF vertex colors.
         col=np.clip(col,0,1)**2.2
+        if cell=="-interior":
+            # Diffuse aperture contribution baked into vertex colors. This is
+            # not a directional sunbeam: it approximates indirect window light.
+            window=np.zeros(len(p),np.float32)
+            for ax in (-31.43,-26.57):
+                d2=(p[:,0]-ax)**2+(p[:,1]-(floor_y+1.72))**2+(p[:,2]-5.08)**2
+                window+=1.6/(1.6+d2)
+            factor=np.clip(.55+.42*window,.55,.97)
+            col*=factor[:,None]
+            interior_exposure_min=min(interior_exposure_min,float(factor.min()))
+            interior_exposure_max=max(interior_exposure_max,float(factor.max()))
+            interior_triangles+=len(p)//3
         if exposure is not None and i in (1,3):
             src=raw[mask].reshape(-1,3);rr,gg,bb=src.T
             selected=((rr>=0)&(rr<1.5)&(gg>rr*1.35)&(gg>bb*1.45)&(a[mask,:,6].reshape(-1)>0))|(mat==leaf)
@@ -361,7 +388,14 @@ for i in range(mesh_count):
         if uv is not None:attrs["TEXCOORD_0"]=accessor(unique[:,9:11],"VEC2")
         dtype,component=("<u2",5123) if len(unique)<65536 else ("<u4",5125)
         indices=accessor(inv.astype(dtype),"SCALAR",component,target=34963)
-        primitive={"attributes":attrs,"material":mat,"indices":indices,"mode":4}
+        export_mat=mat
+        if cell=="-interior":
+            if mat not in interior_materials:
+                clone=copy.deepcopy(doc["materials"][mat])
+                clone["name"]="vale-interior-"+str(mat)
+                interior_materials[mat]=len(doc["materials"]);doc["materials"].append(clone)
+            export_mat=interior_materials[mat]
+        primitive={"attributes":attrs,"material":export_mat,"indices":indices,"mode":4}
         if moving:
             x,z=unique[:,0],unique[:,2]
             flex=unique[:,-1]
@@ -473,6 +507,8 @@ for i in range(mesh_count):
         assert lod_draws_after<=lod_draws_before and lod_nodes<=lod_nodes_before
         assert sum(doc["accessors"][p["indices"]]["count"]//3 for ps in low_sectors.values() for p in ps)==lod_triangles
 if mobile_chunks:
+    assert interior_triangles>0 and interior_exposure_min<interior_exposure_max and len(interior_materials)>0
+    print("INTERIOR_BAKE PASS triangles=%d materials=%d exposure=%.3f..%.3f"%(interior_triangles,len(interior_materials),interior_exposure_min,interior_exposure_max))
     assert canopy_cells>0 and canopy_shaded_corners>0 and canopy_color_min<.99 and canopy_color_max>1
     print("CANOPY_EXPOSURE PASS cells=%d corners=%d factors=%.4f..%.4f"%(canopy_cells,canopy_shaded_corners,canopy_color_min,canopy_color_max))
     assert bark_smoothed_corners>0 and foliage_smoothed_corners>0
@@ -483,5 +519,5 @@ doc["buffers"]=[{"byteLength":len(blob)}]
 j=json.dumps(doc,separators=(",",":")).encode();j+=b" "*((-len(j))%4)
 out.write_bytes(struct.pack("<III",0x46546c67,2,12+8+len(j)+8+len(blob))+struct.pack("<I4s",len(j),b"JSON")+j+struct.pack("<I4s",len(blob),b"BIN\0")+blob)
 assert count==sum((root/("mesh%d.bin"%i)).stat().st_size//84 for i in range(mesh_count))
-report={"triangles":count,"degenerate_triangles":degenerate,"bytes":out.stat().st_size,"materials":len(doc["materials"]),"source_vertices":source_total,"unique_vertices":unique_total,"wind_vertices":wind_vertices,"desktop_wind_decomposition_error_m":wind_error,"mobile_wind_approximation":mobile_chunks,"morph_payload_bytes":morph_bytes,"static_triangles_without_morphs":static_triangles,"compact_wind":compact_wind,"mobile_chunks":mobile_chunks,"renderable_nodes":len(doc["nodes"]),"lod_nodes":lod_nodes,"lod_nodes_before_batching":lod_nodes_before,"lod_draws_before_batching":lod_draws_before,"lod_draws_after_batching":lod_draws_after,"lod_source_triangles":lod_source_triangles,"lod_triangles":lod_triangles,"unlit_lod_triangles":cheap_lod_triangles,"color_attribute_bytes_saved":color_bytes_saved,"canopy_density_cells":canopy_cells,"canopy_shaded_corners":canopy_shaded_corners,"canopy_color_factor_min":canopy_color_min,"canopy_color_factor_max":canopy_color_max,"bark_smoothed_corners":bark_smoothed_corners,"foliage_smoothed_corners":foliage_smoothed_corners,"limitations":["static geometry only","approximate vertex colors","procedural leaf alpha approximated with texture; wind uses position morphs, normals remain static","no water, weather, gameplay or lighting parity"]}
+report={"triangles":count,"degenerate_triangles":degenerate,"bytes":out.stat().st_size,"materials":len(doc["materials"]),"source_vertices":source_total,"unique_vertices":unique_total,"wind_vertices":wind_vertices,"desktop_wind_decomposition_error_m":wind_error,"mobile_wind_approximation":mobile_chunks,"morph_payload_bytes":morph_bytes,"static_triangles_without_morphs":static_triangles,"compact_wind":compact_wind,"mobile_chunks":mobile_chunks,"renderable_nodes":len(doc["nodes"]),"lod_nodes":lod_nodes,"lod_nodes_before_batching":lod_nodes_before,"lod_draws_before_batching":lod_draws_before,"lod_draws_after_batching":lod_draws_after,"lod_source_triangles":lod_source_triangles,"lod_triangles":lod_triangles,"unlit_lod_triangles":cheap_lod_triangles,"color_attribute_bytes_saved":color_bytes_saved,"interior_triangles":interior_triangles,"interior_materials":len(interior_materials),"interior_exposure_min":interior_exposure_min,"interior_exposure_max":interior_exposure_max,"canopy_density_cells":canopy_cells,"canopy_shaded_corners":canopy_shaded_corners,"canopy_color_factor_min":canopy_color_min,"canopy_color_factor_max":canopy_color_max,"bark_smoothed_corners":bark_smoothed_corners,"foliage_smoothed_corners":foliage_smoothed_corners,"limitations":["static geometry only","approximate vertex colors","procedural leaf alpha approximated with texture; wind uses position morphs, normals remain static","no water, weather, gameplay or lighting parity"]}
 out.with_suffix(".json").write_text(json.dumps(report,indent=2));print(json.dumps(report))

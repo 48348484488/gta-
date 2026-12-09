@@ -44,6 +44,7 @@ run_case(){
   grep -E "CAMERA_PACING transforms=" "$OUT/$name-progress.txt"
   grep -E "LOD_NODES [1-9][0-9]*" "$OUT/$name-progress.txt"
   grep -E "LOD_FAST_MATERIALS [1-9][0-9]*" "$OUT/$name-progress.txt"
+  grep -E "INTERIOR_CHANNEL materials=[1-9][0-9]*" "$OUT/$name-progress.txt"
   grep -E "SUN_HORIZON lake=" "$OUT/$name-progress.txt"
   grep -E "PUDDLE_SITES [1-9][0-9]*" "$OUT/$name-progress.txt"
   if [[ "$weather" == 4 ]]; then grep -q "PUDDLES_VISIBLE true" "$OUT/$name-progress.txt"; else ! grep -q "PUDDLES_VISIBLE true" "$OUT/$name-progress.txt"; fi
