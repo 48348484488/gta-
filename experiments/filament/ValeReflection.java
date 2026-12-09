@@ -51,7 +51,7 @@ final class ValeReflection implements AutoCloseable {
         boolean moving=Math.hypot(x-lastX,z-lastZ)>.025||Math.abs(y-lastY)>.025||turn>.006||Math.abs(pitch-lastPitch)>.006;
         float interval=1f/(moving?maxHz:Math.min(maxHz,2));
         // At low FPS never let the secondary pass consume every available main frame.
-        if(last>=0&&(submitted-lastSubmitted<6||t-last<interval))return;
+        if(last>=0&&(submitted-lastSubmitted<10||t-last<interval))return;
         source.getModelMatrix(model);source.getCullingProjectionMatrix(projection);
         FilamentReflectionMath.mirror(model,reflected);
         if(!FilamentReflectionMath.clip(reflected,projection,clipped)){invalidate();return;}

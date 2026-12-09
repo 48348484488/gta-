@@ -56,6 +56,16 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
     private long movementNs;
     private int surfaceChanges,cameraUpdates;
     private String activeBackend="vulkan";
+    private boolean preparingShaders;
+    private int warmRemaining;
+    private final android.os.Handler warmHandler=new android.os.Handler(android.os.Looper.getMainLooper());
+    private long warmStarted;
+    private void finishWarmup(boolean timeout){
+        if(!preparingShaders)return;
+        preparingShaders=false;
+        android.util.Log.i("ValeFilament","SHADER_WARMUP "+(timeout?"timeout":"complete")+" remaining="+warmRemaining+" ms="+(SystemClock.elapsedRealtime()-warmStarted));
+        if(ready){status.setText("Filament | iniciando...");resetMetrics();schedule();}
+    }
     private float gestureYaw,gesturePitch;
     private float renderedYaw=Float.NaN,renderedPitch;
     private double renderedX,renderedY,renderedZ;
@@ -169,7 +179,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
         try{
             Filament.init();Gltfio.init();
             String backend=getIntent().getStringExtra("backend");
-            if(backend==null)backend=getPreferences(MODE_PRIVATE).getString("backend","vulkan");
+            if(backend==null)backend=getPreferences(MODE_PRIVATE).getString("backend","POCO".equalsIgnoreCase(android.os.Build.BRAND)?"opengl":"vulkan");
             activeBackend="opengl".equals(backend)?"opengl":"vulkan";
             Engine.Backend selected="opengl".equals(activeBackend)?Engine.Backend.OPENGL:Engine.Backend.VULKAN;
             android.util.Log.i("ValeFilament","Requested backend "+selected);
@@ -237,8 +247,17 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
             applyQuality();
             start=windowStart=SystemClock.elapsedRealtime();
             ready=true;
+            // Only real ARM64 OpenGL devices: the software CI OpenGL driver has known shader-link failures.
+            boolean physicalArm=java.util.Arrays.asList(android.os.Build.SUPPORTED_ABIS).contains("arm64-v8a")&&!android.os.Build.FINGERPRINT.contains("generic");
+            if("opengl".equals(activeBackend)&&physicalArm&&getIntent().getIntExtra("warmup",1)!=0){
+                preparingShaders=true;warmStarted=SystemClock.elapsedRealtime();
+                warmRemaining=world.prepareShaders(quality.tier(),warmHandler,()->{if(--warmRemaining<=0)finishWarmup(false);});
+                android.util.Log.i("ValeFilament","SHADER_WARMUP start materials="+warmRemaining);
+                if(warmRemaining==0)finishWarmup(false);else {engine.flush();warmHandler.postDelayed(()->finishWarmup(true),4000);}
+            }
             surface.getHolder().addCallback(this);
             surface.setOnTouchListener((v,event)->{
+                if(preparingShaders)return true;
                 int action=event.getActionMasked(),i=event.getActionIndex();
                 if(action==MotionEvent.ACTION_DOWN||action==MotionEvent.ACTION_POINTER_DOWN){
                     int id=event.getPointerId(i);float px=event.getX(i),py=event.getY(i);
@@ -272,7 +291,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
                 }else if(action==MotionEvent.ACTION_CANCEL){clearInput();}
                 return true;
             });
-            status.setText("Filament | "+world.renderableCount()+" renderizáveis | esquerda: andar | direita: olhar");
+            status.setText(preparingShaders?"Preparando gráficos...":"Filament | "+world.renderableCount()+" renderizáveis | esquerda: andar | direita: olhar");
         }catch(Throwable error){
             android.util.Log.e("ValeFilament","Initialization failed",error);
             status.setText("Falha Filament: "+error.toString());
@@ -299,17 +318,19 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
         com.google.android.filament.View.AmbientOcclusionOptions ao=new com.google.android.filament.View.AmbientOcclusionOptions();
         ao.enabled=tier>=3;view.setAmbientOcclusionOptions(ao);
         com.google.android.filament.View.BloomOptions bloom=new com.google.android.filament.View.BloomOptions();
-        bloom.enabled=tier>=3;view.setBloomOptions(bloom);
+        bloom.enabled=tier>=3;bloom.resolution=192;bloom.levels=4;view.setBloomOptions(bloom);
         view.setShadowingEnabled(tier>=3);
+        if(tier>=3){com.google.android.filament.View.RenderQuality rq=new com.google.android.filament.View.RenderQuality();rq.hdrColorBuffer=com.google.android.filament.View.QualityLevel.MEDIUM;view.setRenderQuality(rq);}
+        else {com.google.android.filament.View.RenderQuality rq=new com.google.android.filament.View.RenderQuality();view.setRenderQuality(rq);}
         if(fauna!=null)fauna.setRate(FilamentQuality.faunaHz(tier));
         if(rainEffect!=null)rainEffect.setRate(FilamentQuality.rainHz(tier));
-        if(reflection!=null)reflection.setRate(tier>=3?8:2);
+        if(reflection!=null)reflection.setRate(tier>=3?4:2);
         resizeRenderBuffer();
         android.util.Log.i("ValeFilament","QUALITY mode="+quality.mode()+" tier="+tier+" minScale="+dr.minScale+" maxScale="+dr.maxScale+" dynamic="+dr.enabled);
     }
     private void resetMetrics(){frames=callbacks=skipped=0;cpuTotalNs=cpuMaxNs=0;simulationNs=reflectionNs=renderNs=movementNs=0;profileFrames=0;maxRejectedRun=rejectedRun;windowStart=SystemClock.elapsedRealtime();}
     private void clearInput(){walkPointer=lookPointer=-1;forward=strafe=0;walk.stop();steps.reset();lastWalkNanos=0;}
-    private void schedule(){if(ready&&resumed&&swap!=null&&world!=null&&width>0&&height>0&&!posted){posted=true;Choreographer.getInstance().postFrameCallback(this);}}
+    private void schedule(){if(ready&&!preparingShaders&&resumed&&swap!=null&&world!=null&&width>0&&height>0&&!posted){posted=true;Choreographer.getInstance().postFrameCallback(this);}}
     @Override public void surfaceCreated(SurfaceHolder h){if(ready&&engine!=null&&world!=null){swap=engine.createSwapChain(h.getSurface());firstFrameComplete=false;android.util.Log.i("ValeFilament","Swap chain created");schedule();}}
     @Override public void surfaceChanged(SurfaceHolder h,int format,int w,int hgt){
         width=w;height=hgt;if(reflection!=null)reflection.invalidate();
@@ -351,7 +372,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
         long reflectionStart=System.nanoTime();
         boolean turning=lookPointer>=0||now-lastCameraInput<450;
         if(reflection!=null){
-            if(turning){lake.enableReflection(false);reflection.invalidate();}
+            if(turning){reflection.invalidate();}
             else if(lastFrameAccepted&&firstFrameComplete)
                 reflection.render(renderer,camera,fog,seconds,(float)renderedX,(float)renderedY,(float)renderedZ,renderedYaw,renderedPitch,reflectionAllowed&&FilamentQuality.reflections(quality.tier()),submittedFrames);
         }
@@ -398,6 +419,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
     @Override protected void onPause(){if(audio!=null)audio.stop();clearInput();resumed=false;if(posted){Choreographer.getInstance().removeFrameCallback(this);posted=false;}super.onPause();}
     @Override protected void onDestroy(){
         if(audio!=null){audio.close();audio=null;}
+        preparingShaders=false;warmHandler.removeCallbacksAndMessages(null);
         ready=false;resumed=false;if(posted){Choreographer.getInstance().removeFrameCallback(this);posted=false;}
         if(engine!=null){
             if(swap!=null){engine.destroySwapChain(swap);swap=null;}

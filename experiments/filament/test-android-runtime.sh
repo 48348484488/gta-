@@ -166,8 +166,6 @@ print("Camera rotation PASS",len(moves),"gestures")
 PY
 }
 camera_rotation camera-vulkan
-run_case camera-opengl 0 1 0 1 opengl
-camera_rotation camera-opengl
 run_case door 4 1 0
 tap_label "Fechar porta"
 wait_log 'DOOR_ENDPOINT 0' door-closed
@@ -203,3 +201,7 @@ assert min(delta)>3,'Camera/weather captures insufficiently distinct'
 (root/'comparison.json').write_text(json.dumps({'night_vs_day_mae':delta[0],'lake_vs_day_mae':delta[1]},indent=2))
 print('Android scenario image differences',delta)
 PY
+
+# Run the known software-driver compatibility check after the rest of the suite.
+run_case camera-opengl 0 1 0 1 opengl
+camera_rotation camera-opengl

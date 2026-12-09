@@ -129,6 +129,22 @@ public final class ValeFilamentWorld implements AutoCloseable {
         for(int instance:simpleWindInstances){Sector s=windSectors.get(instance);if(s==null||s.visible){rm.setMorphWeights(instance,simpleWeights,0);updated++;}}
         return updated;
     }
+    public int prepareShaders(int tier,android.os.Handler handler,Runnable done){
+        if(asset==null)return 0;
+        java.util.LinkedHashMap<String,com.google.android.filament.Material> used=new java.util.LinkedHashMap<>();
+        com.google.android.filament.RenderableManager rm=engine.getRenderableManager();
+        for(int entity:asset.getRenderableEntities()){
+            int instance=rm.getInstance(entity);if(instance==0)continue;
+            for(int p=0;p<rm.getPrimitiveCount(instance);p++){
+                com.google.android.filament.Material m=rm.getMaterialInstanceAt(instance,p).getMaterial();
+                used.putIfAbsent(m.getName(),m);
+            }
+        }
+        int flags=com.google.android.filament.Material.UserVariantFilterBit.DIRECTIONAL_LIGHTING|com.google.android.filament.Material.UserVariantFilterBit.DYNAMIC_LIGHTING|com.google.android.filament.Material.UserVariantFilterBit.SKINNING|com.google.android.filament.Material.UserVariantFilterBit.FOG;
+        if(tier>=3)flags|=com.google.android.filament.Material.UserVariantFilterBit.SHADOW_RECEIVER;
+        for(com.google.android.filament.Material m:used.values())m.compile(com.google.android.filament.Material.CompilerPriorityQueue.HIGH,flags,handler,done);
+        return used.size();
+    }
     public int renderableCount(){return asset==null?0:renderables;}
     @Override public void close(){
         if(asset!=null){scene.removeEntities(asset.getEntities());loader.destroyAsset(asset);asset=null;}
