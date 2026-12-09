@@ -36,6 +36,15 @@ public final class CheckFauna {
   female.gestation=283;cycle.lifeTick(1);check(cycle.births==1&&cycle.livingGround()==7&&cycle.poses[2].age<=1,"birth and juvenile");
   male.age=6571;cycle.lifeTick(1);check(!male.alive&&cycle.deaths==1,"natural death");
   System.out.println("LIFE_CYCLE PASS birth, juvenile, aging, death and soil bounds");
+  Fauna family=new Fauna();family.update(0,1,0);
+  Fauna.Pose dam=family.poses[1],sire=family.poses[0];sire.x=dam.x;sire.z=dam.z;dam.hunger=.1f;dam.thirst=.1f;dam.energy=1;
+  family.lifeTick(1);dam.gestation=283;family.lifeTick(1);
+  Fauna.Pose calf=family.poses[2];check(calf.alive&&calf.parentIdentity==dam.identity,"stable maternal identity");
+  float oldX=calf.x,oldZ=calf.z;dam.x=calf.x+3;dam.z=calf.z;calf.hunger=.2f;
+  family.update(.1f,1,0);check(calf.behavior==Fauna.FOLLOW,"offspring follows mother");
+  dam.boldness=.9f;family.update(.2f,1,0,calf.x+.4f,calf.z);check(dam.behavior==Fauna.GUARD,"mother guards offspring");
+  byte[] familySave=family.snapshot();Fauna resumedFamily=new Fauna();check(resumedFamily.restore(familySave,0)&&resumedFamily.poses[2].parentIdentity==resumedFamily.poses[1].identity,"family survives save");
+  System.out.println("FAMILY PASS maternal identity, following, guarding and persistence");
   Fauna web=new Fauna();web.update(0,1,0);
   float insects=web.food.insects[0],nectar=web.food.nectar[0],pollination=web.food.pollination[0];
   check(web.food.eat(0,.2f)>.19f&&web.food.insects[0]<insects,"insect consumption");

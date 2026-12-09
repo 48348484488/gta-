@@ -191,7 +191,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
                 birdPan=dev.valepaz.game.FilamentAcoustics.pan(px,pz,birdAudioPose[0],birdAudioPose[2],yaw);
             }
             audio.environment(rain,day,wind,px,pz,yaw,inside,walk.doorOpen(),birdPan,birdGain);
-            if(fauna!=null){fauna.frogCalls(px,pz,frogAudioPose);for(int j=0;j<4;j++){int a=j*5,k=j*3;float dx=frogAudioPose[a]-px,dz=frogAudioPose[a+1]-pz;frogAudioControls[k]=frogAudioPose[a+2]*dev.valepaz.game.FilamentAcoustics.gain(dx*dx+dz*dz,8);frogAudioControls[k+1]=dev.valepaz.game.FilamentAcoustics.pan(px,pz,frogAudioPose[a],frogAudioPose[a+1],yaw);frogAudioControls[k+2]=frogAudioPose[a+3];}audio.frogs(frogAudioControls);}
+            if(fauna!=null){fauna.frogCalls(px,pz,frogAudioPose);for(int j=0;j<4;j++){int fa=j*5,k=j*3;float dx=frogAudioPose[fa]-px,dz=frogAudioPose[fa+1]-pz;frogAudioControls[k]=frogAudioPose[fa+2]*dev.valepaz.game.FilamentAcoustics.gain(dx*dx+dz*dz,8);frogAudioControls[k+1]=dev.valepaz.game.FilamentAcoustics.pan(px,pz,frogAudioPose[fa],frogAudioPose[fa+1],yaw);frogAudioControls[k+2]=frogAudioPose[fa+3];}audio.frogs(frogAudioControls);}
         }
         if(lake!=null){lake.setWaterSteps(waterSteps.sample(seconds,waterImpulses),waterImpulses);lake.update(seconds,wind,day,rain,x,y,z,(float)eye[0],(float)eye[1],(float)eye[2]);}
         if(puddles!=null)puddles.update(seconds,day,rain,(float)eye[0],(float)eye[1],(float)eye[2]);
@@ -306,7 +306,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
                 // Test scenarios must always start from the same initial ecosystem.
                 saveEcology=!getIntent().hasExtra("pose")&&!getIntent().hasExtra("weather");
                 if(saveEcology){android.util.AtomicFile file=new android.util.AtomicFile(new java.io.File(getFilesDir(),"ecosystem-v1.bin"));
-                    try{byte[] bytes=file.readFully();android.util.Log.i("ValeFilament","ECOSYSTEM_RESTORED "+fauna.restore(bytes));}
+                    try{byte[] ecologyBytes=file.readFully();android.util.Log.i("ValeFilament","ECOSYSTEM_RESTORED "+fauna.restore(ecologyBytes));}
                     catch(java.io.FileNotFoundException fresh){}catch(java.io.IOException ex){android.util.Log.w("ValeFilament","Ecology load failed",ex);}
                 }
             }
