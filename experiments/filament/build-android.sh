@@ -9,6 +9,7 @@ mkdir -p "$OUT"/{assets,classes,dex,package,aar}
 test -s build/host/mesh5.bin
 cp build/filament/vale.glb "$OUT/assets/"
 cp build/host/obstacles.bin "$OUT/assets/"
+python3 tools/prepare_recorded_audio.py "$OUT/assets/recorded"
 curl -fL --retry 3 https://github.com/google/filament/releases/download/v1.56.0/filament-v1.56.0-linux.tgz -o "$OUT/filament-linux.tgz"
 mkdir -p "$OUT/filament-sdk"
 tar -xzf "$OUT/filament-linux.tgz" -C "$OUT/filament-sdk"

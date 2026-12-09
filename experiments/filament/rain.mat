@@ -14,7 +14,7 @@ fragment {
         vec2 uv=getUV0();
         float width=1.-smoothstep(.12,.49,abs(uv.x-.5));
         float tail=smoothstep(0.,.23,uv.y)*(1.-smoothstep(.69,1.,uv.y));
-        float a=width*tail*.46*materialParams.intensity;
-        material.baseColor=vec4(vec3(.48,.62,.76)*a,a);
+        float a=width*tail*.16*materialParams.intensity;
+        material.baseColor=vec4(vec3(.56,.60,.64)*a,a);
     }
 }

@@ -7,6 +7,8 @@ public final class CheckFilamentRain {
         FloatBuffer a=FloatBuffer.allocate(FilamentRain.VERTICES*5),b=FloatBuffer.allocate(FilamentRain.VERTICES*5);
         int n=r.fill(a,-26,4.22f,29,.24f,12,.4f);
         check(n>0&&n<=FilamentRain.DROPS&&a.remaining()==n*20,"budget");
+        FloatBuffer copy=a.duplicate();while(copy.hasRemaining()){float x=copy.get();copy.get();float z=copy.get();copy.get();copy.get();check(Math.hypot(x+26,z-29)>2.99,"clear near-eye zone");}
+        int drizzle=r.fill(b,-26,4.22f,29,.24f,12,.4f,.15f);check(drizzle<n,"drizzle density");
         check(r.fill(b,-26,4.22f,29,.24f,12,.4f)==n&&a.equals(b),"deterministic");
         r.fill(b,-26,4.22f,29,.24f,12.2f,.4f);check(!a.equals(b),"motion");
         r.fill(b,-26,4.22f,29,.24f,12,.9f);check(!a.equals(b),"wind");

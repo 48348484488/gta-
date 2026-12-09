@@ -45,7 +45,7 @@ final class ValeRain implements AutoCloseable {
         int slot=-1;for(int i=0;i<3;i++)if(!busy[i]){slot=i;break;}if(slot<0)return;
         last=seconds;
         ByteBuffer dst=staging[slot];dst.clear();
-        int count=rain.fill(dst.asFloatBuffer(),x,y,z,yaw,seconds,wind);
+        int count=rain.fill(dst.asFloatBuffer(),x,y,z,yaw,seconds,wind,intensity);
         if(count==0){if(visible){rm.setLayerMask(renderable,255,0);visible=false;}return;}
         dst.limit(count*80);final int completed=slot;busy[slot]=true;
         vertices.setBufferAt(engine,0,dst,0,dst.remaining(),handler,()->busy[completed]=false);
