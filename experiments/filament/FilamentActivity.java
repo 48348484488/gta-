@@ -136,6 +136,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
             fog.color[0]=r;fog.color[1]=g;fog.color[2]=b;
             view.setFogOptions(fog);
             camera.setExposure(16,1f/125,100*(float)Math.pow(2,2.5*(1-day)));
+            if(world!=null)world.updateFarLighting(day,rain);
             lastClimate=seconds;
         }
         float wind=.36f+.17f*(float)Math.sin(seconds*.29f)+.43f*rain;

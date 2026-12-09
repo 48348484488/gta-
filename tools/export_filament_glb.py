@@ -13,15 +13,17 @@ out.parent.mkdir(parents=True,exist_ok=True)
 compact_wind="--dense-wind" not in sys.argv[3:]
 mobile_chunks="--mobile-chunks" in sys.argv[3:]
 doc={"asset":{"version":"2.0","generator":"Vale Filament experiment"},"scene":0,"scenes":[{"nodes":[]}],"nodes":[],"meshes":[],"materials":[],"accessors":[],"bufferViews":[],"buffers":[],"images":[],"textures":[],"samplers":[{"magFilter":9729,"minFilter":9729,"wrapS":33071,"wrapT":33071},{"magFilter":9729,"minFilter":9729,"wrapS":10497,"wrapT":10497}]}
+if mobile_chunks:doc["samplers"][1]["minFilter"]=9987 # trilinear mipmaps for seamless detail textures only
 blob=bytearray()
 def view(data,target=None):
     while len(blob)%4:blob.append(0)
     offset=len(blob);blob.extend(data);v={"buffer":0,"byteOffset":offset,"byteLength":len(data)}
     if target:v["target"]=target
     doc["bufferViews"].append(v);return len(doc["bufferViews"])-1
-def accessor(a,kind,component=5126,bounds=False,target=34962):
+def accessor(a,kind,component=5126,bounds=False,target=34962,normalized=False):
     a=np.ascontiguousarray(a)
     v={"bufferView":view(a.tobytes(),target),"componentType":component,"count":len(a),"type":kind}
+    if normalized:v["normalized"]=True
     if bounds:v.update(min=a.min(axis=0).tolist(),max=a.max(axis=0).tolist())
     doc["accessors"].append(v);return len(doc["accessors"])-1
 def texture(name,a=None,repeat=False):
@@ -82,6 +84,24 @@ mapped=material("scanned materials",.78,0,objecttex,mr=mrtex)
 photo=material("photo conifers",.86,0,conifertex,True)
 leaf=material("procedural foliage alpha-mask",.72,0,leaftex,True)
 lod_triangles=0;lod_source_triangles=0;lod_nodes=0
+cheap_lod={}
+cheap_lod_triangles=0
+color_bytes_saved=0
+if mobile_chunks:
+    import copy
+    doc["extensionsUsed"]=["KHR_materials_unlit"]
+    for mat in (plain,shrubmat):
+        m=copy.deepcopy(doc["materials"][mat])
+        m["name"]="vale-far-"+str(mat)
+        m["extensions"]={"KHR_materials_unlit":{}}
+        m["pbrMetallicRoughness"]["baseColorFactor"]=[1,1,1,1]
+        cheap_lod[mat]=len(doc["materials"]);doc["materials"].append(m)
+def color_accessor(col):
+    if not mobile_chunks:return accessor(col,"VEC3")
+    rgba=np.full((len(col),4),255,np.uint8)
+    rgba[:,:3]=np.rint(np.clip(col,0,1)*255).astype(np.uint8)
+    assert np.max(np.abs(rgba[:,:3].astype(np.float32)/255-col))<=.5/255+1e-6
+    return accessor(rgba,"VEC4",5121,normalized=True)
 count=0;degenerate=0;unique_total=0;source_total=0;wind_vertices=0;wind_error=0.;morph_bytes=0;static_triangles=0
 mesh_count=6 if (root/'mesh5.bin').exists() else 5
 for i in range(mesh_count):
@@ -182,7 +202,8 @@ for i in range(mesh_count):
         unique=full[first]
         assert np.array_equal(unique[inv].view("<u4"),full.view("<u4"))
         source_total+=len(full);unique_total+=len(unique)
-        attrs={"POSITION":accessor(unique[:,:3],"VEC3",bounds=True),"NORMAL":accessor(unique[:,3:6],"VEC3"),"COLOR_0":accessor(unique[:,6:9],"VEC3")}
+        attrs={"POSITION":accessor(unique[:,:3],"VEC3",bounds=True),"NORMAL":accessor(unique[:,3:6],"VEC3"),"COLOR_0":color_accessor(unique[:,6:9])}
+        if mobile_chunks:color_bytes_saved+=len(unique)*8
         if uv is not None:attrs["TEXCOORD_0"]=accessor(unique[:,9:11],"VEC2")
         dtype,component=("<u2",5123) if len(unique)<65536 else ("<u4",5125)
         indices=accessor(inv.astype(dtype),"SCALAR",component,target=34963)
@@ -249,6 +270,9 @@ for i in range(mesh_count):
                 if 0<len(candidate)<len(original)*.9:
                     simplified=candidate
                     low["indices"]=accessor(simplified.reshape(-1).astype(dtype),"SCALAR",component,target=34963)
+            if mat in cheap_lod:
+                low["material"]=cheap_lod[mat]
+                cheap_lod_triangles+=len(simplified)
             lod_source_triangles+=len(original);lod_triangles+=len(simplified)
             lod_buckets.setdefault((moving,cell),[]).append(low)
     for (animated,cell),primitives in buckets.items():
@@ -270,5 +294,5 @@ doc["buffers"]=[{"byteLength":len(blob)}]
 j=json.dumps(doc,separators=(",",":")).encode();j+=b" "*((-len(j))%4)
 out.write_bytes(struct.pack("<III",0x46546c67,2,12+8+len(j)+8+len(blob))+struct.pack("<I4s",len(j),b"JSON")+j+struct.pack("<I4s",len(blob),b"BIN\0")+blob)
 assert count==sum((root/("mesh%d.bin"%i)).stat().st_size//84 for i in range(mesh_count))
-report={"triangles":count,"degenerate_triangles":degenerate,"bytes":out.stat().st_size,"materials":len(doc["materials"]),"source_vertices":source_total,"unique_vertices":unique_total,"wind_vertices":wind_vertices,"desktop_wind_decomposition_error_m":wind_error,"mobile_wind_approximation":mobile_chunks,"morph_payload_bytes":morph_bytes,"static_triangles_without_morphs":static_triangles,"compact_wind":compact_wind,"mobile_chunks":mobile_chunks,"renderable_nodes":len(doc["nodes"]),"lod_nodes":lod_nodes,"lod_source_triangles":lod_source_triangles,"lod_triangles":lod_triangles,"limitations":["static geometry only","approximate vertex colors","procedural leaf alpha approximated with texture; wind uses position morphs, normals remain static","no water, weather, gameplay or lighting parity"]}
+report={"triangles":count,"degenerate_triangles":degenerate,"bytes":out.stat().st_size,"materials":len(doc["materials"]),"source_vertices":source_total,"unique_vertices":unique_total,"wind_vertices":wind_vertices,"desktop_wind_decomposition_error_m":wind_error,"mobile_wind_approximation":mobile_chunks,"morph_payload_bytes":morph_bytes,"static_triangles_without_morphs":static_triangles,"compact_wind":compact_wind,"mobile_chunks":mobile_chunks,"renderable_nodes":len(doc["nodes"]),"lod_nodes":lod_nodes,"lod_source_triangles":lod_source_triangles,"lod_triangles":lod_triangles,"unlit_lod_triangles":cheap_lod_triangles,"color_attribute_bytes_saved":color_bytes_saved,"limitations":["static geometry only","approximate vertex colors","procedural leaf alpha approximated with texture; wind uses position morphs, normals remain static","no water, weather, gameplay or lighting parity"]}
 out.with_suffix(".json").write_text(json.dumps(report,indent=2));print(json.dumps(report))

@@ -41,6 +41,15 @@ public final class ValeFilamentWorld implements AutoCloseable {
         return visible;
     }
     private int renderables,doorInstance;
+    private final java.util.LinkedHashMap<String,com.google.android.filament.MaterialInstance> farMaterials=new java.util.LinkedHashMap<>();
+    private float farLight=-1;
+    public void updateFarLighting(float day,float rain){
+        // Cheap far material follows day/night and rain without per-fragment PBR lighting.
+        float light=(.10f+.76f*day)*(1-.26f*rain);
+        if(Math.abs(light-farLight)<.008f)return;
+        farLight=light;
+        for(com.google.android.filament.MaterialInstance mi:farMaterials.values())mi.setParameter("baseColorFactor",light*(.82f+.18f*day),light,light*(1.12f-.12f*day),1f);
+    }
     private com.google.android.filament.Material cascadeMaterial;
     private com.google.android.filament.MaterialInstance cascadeInstance;
     public void attachCascade(ByteBuffer payload){
@@ -89,7 +98,13 @@ public final class ValeFilamentWorld implements AutoCloseable {
                     int split=name.indexOf("-",7);String[] xy=name.substring(split+1).split("_");
                     int kind=name.charAt(5)-48;int size=kind==3?16:32;
                     Sector sector=new Sector(instance,kind,(Integer.parseInt(xy[0])+.5f)*size,(Integer.parseInt(xy[1])+.5f)*size,low);
-                    if(low){lowCount++;rm.setLayerMask(instance,255,0);sector.visible=false;}
+                    if(low){lowCount++;rm.setLayerMask(instance,255,0);sector.visible=false;
+                        for(int p=0;p<rm.getPrimitiveCount(instance);p++){
+                            com.google.android.filament.MaterialInstance mi=rm.getMaterialInstanceAt(instance,p);
+                            String label=mi.getName();
+                            if(label!=null&&label.startsWith("vale-far-")&&mi.getMaterial().getShading()==com.google.android.filament.Material.Shading.UNLIT)farMaterials.putIfAbsent(label,mi);
+                        }
+                    }
                     sectors.add(sector);windSectors.put(instance,sector);
                 }
                 int targets=rm.getMorphTargetCount(instance);
@@ -103,6 +118,8 @@ public final class ValeFilamentWorld implements AutoCloseable {
             android.util.Log.i("ValeFilament","WIND_TARGETS simple="+simpleCount+" exact="+count);
             android.util.Log.i("ValeFilament","WORLD_SECTORS vegetation="+sectors.size()+" renderables="+renderables);
             android.util.Log.i("ValeFilament","LOD_NODES "+lowCount);
+            android.util.Log.i("ValeFilament","LOD_FAST_MATERIALS "+farMaterials.size());
+            updateFarLighting(1,0);
             windInstances=java.util.Arrays.copyOf(instances,count);
             int door=asset.getFirstEntityByName("cabin-door");
             if(door==0)throw new IllegalStateException("Missing interactive cabin door");
