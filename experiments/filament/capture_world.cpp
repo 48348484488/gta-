@@ -23,6 +23,7 @@
 #include <gltfio/TextureProvider.h>
 #include <utils/EntityManager.h>
 #include <cmath>
+#include <algorithm>
 #include <fstream>
 #include <iostream>
 #include <iterator>
@@ -70,6 +71,43 @@ static size_t applyWind(Engine* engine,FilamentAsset* asset,float t,float w){
     if(!count)throw std::runtime_error("No wind renderables");
     return count;
 }
+// Same deterministic clock and weather curve as Climate.java; light intensities
+// are calibrated for the experimental Filament exposure, not legacy shader parity.
+struct ValeClimate {float hour,rain,wind,daylight;float3 sun;};
+static float smooth(float a,float b,float x){
+    float t=std::max(0.f,std::min(1.f,(x-a)/(b-a)));return t*t*(3.f-2.f*t);
+}
+static ValeClimate climate(float seconds,int preset){
+    float hour=std::fmod(17.f+seconds/30.f,24.f);
+    float phase=std::fmod(seconds,210.f)/210.f;
+    float rain=smooth(.32f,.46f,phase)*(1.f-smooth(.72f,.90f,phase));
+    if(preset==1){hour=12;rain=0;}else if(preset==2){hour=17;rain=0;}else if(preset==3){hour=22;rain=0;}else if(preset==4){hour=15;rain=1;}
+    double angle=(hour-6)*3.141592653589793/12.;
+    float3 sun={float(.45*std::cos(angle)-.10*std::sin(angle)),float(.85*std::sin(angle)),float(.88*std::cos(angle)-.12*std::sin(angle))};
+    sun=normalize(sun);
+    return {hour,rain,.36f+.17f*std::sin(seconds*.29f)+.43f*rain,smooth(-.15f,.22f,sun.y),sun};
+}
+static void applyClimate(Engine* engine,View* view,Skybox* sky,IndirectLight* indirect,utils::Entity sun,MaterialInstance* lake,FilamentAsset* asset,float seconds,int preset){
+    auto c=climate(seconds,preset);
+    auto& lm=engine->getLightManager();auto light=lm.getInstance(sun);
+    float warm=(1.f-smooth(.12f,.65f,c.sun.y))*c.daylight*(1.f-c.rain);
+    float3 clear={.18f,.27f,.42f},cloud={.16f,.19f,.23f},night={.009f,.015f,.032f};
+    float3 skyColor=(clear*(1.f-c.rain)+cloud*c.rain)*(1.f-warm*.6f)+float3{.48f,.20f,.075f}*(warm*.6f);
+    skyColor=night*(1.f-c.daylight)+skyColor*c.daylight;
+    sky->setColor({skyColor.x,skyColor.y,skyColor.z,1.f});
+    lm.setDirection(light,c.daylight>.01f?-c.sun:c.sun);
+    lm.setColor(light,{1.f,.94f-.27f*warm,.84f-.43f*warm});
+    lm.setIntensity(light,80000.f*c.daylight*(1.f-.76f*c.rain));
+    indirect->setIntensity(1200.f+20800.f*c.daylight*(1.f-.30f*c.rain));
+    View::FogOptions fog;fog.enabled=true;fog.distance=1.5f;fog.cutOffDistance=350.f;fog.maximumOpacity=.92f;
+    fog.height=0.f;fog.heightFalloff=.075f;fog.density=.009f+.028f*c.rain;
+    fog.color=skyColor;fog.inScatteringSize=32.f;fog.inScatteringStart=8.f;
+    view->setFogOptions(fog);
+    lake->setParameter("phase",seconds);lake->setParameter("wind",c.wind);
+    lake->setParameter("daylight",c.daylight);lake->setParameter("rain",c.rain);lake->setParameter("sunDir",c.sun);
+    applyWind(engine,asset,seconds,c.wind);
+    std::cout<<"Climate hour "<<c.hour<<" rain "<<c.rain<<" wind "<<c.wind<<" daylight "<<c.daylight<<std::endl;
+}
 int main(int argc,char** argv){
     if(argc!=3)return 2;
     std::ifstream in(argv[1],std::ios::binary);
@@ -116,6 +154,7 @@ int main(int argc,char** argv){
         .castShadows(false).receiveShadows(false).build(*engine,lake);
     lakeInstance->setParameter("phase",12.f);
     lakeInstance->setParameter("wind",.35f);
+    lakeInstance->setParameter("daylight",1.f);lakeInstance->setParameter("rain",0.f);lakeInstance->setParameter("sunDir",normalize(float3{.45f,.8f,.35f}));
     auto* materials=createJitShaderProvider(engine,false);
     auto* decoder=createStbProvider(engine);
     auto* loader=AssetLoader::create({engine,materials});
@@ -167,6 +206,16 @@ int main(int argc,char** argv){
         capture(engine,renderer,swap,view,"wind-t0.ppm");
         applyWind(engine,asset,12.7f,.75f);
         capture(engine,renderer,swap,view,"wind-t1.ppm");
+        double3 ce={-26,4.22,29};
+        double3 cf={std::sin(.24)*std::cos(-.105),std::sin(-.105),-std::cos(.24)*std::cos(-.105)};
+        camera->lookAt(ce,ce+cf,{0,1,0});lakeInstance->setParameter("eye",float3(ce));
+        scene->addEntity(lake);ao.enabled=true;view->setAmbientOcclusionOptions(ao);
+        const char* weatherNames[]={"day","sunset","night","overcast"};
+        for(int preset=1;preset<=4;preset++){
+            applyClimate(engine,view,sky,indirect,sun,lakeInstance,asset,12.f,preset);
+            capture(engine,renderer,swap,view,(std::string("climate-")+weatherNames[preset-1]+".ppm").c_str());
+        }
+        scene->remove(lake);
         scene->removeEntities(asset->getEntities(),asset->getEntityCount());
         loader->destroyAsset(asset);
     }
