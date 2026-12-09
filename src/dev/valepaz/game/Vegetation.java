@@ -66,7 +66,7 @@ final class Vegetation {
             float y=Terrain.surface(x,z);
             if(y<.10f||!open(x,z,0)||lake(x,z)<1.00f||Terrain.pathDistance(x,z)<1.05f)continue;
             boolean reeds=lake(x,z)<1.081f && y<1.2f;
-            float h=reeds?rand(rng,.48f,.95f):rand(rng,.16f,.48f);
+            float h=reeds?rand(rng,.48f,.95f):rand(rng,.18f,.52f);
             float green=rand(rng,.31f,.51f);
             for(int j=0;j<(reeds?5:3);j++){
                 float a=rand(rng,0,TAU);
@@ -163,7 +163,7 @@ final class Vegetation {
     private static void blade(Mesh m,float x,float y,float z,float a,float h,float w,float g,boolean reed){
         y=Terrain.surface(x,z)-.035f;
         float patch=.5f+.5f*(float)Math.sin(x*.73f+z*.42f)*(float)Math.cos(z*.61f-x*.18f);
-        if(!reed){w*=.42f+.25f*patch;h*=.80f+.36f*patch;}
+        if(!reed){w*=.46f+.31f*patch;h*=.70f+.55f*patch;}
         m.wind(y,h,reed?.22f:.13f);
         float dx=(float)Math.cos(a),dz=(float)Math.sin(a);
         float curl=.72f+.48f*patch;float tx=x+dx*h*.47f*curl-dz*h*.085f*(patch-.5f),tz=z+dz*h*.47f*curl+dx*h*.085f*(patch-.5f),mx=x+dx*h*.13f,mz=z+dz*h*.13f,my=y+h*.60f;
@@ -274,7 +274,7 @@ final class Vegetation {
             float a=az+rand(r,-.45f,.45f), dx=(float)Math.cos(a),dz=(float)Math.sin(a),l=radius*rand(r,.13f,.23f),w=l*.46f;
             float k=rand(r,.85f,1.38f)*(u>0?1.08f:.90f);
             // UV packed in a reserved negative red range, preserving 28-byte stride.
-            float L=l*2.15f,W=w*(1.95f+.45f*(1-u*u)),tilt=(u*.66f+.24f)*L;
+            float L=l*(2.1f+.27f*(1-u*u)),W=w*(2.1f+.45f*(1-u*u)),tilt=(u*.66f+.24f)*L;
             float ax=px-dx*L+dz*W,az0=pz-dz*L-dx*W;
             float bx=px+dx*L+dz*W,bz=pz+dz*L-dx*W;
             float cx=px+dx*L-dz*W,cz=pz+dz*L+dx*W;
@@ -388,21 +388,21 @@ final class Vegetation {
     }
     // Connected irregular rings, tapered and curved, embedded at the base.
     private static void trunk(Mesh m,float x,float y,float z,float ex,float ey,float ez,float r0,float r1,int n,float r,float g,float b){
-        float[] t={0,.10f,.43f,.72f,1}, scale={1.22f,.92f,.72f,.47f,0};
+        float[] t={0,.085f,.39f,.71f,1}, scale={1.20f,.89f,.70f,.46f,0};
         float[][][] p=new float[t.length][n][3];
         float phase=(float)Math.sin(x*.33f+z*.57f)*3.14f;
         for(int j=0;j<t.length;j++)for(int i=0;i<n;i++){
             float u=t[j],a=i*TAU/n+phase;
             float rr=j==t.length-1?r1:r0*scale[j];
-            rr*=1+.09f*(float)Math.sin(a*3+phase)+.05f*(float)Math.cos(a*2-phase);
-            float bend=(float)Math.sin(u*3.14159f)*r0*.64f;
+            rr*=1+.075f*(float)Math.sin(a*3+phase)+.045f*(float)Math.cos(a*2-phase)+.045f*(1-u)*(float)Math.cos(a*4+phase);
+            float bend=(float)Math.sin(u*3.14159f)*r0*1.07f;
             p[j][i][0]=x+(ex-x)*u+bend*(float)Math.cos(phase)+rr*(float)Math.cos(a);
             p[j][i][1]=y+(ey-y)*u;
             p[j][i][2]=z+(ez-z)*u+bend*(float)Math.sin(phase)+rr*(float)Math.sin(a);
         }
         for(int j=0;j<t.length-1;j++)for(int i=0;i<n;i++){
             int k=(i+1)%n;float[] a=p[j][i],c=p[j][k],d=p[j+1][k],e=p[j+1][i];
-            float tone=.86f+.17f*(float)Math.cos(i*TAU/n+phase)+.035f*(float)Math.sin(i*2.5f);
+            float tone=.89f+.10f*(float)Math.cos(i*TAU/n+phase)+.045f*(float)Math.sin(i*2.5f);
             if(m.uvMaterials){float u=i/(float)n,v=(i+1)/(float)n;float t0=t[j],t1=t[j+1];
                 bark(m,a,u,t0);bark(m,c,v,t0);bark(m,d,v,t1);bark(m,a,u,t0);bark(m,d,v,t1);bark(m,e,u,t1);
             }else m.quad(a[0],a[1],a[2],c[0],c[1],c[2],d[0],d[1],d[2],e[0],e[1],e[2],r*tone,g*tone,b*tone);
