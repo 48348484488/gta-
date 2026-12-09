@@ -9,7 +9,7 @@ final class ValeReflection implements AutoCloseable {
     private final Texture color,depth;private final RenderTarget target;private final int entity;
     private final ValeLake lake;
     private final double[] model=new double[16],reflected=new double[16],projection=new double[16],clipped=new double[16];
-    private float last=-1,lastX,lastZ,lastYaw,lastPitch,lastY;
+    private float last=-1,lastX,lastZ,lastYaw,lastPitch,lastY,lastLevel;
     private boolean enabled;private int updates;private int maxHz=8;
     private final float[] projectRows=new float[12],visibilityRows=new float[12];
     private int offscreenSkips,budgetSkips;
@@ -54,12 +54,14 @@ final class ValeReflection implements AutoCloseable {
         if(Math.abs(blend-lastBlend)>.01f){lastBlend=blend;lake.setReflectionBlend(blend);}
     }
     void render(Renderer renderer,Camera source,View.FogOptions fog,float t,float x,float y,float z,float yaw,float pitch,boolean allowed,long submitted,float rain,double fps){
-        if(!supported||!allowed||!FilamentReflectionMath.visible(x,y,z,yaw)){invalidate();return;}
+        float level=lake.level();
+        if(!supported||!allowed||!FilamentReflectionMath.visible(x,y,z,yaw,level)){invalidate();return;}
+        if(last>=0&&Math.abs(level-lastLevel)>.02f)invalidate();
         float turn=(float)Math.abs(Math.IEEEremainder(yaw-lastYaw,2*Math.PI));
         boolean moving=Math.hypot(x-lastX,z-lastZ)>.025||Math.abs(y-lastY)>.025||turn>.006||Math.abs(pitch-lastPitch)>.006;
         if(last>=0&&!FilamentReflectionMath.captureDue(t-last,submitted-lastSubmitted,moving,rain,maxHz,fps)){budgetSkips++;return;}
         source.getModelMatrix(model);source.getCullingProjectionMatrix(projection);
-        if(!FilamentReflectionMath.lakeInFrustum(model,projection,visibilityRows)){
+        if(!FilamentReflectionMath.lakeInFrustum(model,projection,visibilityRows,level)){
             offscreenSkips++;
             if(inView)Log.i("ValeFilament","REFLECTION_OFFSCREEN skips="+offscreenSkips);
             inView=false;
@@ -67,8 +69,8 @@ final class ValeReflection implements AutoCloseable {
             return;
         }
         inView=true;
-        FilamentReflectionMath.mirror(model,reflected);
-        if(!FilamentReflectionMath.clip(reflected,projection,clipped)){invalidate();return;}
+        FilamentReflectionMath.mirror(model,reflected,level);
+        if(!FilamentReflectionMath.clip(reflected,projection,clipped,level)){invalidate();return;}
         camera.setModelMatrix(reflected);
         camera.setCustomProjection(clipped,projection,source.getNear(),source.getCullingFar());
         camera.setExposure(source.getAperture(),source.getShutterSpeed(),source.getSensitivity());
@@ -77,7 +79,7 @@ final class ValeReflection implements AutoCloseable {
         renderer.renderStandaloneView(view);
         FilamentReflectionMath.projectRows(reflected,projection,projectRows);
         lake.setReflectionProjection(projectRows);
-        last=t;lastSubmitted=submitted;lastX=x;lastY=y;lastZ=z;lastYaw=yaw;lastPitch=pitch;setEnabled(true);lastBlend=1;lake.setReflectionBlend(1);
+        last=t;lastLevel=level;lastSubmitted=submitted;lastX=x;lastY=y;lastZ=z;lastYaw=yaw;lastPitch=pitch;setEnabled(true);lastBlend=1;lake.setReflectionBlend(1);
         if(++updates==1||updates%20==0)Log.i("ValeFilament","REFLECTION_PASS size="+WIDTH+"x"+HEIGHT+" updates="+updates+" budgetSkips="+budgetSkips+" offscreenSkips="+offscreenSkips);
     }
     @Override public void close(){

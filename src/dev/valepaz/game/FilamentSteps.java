@@ -11,11 +11,12 @@ public final class FilamentSteps {
     public float pitchOffset(){return pitchOffset;}
     private static float clamp(float value,float bound){return Math.max(-bound,Math.min(bound,value));}
     public float pan(){return right?1f:-1f;}
-    public static int surface(float x,float z){
+    public static int surface(float x,float z){return surface(x,z,0);}
+    public static int surface(float x,float z,float waterLevel){
         float a=Math.abs(x+29),b=z-2;
         if((a<3.85f&&b>-2.82f&&b<5.2f)||(a<1.22f&&b>=5.2f&&b<6))return WOOD;
         float h=Terrain.surface(x,z);
-        if(h<0)return WATER;
+        if(h<waterLevel)return WATER;
         float dx=Terrain.surface(x+.3f,z)-Terrain.surface(x-.3f,z);
         float dz=Terrain.surface(x,z+.3f)-Terrain.surface(x,z-.3f);
         if(h>30||(h>8&&Math.hypot(dx,dz)/.6f>.85f)||Waterfall.ridge(x,z)>1.4f)return STONE;

@@ -195,6 +195,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
             audio.environment(rain,day,wind,px,pz,yaw,inside,walk.doorOpen(),birdPan,birdGain);
             if(fauna!=null){fauna.frogCalls(px,pz,frogAudioPose);for(int j=0;j<4;j++){int fa=j*5,k=j*3;float dx=frogAudioPose[fa]-px,dz=frogAudioPose[fa+1]-pz;frogAudioControls[k]=frogAudioPose[fa+2]*dev.valepaz.game.FilamentAcoustics.gain(dx*dx+dz*dz,8);frogAudioControls[k+1]=dev.valepaz.game.FilamentAcoustics.pan(px,pz,frogAudioPose[fa],frogAudioPose[fa+1],yaw);frogAudioControls[k+2]=frogAudioPose[fa+3];}audio.frogs(frogAudioControls);}
         }
+        if(lake!=null&&fauna!=null){lake.setLevel(fauna.lakeLevel());walk.setWaterLevel(lake.level());}
         if(lake!=null){lake.setWaterSteps(waterSteps.sample(seconds,waterImpulses),waterImpulses);lake.update(seconds,wind,day,rain,x,y,z,(float)eye[0],(float)eye[1],(float)eye[2]);}
         if(puddles!=null)puddles.update(seconds,day,rain,(float)eye[0],(float)eye[1],(float)eye[2]);
         return wind;
@@ -435,9 +436,9 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
             walk.update(forward,strafe,yaw,dt);
             float d=(float)Math.hypot(walk.x()-oldX,walk.z()-oldZ);
             if(steps.advance(d,dt,walk.travelGrade())){
-                int surface=FilamentSteps.surface(walk.x(),walk.z());
+                int surface=FilamentSteps.surface(walk.x(),walk.z(),walk.waterLevel());
                 float speed=FilamentSteps.moving(d,Math.min(.1f,dt));
-                float depth=surface==FilamentSteps.WATER?dev.valepaz.game.FilamentLakeDepth.depth(walk.x(),walk.z()):0;
+                float depth=surface==FilamentSteps.WATER?dev.valepaz.game.FilamentLakeDepth.depth(walk.x(),walk.z(),walk.waterLevel()):0;
                 if(surface==FilamentSteps.WATER)waterSteps.step(walk.x(),walk.z(),(now-start)/1000f,depth,speed);
                 float strength=dev.valepaz.game.FilamentWaterSteps.depthFactor(depth);
                 if(audio!=null)audio.footstep(surface,steps.pan(),(.4f+.6f*speed)*(surface==FilamentSteps.WATER?.65f+.35f*strength:1),strength);

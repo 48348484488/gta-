@@ -14,6 +14,10 @@ final class ValeLake implements AutoCloseable {
     private final IndexBuffer indices;
     private final int entity;
     private final Texture fallbackReflection,depthMap;
+    private float level;
+    private final float[] levelTransform={1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1};
+    float level(){return level;}
+    void setLevel(float next){if(Math.abs(next-level)<.001f)return;level=next;levelTransform[13]=next;engine.getTransformManager().setTransform(engine.getTransformManager().getInstance(entity),levelTransform);instance.setParameter("waterLevel",next);}
     ValeLake(Engine engine,Scene scene,ByteBuffer payload){
         this.engine=engine;this.scene=scene;
         material=new Material.Builder().payload(payload,payload.remaining()).build(engine);
@@ -42,6 +46,7 @@ final class ValeLake implements AutoCloseable {
             .material(0,instance).geometry(0,RenderableManager.PrimitiveType.TRIANGLES,vertices,indices,0,6)
             .castShadows(false).receiveShadows(false).build(engine,entity);
         engine.getRenderableManager().setLayerMask(engine.getRenderableManager().getInstance(entity),255,2);
+        instance.setParameter("waterLevel",0f);
         setSunVisibility(new float[]{1,1,1,1});
         setWaterSteps(0,new float[12]);
         update(12,.35f,1,0,.45f,.8f,.35f,-26,4.22f,29);

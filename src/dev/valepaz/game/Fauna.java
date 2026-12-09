@@ -20,6 +20,8 @@ public final class Fauna {
     private float calendarDays,waterReserve=.82f,temperature=24,heatStress;
     public float calendarDays(){return calendarDays;}
     public float waterReserve(){return waterReserve;}
+    public static float levelForReserve(float reserve){return -.48f*clamp((.82f-reserve)/.60f);}
+    public float lakeLevel(){return levelForReserve(waterReserve);}
     public float temperature(){return temperature;}
     /** Fictional warm rural climate with a smooth wet/dry seasonal cycle. */
     public static float seasonalWetness(float days){return .5f+.5f*cos((days-60)*.017214206f);}
@@ -364,7 +366,7 @@ public final class Fauna {
         float dx=p.goalX-p.x,dz=p.goalZ-p.z,len=(float)Math.hypot(dx,dz);
         p.activity=0;if(len<.06f||speed<=0||dt<=0)return len;
         float d=Math.min(len,dt*speed*p.pace),nx=p.x+dx/len*d,nz=p.z+dz/len*d;
-        if((dry&&!safe(nx,nz))||(wet&&Terrain.surface(nx,nz)>-.38f)){p.decision=0;return len;}
+        if((dry&&!safe(nx,nz))||(wet&&Terrain.surface(nx,nz)>lakeLevel()-.38f&&Terrain.surface(nx,nz)>=Terrain.surface(p.x,p.z))){p.decision=0;return len;}
         p.x=nx;p.z=nz;float goal=heading(dx,dz),turn=goal-p.yaw;
         turn=(float)Math.atan2(sin(turn),cos(turn));p.yaw+=Math.max(-dt*5,Math.min(dt*5,turn));
         p.activity=clamp(speed/1.4f);p.phase+=d*8;return len;
@@ -419,13 +421,14 @@ public final class Fauna {
                     for(int j=FISH_START;j<FROG_START;j++){Pose q=poses[j];if(q==p||!q.alive)continue;float d=(float)Math.hypot(q.x-p.x,q.z-p.z);if(d<4&&d>.35f){ax+=q.x;az+=q.z;n++;}}
                     float cx=n>0?p.x+(ax/n-p.x)*p.sociability:p.x,cz=n>0?p.z+(az/n-p.z)*p.sociability:p.z;
                     chooseGoal(p,cx,cz,1.4f+random(p)*2,2+random(p)*5);
-                    if(Terrain.surface(p.goalX,p.goalZ)>-.45f){p.goalX=p.homeX;p.goalZ=p.homeZ;}
+                    if(Terrain.surface(p.goalX,p.goalZ)>lakeLevel()-.45f){p.goalX=p.homeX;p.goalZ=p.homeZ;}
+                    if(Terrain.surface(p.x,p.z)>lakeLevel()-.45f){p.goalX=10;p.goalZ=-13;}
                     p.behavior=p.hunger>.4f?FEED:ROAM;
                 }
                 Pose hunter=poses[HERON_START];float threat=(float)Math.hypot(p.x-hunter.x,p.z-hunter.z);
                 if(hunter.visible&&hunter.behavior==HUNT&&threat<1.8f){float dx=p.x-hunter.x,dz=p.z-hunter.z,d=Math.max(.01f,threat);p.goalX=p.x+dx/d*2;p.goalZ=p.z+dz/d*2;p.behavior=FLEE;p.decision=2;}
                 move(p,dt,p.behavior==FLEE?1.25f:p.behavior==FEED?.48f:.65f,false,true);
-                float floor=Terrain.surface(p.x,p.z);p.y=Math.min(-.17f,Math.max(floor+.12f,-.28f-.15f*p.boldness));
+                float floor=Terrain.surface(p.x,p.z),level=lakeLevel();p.y=Math.min(level-.17f,Math.max(floor+.12f,level-.28f-.15f*p.boldness));
                 p.visible=floor<p.y-.09f;p.phase+=dt*7;
             }else{
                 int j=i-FROG_START;if(!p.alive){p.visible=false;continue;}p.visible=(rain>.2f||day<.6f)&&(temperature<32||rain>.25f);
@@ -485,7 +488,7 @@ public final class Fauna {
             p.goalX=q.x;p.goalZ=q.z;
             // Wading only in shallows; a deep-water fish is not accessible.
             float dx=q.x-p.x,dz=q.z-p.z,d=(float)Math.hypot(dx,dz);
-            if(d>.05f&&Terrain.surface(p.x+dx/d*.25f,p.z+dz/d*.25f)<-.20f){p.target=-1;p.behavior=REST;p.decision=5;return;}
+            if(d>.05f&&Terrain.surface(p.x+dx/d*.25f,p.z+dz/d*.25f)<lakeLevel()-.20f){p.target=-1;p.behavior=REST;p.decision=5;return;}
             move(p,dt,.45f,false,false);
         }else if(p.behavior==ROAM)move(p,dt,.45f,true,false);
         p.y=Terrain.surface(p.x,p.z)+.025f;
@@ -601,9 +604,9 @@ public final class Fauna {
                 float a=k*1.0472f,wx=frogX[j]+.35f*cos(a),wz=frogZ[j]+.35f*sin(a);
                 // Use the nearest shallow water in the direction of the lake centre.
                 float dx=10-wx,dz=-13-wz,d=(float)Math.hypot(dx,dz);
-                for(int q=0;q<12&&Terrain.surface(wx,wz)>-.12f;q++){wx+=dx/d*.25f;wz+=dz/d*.25f;}
-                if(Terrain.surface(wx,wz)>-.12f||mesh.size()+90>MAX_VERTICES)continue;
-                ox=wx;oz=wz;oy=-.065f;modelScale=1;
+                for(int q=0;q<12&&Terrain.surface(wx,wz)>lakeLevel()-.12f;q++){wx+=dx/d*.25f;wz+=dz/d*.25f;}
+                if(Terrain.surface(wx,wz)>lakeLevel()-.12f||mesh.size()+90>MAX_VERTICES)continue;
+                ox=wx;oz=wz;oy=lakeLevel()-.065f;modelScale=1;
                 ell(0,0,0,.025f,.014f,.027f,5,2,.17f,.19f,.12f);
                 if(spawnAge[j]>5)tri(-.012f,0,-.012f,.012f,0,-.012f,.018f*sin(spawnAge[j]+k),0,-.09f,.20f,.25f,.13f);
             }

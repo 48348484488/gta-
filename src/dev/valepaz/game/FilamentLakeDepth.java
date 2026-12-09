@@ -5,7 +5,8 @@ public final class FilamentLakeDepth {
     public static final int WIDTH=256,HEIGHT=256;
     public static final float MAX_DEPTH=8f;
     private FilamentLakeDepth(){}
-    public static float depth(float x,float z){return Math.max(0,Math.min(MAX_DEPTH,-Terrain.surface(x,z)));}
+    public static float depth(float x,float z){return depth(x,z,0);}
+    public static float depth(float x,float z,float level){return Math.max(0,Math.min(MAX_DEPTH,level-Terrain.surface(x,z)));}
     public static float x(int column){return -19+58*(column+.5f)/WIDTH;}
     public static float z(int row){return -32+38*(row+.5f)/HEIGHT;}
     public static int encode(float d){return Math.round(255*Math.max(0,Math.min(MAX_DEPTH,d))/MAX_DEPTH);}

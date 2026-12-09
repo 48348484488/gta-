@@ -36,6 +36,14 @@ public final class CheckFilamentReflection {
         check(FilamentReflectionMath.captureDue(.3f,18,true,0,4,60),"clear moving capture");
         check(!FilamentReflectionMath.captureDue(.7f,12,true,0,4,32),"slow frame budget");
         check(FilamentReflectionMath.captureDue(.7f,20,true,0,4,32),"slow frame refresh");
+        float level=-.4f;
+        FilamentReflectionMath.mirror(model,reflected,level);
+        check(Math.abs(reflected[13]-(-4+2*level))<1e-6,"lowered mirror");
+        check(FilamentReflectionMath.clip(reflected,p,clipped,level),"lowered oblique clip");
+        eyeY=reflected[13]-level-.02;
+        clipZ=clipped[6]*eyeY+clipped[10]*eyeZ+clipped[14];
+        check(Math.abs(clipZ+clipW)<1e-7,"lowered water plane");
+        System.out.println("DYNAMIC_REFLECTION PASS displaced mirror and clip plane");
         System.out.println("Reflection math PASS: mirror, oblique water plane, projective UV, translation fade, frustum and capture budget");
     }
 }

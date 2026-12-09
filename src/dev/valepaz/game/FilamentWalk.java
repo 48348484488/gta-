@@ -3,7 +3,9 @@ package dev.valepaz.game;
 /** Shares original terrain, cabin geometry and walking constraints with the Filament lab. */
 public final class FilamentWalk {
     public static final float SPEED=1.40f, EYE_HEIGHT=1.70f;
-    private float x,z,vx,vz,eye,standX,standZ,travelGrade;
+    private float x,z,vx,vz,eye,standX,standZ,travelGrade,waterLevel;
+    public void setWaterLevel(float level){if(Float.isFinite(level))waterLevel=Math.max(-.48f,Math.min(0,level));}
+    public float waterLevel(){return waterLevel;}
     public float travelGrade(){return travelGrade;}
     private boolean seated;
     public boolean seated(){return seated;}
@@ -72,10 +74,13 @@ public final class FilamentWalk {
         return allowedAt(x,z,nx,nz,1f);
     }
     public static boolean allowedAt(float x,float z,float nx,float nz,float door){
+        return allowedAt(x,z,nx,nz,door,0);
+    }
+    public static boolean allowedAt(float x,float z,float nx,float nz,float door,float waterLevel){
         if(!Cabin.walkable(nx,nz,door))return false;
         if(Math.hypot(nx+31.39f,nz-6.12f)<.42f)return false;
         float next=Terrain.surface(nx,nz);
-        return next>=-.32f||next>Terrain.surface(x,z);
+        return next>=waterLevel-.32f||next>Terrain.surface(x,z);
     }
     public void stop(){vx=vz=travelGrade=0;}
     public float speed(){return (float)Math.hypot(vx,vz);}
@@ -109,7 +114,7 @@ public final class FilamentWalk {
             // Ignore slopes across cabin walls while standing on timber flooring.
             float h=walkingHeight(x,z);
             float grade=onTimber(x,z)?0:(walkingHeight(x+ux*.45f,z+uz*.45f)-h)/.45f;
-            float depth=onTimber(x,z)?0:Math.max(0,-h);
+            float depth=onTimber(x,z)?0:Math.max(0,waterLevel-h);
             speed=surfaceSpeed(grade,depth);
         }
         float tx=dx*speed,tz=dz*speed;
@@ -123,8 +128,8 @@ public final class FilamentWalk {
         for(int i=0;i<steps;i++){
             float nx=Math.max(-126,Math.min(126,x+vx*dt/steps));
             float nz=Math.max(-126,Math.min(126,z+vz*dt/steps));
-            if(allowedAt(x,z,nx,z,doorOpen)&&environmentAllows(x,z,nx,z))x=nx;else vx=0;
-            if(allowedAt(x,z,x,nz,doorOpen)&&environmentAllows(x,z,x,nz))z=nz;else vz=0;
+            if(allowedAt(x,z,nx,z,doorOpen,waterLevel)&&environmentAllows(x,z,nx,z))x=nx;else vx=0;
+            if(allowedAt(x,z,x,nz,doorOpen,waterLevel)&&environmentAllows(x,z,x,nz))z=nz;else vz=0;
         }
         float moved=(float)Math.hypot(x-oldX,z-oldZ);
         travelGrade=moved>.0001f?(walkingHeight(x,z)-walkingHeight(oldX,oldZ))/moved:0;

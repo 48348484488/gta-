@@ -8,6 +8,7 @@ material {
     requires : [ uv0 ],
     parameters : [
         { type : float, name : phase },
+        { type : float, name : waterLevel },
         { type : float, name : wind },
         { type : float, name : waterStepsActive },
         { type : float4, name : waterStep0 },
@@ -67,12 +68,13 @@ fragment {
             slope+=waves.xy;stepSplash=clamp(waves.z,0.,1.);
         }
         vec3 n=normalize(vec3(-slope.x,1.,-slope.y));
-        vec3 v=normalize(materialParams.eye-vec3(p.x,0.,p.y));
+        vec3 v=normalize(materialParams.eye-vec3(p.x,materialParams.waterLevel,p.y));
         vec3 r=reflect(-v,n);
         float m=1.-clamp(dot(n,v),0.,1.),m2=m*m;
         float f=.035+.965*m2*m2*m;
         // One static bathymetry lookup, in the same coordinates as the terrain.
-        float depth=texture(materialParams_depthMap,getUV0()).r*8.;
+        float depth=texture(materialParams_depthMap,getUV0()).r*8.+materialParams.waterLevel;
+        if(depth<=.005){material.baseColor=vec4(0.);return;}
         float path=depth/max(.32,clamp(dot(n,v),0.,1.));
         float attenuation=path*(.47+.36*materialParams.rain);
         float transmit=1./(1.+attenuation+.48*attenuation*attenuation);
@@ -94,7 +96,7 @@ fragment {
         // Legacy palette is approximated in linear space; transparent output is premultiplied.
         vec3 linearColor=max(color,vec3(0.));linearColor=linearColor*linearColor*(.82+.18*linearColor);
         if(materialParams.reflectionEnabled>.01){
-            vec4 point=vec4(p.x,0.,p.y,1.);
+            vec4 point=vec4(p.x,materialParams.waterLevel,p.y,1.);
             float w=dot(materialParams.reflectionRowW,point);
             if(w>.01){
                 vec2 uv=vec2(dot(materialParams.reflectionRowX,point),dot(materialParams.reflectionRowY,point))/w*.5+.5;

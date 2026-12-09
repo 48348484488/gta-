@@ -4,12 +4,18 @@ package dev.valepaz.game;
 public final class FilamentReflectionMath {
     private FilamentReflectionMath(){}
     public static void mirror(double[] source,double[] out){
-        for(int i=0;i<16;i++)out[i]=source[i]*(i%4==1?-1:1);
+        mirror(source,out,0);
+    }
+    public static void mirror(double[] source,double[] out,float level){
+        for(int i=0;i<16;i++)out[i]=source[i]*(i%4==1?-1:1);out[13]+=2*level;
     }
     public static boolean clip(double[] model,double[] projection,double[] out){
+        return clip(model,projection,out,0);
+    }
+    public static boolean clip(double[] model,double[] projection,double[] out,float level){
         // Perspective matrices produced by Filament Camera.setProjection.
         if(Math.abs(projection[0])<1e-9||Math.abs(projection[5])<1e-9||Math.abs(projection[14])<1e-9)return false;
-        double a=model[1],b=model[5],c=model[9],d=model[13]-.02;
+        double a=model[1],b=model[5],c=model[9],d=model[13]-level-.02;
         double qx=(Math.copySign(1,a)+projection[8])/projection[0];
         double qy=(Math.copySign(1,b)+projection[9])/projection[5];
         double qz=-1,qw=(1+projection[10])/projection[14];
@@ -43,13 +49,16 @@ public final class FilamentReflectionMath {
      * The rectangle contains the complete lake mesh; no visible water is rejected.
      */
     public static boolean lakeInFrustum(double[] model,double[] projection,float[] rows){
+        return lakeInFrustum(model,projection,rows,0);
+    }
+    public static boolean lakeInFrustum(double[] model,double[] projection,float[] rows,float level){
         projectRows(model,projection,rows);
         int outside=31;
         for(int i=0;i<4;i++){
             float x=(i&1)==0?-19:39,z=(i&2)==0?-32:6;
-            float cx=rows[0]*x+rows[2]*z+rows[3];
-            float cy=rows[4]*x+rows[6]*z+rows[7];
-            float w=rows[8]*x+rows[10]*z+rows[11];
+            float cx=rows[0]*x+rows[1]*level+rows[2]*z+rows[3];
+            float cy=rows[4]*x+rows[5]*level+rows[6]*z+rows[7];
+            float w=rows[8]*x+rows[9]*level+rows[10]*z+rows[11];
             int mask=0;
             // Small safety margin for animated surface and numerical precision.
             if(cx < -w*1.04f)mask|=1;
@@ -71,7 +80,10 @@ public final class FilamentReflectionMath {
         return frames>=gap&&elapsed>=1f/rate;
     }
     public static boolean visible(float x,float y,float z,float yaw){
-        if(y<=.15f)return false;
+        return visible(x,y,z,yaw,0);
+    }
+    public static boolean visible(float x,float y,float z,float yaw,float level){
+        if(y<=level+.15f)return false;
         double dx=10-x,dz=-13-z,d=Math.hypot(dx,dz);
         return d<85&&(d<32||(dx*Math.sin(yaw)-dz*Math.cos(yaw))/d>-.12);
     }
