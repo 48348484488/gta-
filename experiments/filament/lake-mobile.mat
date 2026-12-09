@@ -9,6 +9,10 @@ material {
     parameters : [
         { type : float, name : phase },
         { type : float, name : wind },
+        { type : float, name : waterStepsActive },
+        { type : float4, name : waterStep0 },
+        { type : float4, name : waterStep1 },
+        { type : float4, name : waterStep2 },
         { type : float3, name : eye },
         { type : float, name : daylight },
         { type : float, name : rain },
@@ -23,6 +27,18 @@ material {
     ]
 }
 fragment {
+    vec3 footWave(vec2 p,vec4 event){
+        if(event.w<=0.)return vec3(0.);
+        vec2 q=p-event.xy;
+        float d=length(q),age=event.z;
+        float radius=.08+age*.78;
+        float fade=max(0.,1.-age/1.65)*event.w;
+        float ring=1.-smoothstep(.025,.095,abs(d-radius));
+        float inner=1.-smoothstep(.03,.16,abs(d-radius*.63));
+        float slope=(ring-inner*.55)*fade*.09;
+        float splash=(1.-smoothstep(.05,.27,d))*max(0.,1.-age/.26)*event.w;
+        return vec3(q/max(.03,d)*slope,splash);
+    }
     void material(inout MaterialInputs material) {
         prepareMaterial(material);
         vec2 p=getUV0()*vec2(58.,38.)+vec2(-19.,-32.);
@@ -44,6 +60,11 @@ fragment {
                 float wave=ring*(1.-age)*smoothstep(0.,.08,age);
                 slope+=delta*(.11*wave*nearFade*materialParams.rain);
             }
+        }
+        float stepSplash=0.;
+        if(materialParams.waterStepsActive>.5&&length(p-materialParams.eye.xz)<5.){
+            vec3 waves=footWave(p,materialParams.waterStep0)+footWave(p,materialParams.waterStep1)+footWave(p,materialParams.waterStep2);
+            slope+=waves.xy;stepSplash=clamp(waves.z,0.,1.);
         }
         vec3 n=normalize(vec3(-slope.x,1.,-slope.y));
         vec3 v=normalize(materialParams.eye-vec3(p.x,0.,p.y));
@@ -101,6 +122,8 @@ fragment {
             linearColor=mix(linearColor,foamColor,foam);
             opacity=max(opacity,foam*.92);
         }
+        linearColor=mix(linearColor,vec3(.32,.42,.43)*(.12+.88*materialParams.daylight),stepSplash*.45);
+        opacity=max(opacity,stepSplash*.5);
         material.baseColor=vec4(linearColor*opacity,opacity);
     }
 }

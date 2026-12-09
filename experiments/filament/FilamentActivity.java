@@ -103,6 +103,8 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
     private float yaw=.24f,pitch=-.105f,lastX,lastY;
     private final FilamentWalk walk=new FilamentWalk();
     private final FilamentSteps steps=new FilamentSteps();
+    private final dev.valepaz.game.FilamentWaterSteps waterSteps=new dev.valepaz.game.FilamentWaterSteps();
+    private final float[] waterImpulses=new float[12];
     private Ambience audio;
     private int walkPointer=-1,lookPointer=-1;
     private float stickX,stickY,forward,strafe,gestureStartX,gestureStartZ;
@@ -114,7 +116,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
         double[][] poses={{-26,4.22,29,.24,-.105},{-29.8,3.82,8.3,.12,-.24},{-29.35,3.97,4.05,-.30,-.20},{-14,3.45,6,1.02,-.40},{-29.05,4,6.2,0,-.15},{-30.6,4,6.12,-Math.PI/2,-.20}};
         double[] p=poses[pose];
         eye[0]=p[0];eye[1]=p[1];eye[2]=p[2];yaw=(float)p[3];pitch=(float)p[4];
-        walk.reset((float)eye[0],(float)eye[2],(float)eye[1]);walking=false;steps.reset();
+        walk.reset((float)eye[0],(float)eye[2],(float)eye[1]);walking=false;steps.reset();waterSteps.reset();
     }
     private static float smooth(float a,float b,float x){
         float t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);
@@ -168,7 +170,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
         if(audio!=null)audio.environment(rain,day,wind,(float)eye[0],(float)eye[2]);
         if(rainEffect!=null)rainEffect.update((float)eye[0],(float)eye[1],(float)eye[2],yaw,seconds,wind,rain);
         if(fauna!=null)fauna.update(seconds,day,rain,(float)eye[0],(float)eye[2]);
-        if(lake!=null)lake.update(seconds,wind,day,rain,x,y,z,(float)eye[0],(float)eye[1],(float)eye[2]);
+        if(lake!=null){lake.setWaterSteps(waterSteps.sample(seconds,waterImpulses),waterImpulses);lake.update(seconds,wind,day,rain,x,y,z,(float)eye[0],(float)eye[1],(float)eye[2]);}
         if(puddles!=null)puddles.update(seconds,day,rain,(float)eye[0],(float)eye[1],(float)eye[2]);
         return wind;
     }
@@ -401,7 +403,14 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
             float oldX=walk.x(),oldZ=walk.z();
             walk.update(forward,strafe,yaw,dt);
             float d=(float)Math.hypot(walk.x()-oldX,walk.z()-oldZ);
-            if(steps.advance(d,dt)&&audio!=null)audio.footstep(FilamentSteps.surface(walk.x(),walk.z()),steps.pan(),.4f+.6f*FilamentSteps.moving(d,Math.min(.1f,dt)));
+            if(steps.advance(d,dt)){
+                int surface=FilamentSteps.surface(walk.x(),walk.z());
+                float speed=FilamentSteps.moving(d,Math.min(.1f,dt));
+                float depth=surface==FilamentSteps.WATER?dev.valepaz.game.FilamentLakeDepth.depth(walk.x(),walk.z()):0;
+                if(surface==FilamentSteps.WATER)waterSteps.step(walk.x(),walk.z(),(now-start)/1000f,depth,speed);
+                float strength=dev.valepaz.game.FilamentWaterSteps.depthFactor(depth);
+                if(audio!=null)audio.footstep(surface,steps.pan(),(.4f+.6f*speed)*(surface==FilamentSteps.WATER?.65f+.35f*strength:1),strength);
+            }
             eye[0]=walk.x();eye[1]=walk.eye()+steps.bob();eye[2]=walk.z();
         }
         float seconds=(now-start)/1000f;

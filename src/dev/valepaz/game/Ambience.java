@@ -20,14 +20,16 @@ public final class Ambience {
     static final int STEP_EARTH=1,STEP_WOOD=2,STEP_STONE=3,STEP_WATER=4,STEP_GRASS=5;
     // Single-slot mailbox: do not queue stale steps if audio falls behind.
     private int pendingStep;
-    private float pendingPan,pendingGain;
+    private float pendingPan,pendingGain,pendingDepth;
 
-    public void footstep(int surface,float pan,float gain) {
+    public void footstep(int surface,float pan,float gain){footstep(surface,pan,gain,.5f);}
+    public void footstep(int surface,float pan,float gain,float depth) {
         synchronized(lock) {
             if(!playing)return;
             pendingStep=surface;
             pendingPan=Math.max(-1f,Math.min(1f,pan));
             pendingGain=Math.max(0f,Math.min(1f,gain));
+            pendingDepth=Math.max(0f,Math.min(1f,depth));
         }
     }
 
@@ -109,7 +111,7 @@ public final class Ambience {
                 track.play();
                 while (playing) {
                     synchronized(lock){
-                        if(pendingStep!=0){sound.triggerStep(pendingStep,pendingPan,pendingGain);pendingStep=0;}
+                        if(pendingStep!=0){sound.triggerStep(pendingStep,pendingPan,pendingGain,pendingDepth);pendingStep=0;}
                     }
                     sound.render(samples,rain,daylight,wind,lakeVolume,fallVolume);
                     int offset = 0;
@@ -147,10 +149,10 @@ public final class Ambience {
         private int stepType;
         private double stepAge,stepLength,stepPan,stepGain,stepPitch,stepPhase,stepLow,stepHigh;
 
-        private void triggerStep(int type,float pan,float gain){
+        private void triggerStep(int type,float pan,float gain,float depth){
             stepType=type;stepAge=0;stepPan=pan*.28;stepGain=gain*(.88+.12*noise());
             stepPitch=1+.12*noise();stepPhase=stepLow=stepHigh=0;
-            stepLength=type==STEP_WATER?.31:type==STEP_GRASS?.22:.18;
+            stepLength=type==STEP_WATER?.19+.22*depth:type==STEP_GRASS?.22:.18;
         }
         // Procedural heel impact plus material-specific transient and toe release.
         private double stepSample(double dt){
