@@ -17,6 +17,19 @@ public final class Ambience {
     private boolean foreground;
     private boolean muted;
     private Thread worker;
+    static final int STEP_EARTH=1,STEP_WOOD=2,STEP_STONE=3,STEP_WATER=4,STEP_GRASS=5;
+    // Single-slot mailbox: do not queue stale steps if audio falls behind.
+    private int pendingStep;
+    private float pendingPan,pendingGain;
+
+    void footstep(int surface,float pan,float gain) {
+        synchronized(lock) {
+            if(!playing)return;
+            pendingStep=surface;
+            pendingPan=Math.max(-1f,Math.min(1f,pan));
+            pendingGain=Math.max(0f,Math.min(1f,gain));
+        }
+    }
 
     public Ambience(Context context) {}
 
@@ -47,12 +60,14 @@ public final class Ambience {
         synchronized (lock) {
             closed = true;
             playing = false;
+            pendingStep=0;
             lock.notifyAll();
         }
     }
 
     private void apply() {
         playing = foreground && !muted && !closed;
+        if(!playing)pendingStep=0;
         if (playing && worker == null) {
             worker = new Thread(this::run, "Vale-Ambience");
             worker.setDaemon(true);
@@ -89,8 +104,13 @@ public final class Ambience {
                     throw new IllegalStateException("AudioTrack not initialized");
                 }
                 sound.fade = 0;
+                sound.stepAge=sound.stepLength;
+                synchronized(lock){pendingStep=0;}
                 track.play();
                 while (playing) {
+                    synchronized(lock){
+                        if(pendingStep!=0){sound.triggerStep(pendingStep,pendingPan,pendingGain);pendingStep=0;}
+                    }
                     sound.render(samples,rain,daylight,wind,lakeVolume,fallVolume);
                     int offset = 0;
                     while (offset < samples.length && playing) {
@@ -124,6 +144,39 @@ public final class Ambience {
         private double nextBird = 2.4, birdTime, birdDuration, birdFreq, birdPan, phase;
         private int notes;
         double fade;
+        private int stepType;
+        private double stepAge,stepLength,stepPan,stepGain,stepPitch,stepPhase,stepLow,stepHigh;
+
+        private void triggerStep(int type,float pan,float gain){
+            stepType=type;stepAge=0;stepPan=pan*.28;stepGain=gain*(.88+.12*noise());
+            stepPitch=1+.12*noise();stepPhase=stepLow=stepHigh=0;
+            stepLength=type==STEP_WATER?.31:type==STEP_GRASS?.22:.18;
+        }
+        // Procedural heel impact plus material-specific transient and toe release.
+        private double stepSample(double dt){
+            if(stepAge>=stepLength)return 0;
+            stepAge+=dt;
+            double t=stepAge,q=t/stepLength;
+            double n=noise();
+            stepLow+=.075*(n-stepLow);stepHigh+=.48*(n-stepHigh);
+            double grit=stepHigh-stepLow, hiss=n-stepHigh;
+            double onset=Math.min(1,t/.004), tail=Math.max(0,1-q);
+            double heel=onset*Math.exp(-t*35), toe=Math.exp(-Math.pow((q-.62)*8,2))*tail;
+            double freq=stepType==STEP_WOOD?112:stepType==STEP_STONE?178:78;
+            stepPhase+=TAU*freq*stepPitch*(1-.28*q)*dt;
+            double impact=Math.sin(stepPhase), sample;
+            switch(stepType){
+                case STEP_WOOD: sample=heel*(.14*impact+.055*grit)+toe*.025*hiss;break;
+                case STEP_STONE: sample=heel*(.07*impact+.17*grit+.055*hiss)+toe*.04*grit;break;
+                case STEP_WATER: sample=heel*(.07*stepLow+.12*grit)+tail*tail*(.10*hiss+.04*grit)+toe*.075*hiss;break;
+                case STEP_GRASS: sample=heel*(.055*impact+.07*grit)+tail*tail*.075*hiss+toe*.045*grit;break;
+                default: sample=heel*(.085*impact+.12*grit)+toe*(.07*grit+.024*hiss);
+            }
+            return sample*stepGain*onset*tail;
+        }
+        private static short pcm(double value){
+            return (short)Math.round(32767*Math.max(-1,Math.min(1,value)));
+        }
 
         private double noise() {
             seed ^= seed << 13;
@@ -191,10 +244,11 @@ public final class Ambience {
                     }
                 }
                 bird*=day*(1-rain*.9);ripple*=lake;double rainL=rain*.065*(b-near),rainR=rain*.065*(c-far);double cricket=(1-day)*(1-rain)*.012*Math.sin(clockSeconds*TAU*4100)*Math.pow(Math.max(0,Math.sin(clockSeconds*7.4)),8);
-                out[i] = (short) (32767 * fade * (air + rainL + cricket + grass * near + ripple * (.82 * near + .17 * far)
-                        + bird * (.75 - .35 * birdPan)));
-                out[i + 1] = (short) (32767 * fade * (air + rainR + cricket + grass * far + ripple * (.56 * far + .28 * near)
-                        + bird * (.75 + .35 * birdPan)));
+                double step=stepSample(dt);
+                out[i] = pcm(fade * (air + rainL + cricket + grass * near + ripple * (.82 * near + .17 * far)
+                        + bird * (.75 - .35 * birdPan) + step*(1-stepPan)));
+                out[i + 1] = pcm(fade * (air + rainR + cricket + grass * far + ripple * (.56 * far + .28 * near)
+                        + bird * (.75 + .35 * birdPan) + step*(1+stepPan)));
             }
         }
     }
