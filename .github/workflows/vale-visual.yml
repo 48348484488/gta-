@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: a69b32725c1ae563c7a53f9348a75301713f5852
+          ref: 33539a4e85a78e6b48547ae4a52b3aaaaecd1b23
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -69,8 +69,9 @@ jobs:
           EGL_PLATFORM: surfaceless
         run: |
           set -euo pipefail
+          "$(dirname "$FILAMENT_VIEWER")/matc" -p desktop -a opengl -o build/filament/lake.filamat experiments/filament/lake.mat
           cd build/filament
-          xvfb-run -a -s "-screen 0 1280x720x24" timeout 300 ./capture_world vale.glb 2>&1 | tee capture.log
+          xvfb-run -a -s "-screen 0 1280x720x24" timeout 300 ./capture_world vale.glb lake.filamat 2>&1 | tee capture.log
           /usr/bin/python3 - <<'PY'
           from PIL import Image,ImageDraw
           import numpy as np
@@ -93,11 +94,21 @@ jobs:
           top=a[:a.shape[0]//8];bottom=a[-a.shape[0]//8:]
           assert (top[:,:,2]-top[:,:,1]).mean()>(bottom[:,:,2]-bottom[:,:,1]).mean()+5,'Vertical readback orientation regression'
           canvas.save('comparacao-primeira-pessoa.png')
+          frames=[Image.open('lake-'+name+'.ppm').convert('RGB') for name in ('disabled','t0','t1')]
+          arrays=[np.asarray(im,dtype=np.int16) for im in frames]
+          coverage=np.count_nonzero(np.any(abs(arrays[0]-arrays[1])>3,axis=-1))
+          motion=np.count_nonzero(np.any(abs(arrays[1]-arrays[2])>2,axis=-1))
+          print('Lake visible pixels',coverage,'animated pixels',motion)
+          assert coverage>1000 and motion>100,'Lake not visible or not animated'
+          panel=Image.new('RGB',(1120,3*345),(20,22,24));d=ImageDraw.Draw(panel)
+          for i,(name,im) in enumerate(zip(('Sem agua','Agua t=12','Agua t=12.7'),frames)):
+              top=i*345;d.text((10,top+6),name,fill='white');panel.paste(im.resize((560,315)),(280,top+25))
+          panel.save('comparacao-agua.png')
           PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: vale-filament-material-light-v3
+          name: vale-filament-lake-v1
           path: |
             build/filament/
 
