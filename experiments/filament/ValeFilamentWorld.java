@@ -10,12 +10,13 @@ import java.nio.ByteBuffer;
 /** Isolated static-world prototype. Caller owns Engine, Scene and GL lifecycle. */
 public final class ValeFilamentWorld implements AutoCloseable {
     private final Scene scene;
+    private final Engine engine;
     private final UbershaderProvider materials;
     private final AssetLoader loader;
     private final ResourceLoader resources;
     private FilamentAsset asset;
     public ValeFilamentWorld(Engine engine,Scene scene){
-        this.scene=scene;
+        this.scene=scene;this.engine=engine;
         materials=new UbershaderProvider(engine);
         loader=new AssetLoader(engine,materials,EntityManager.get());
         resources=new ResourceLoader(engine);
@@ -30,6 +31,19 @@ public final class ValeFilamentWorld implements AutoCloseable {
             scene.addEntities(asset.getEntities());
             asset.releaseSourceData();
         }catch(RuntimeException e){loader.destroyAsset(asset);asset=null;throw e;}
+    }
+    public int updateWind(float seconds,float wind){
+        if(asset==null)return 0;
+        float[] weights={wind,wind*(float)Math.cos(seconds*1.8f),wind*(float)Math.sin(seconds*1.8f),wind*(float)Math.cos(seconds*2.2f),wind*(float)Math.sin(seconds*2.2f)};
+        com.google.android.filament.RenderableManager rm=engine.getRenderableManager();
+        int count=0;
+        for(int entity:asset.getRenderableEntities()){
+            int instance=rm.getInstance(entity);
+            if(instance==0||rm.getMorphTargetCount(instance)==0)continue;
+            if(rm.getMorphTargetCount(instance)!=5)throw new IllegalStateException("Unexpected wind target count");
+            rm.setMorphWeights(instance,weights,0);count++;
+        }
+        return count;
     }
     public int renderableCount(){return asset==null?0:asset.getRenderableEntities().length;}
     @Override public void close(){
