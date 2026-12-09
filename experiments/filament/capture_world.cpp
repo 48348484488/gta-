@@ -25,6 +25,7 @@
 #include <cmath>
 #include <algorithm>
 #include "ValeRain.h"
+#include "ValeReflection.h"
 #include <fstream>
 #include <iostream>
 #include <iterator>
@@ -173,6 +174,7 @@ int main(int argc,char** argv){
         if(!resources.loadResources(asset))throw std::runtime_error("GLB resource loading failed");
         scene->addEntities(asset->getEntities(),asset->getEntityCount());
         asset->releaseSourceData();
+        ValeReflection reflection(engine,scene,lakeInstance,W/2,H/2);
         std::cout<<"Wind renderables "<<applyWind(engine,asset,12.f,.35f)<<std::endl;
         engine->flushAndWait();
         View::BloomOptions bloom; bloom.enabled=true;view->setBloomOptions(bloom);
@@ -201,6 +203,15 @@ int main(int argc,char** argv){
         capture(engine,renderer,swap,view,"lake-t0.ppm");
         lakeInstance->setParameter("phase",12.7f);
         capture(engine,renderer,swap,view,"lake-t1.ppm");
+        // Isolated reflection test: all animation and camera state remain fixed.
+        capture(engine,renderer,swap,view,"reflection-off.ppm");
+        capture(engine,renderer,swap,view,"reflection-control.ppm");
+        scene->remove(lake);
+        reflection.render(renderer,*camera);
+        scene->addEntity(lake);
+        lakeInstance->setParameter("reflectionEnabled",1.f);
+        capture(engine,renderer,swap,view,"reflection-on.ppm");
+        lakeInstance->setParameter("reflectionEnabled",0.f);
         scene->remove(lake);
         double3 weye={-26,4.22,29};
         double3 wf={std::sin(-.85)*std::cos(.16),std::sin(.16),-std::cos(-.85)*std::cos(.16)};
