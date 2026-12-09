@@ -16,11 +16,30 @@ def file_record(record, root, name, manifest):
     if root.resolve() not in p.parents: raise ValueError("Unsafe asset path")
     url=record["url"]; host=urlparse(url).hostname or ""
     if not host.endswith(("polyhaven.org","polyhaven.com")): raise ValueError("Unexpected asset host")
-    payload=get(url)
-    if "size" in record and isinstance(record["size"],int) and len(payload)!=record["size"]: raise ValueError("Size mismatch "+name)
-    if record.get("md5") and hashlib.md5(payload).hexdigest()!=record["md5"]: raise ValueError("Hash mismatch "+name)
-    p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(payload)
-    manifest.append({"file":name,"url":url,"sha256":hashlib.sha256(payload).hexdigest(),"bytes":len(payload)})
+    # Large originals are streamed to disk, never retained as a Python bytes object.
+    # The development limit is unrelated to the final mobile triangle budget.
+    limit=768*1024*1024
+    expected=record.get("size")
+    if isinstance(expected,int) and expected>limit: raise ValueError(f"Source exceeds development limit: {name} ({expected} bytes)")
+    p.parent.mkdir(parents=True,exist_ok=True)
+    tmp=p.with_suffix(p.suffix+".part")
+    sha=hashlib.sha256();md5=hashlib.md5();size=0
+    req=urllib.request.Request(url,headers={"User-Agent":USER_AGENT})
+    try:
+        with urllib.request.urlopen(req,timeout=180) as response,tmp.open("wb") as out:
+            while True:
+                chunk=response.read(1024*1024)
+                if not chunk: break
+                size+=len(chunk)
+                if size>limit: raise ValueError("Source exceeds development limit: "+name)
+                sha.update(chunk);md5.update(chunk);out.write(chunk)
+        if isinstance(expected,int) and size!=expected: raise ValueError("Size mismatch "+name)
+        if record.get("md5") and md5.hexdigest()!=record["md5"]: raise ValueError("Hash mismatch "+name)
+        tmp.replace(p)
+    finally:
+        if tmp.exists(): tmp.unlink()
+    manifest.append({"file":name,"url":url,"sha256":sha.hexdigest(),"bytes":size})
+    print("Verified",name,size,flush=True)
 def count(path):
     g=json.loads(path.read_text())
     n=0;v=0
@@ -42,13 +61,18 @@ def main():
         file_record(record,src,rel,manifest)
     original=src/name
     counts={"original":count(original)}
-    for label,ratio in [("LOD0",.20),("LOD1",.06),("LOD2",.015)]:
+    # Use a maximum absolute target rather than assuming every source has the same size.
+    for label,ratio,ceiling in [("LOD0",.20,12000),("LOD1",.06,3000),("LOD2",.015,900)]:
+        ratio=min(ratio,ceiling/max(1,counts["original"]["triangles"]))
         out=root/label;out.mkdir(exist_ok=True)
         dst=out/(ASSET+".gltf")
         subprocess.run([pack,"-i",str(original),"-o",str(dst),"-si",str(ratio),"-sa","-noq","-km"],check=True)
         counts[label]=count(dst)
         assert counts[label]["triangles"]>0
         assert counts[label]["triangles"]<=counts["original"]["triangles"]
+        counts[label]["target_triangles"]=ceiling
+        counts[label]["within_budget"]=counts[label]["triangles"]<=ceiling
+        print(label,counts[label],flush=True)
     assert counts["LOD2"]["triangles"]<counts["original"]["triangles"],"no simplification"
     report={"asset":ASSET,"license":"CC0","page":"https://polyhaven.com/a/"+ASSET,"tool":"gltfpack 0.25.0 / meshoptimizer","counts":counts,"files":manifest}
     (root/"manifest.json").write_text(json.dumps(report,indent=2)+"\n")
