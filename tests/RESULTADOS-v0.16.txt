@@ -1,0 +1,51 @@
+PASS bark UV: 5808 vertices; identical positions, wind and vertex count
+PASS UV: 1344 mapped vertices, 3 materials, signed indices, Kd fallback, 5 invalid UV/map cases rejected
+PASS external bench 1344 vertices; cabin old=21192 imported=22176; external atlas 1048576 bytes; 5 invalid model cases rejected; fallback geometry and atlas verified
+PASS 4 material channels deterministic with contrast; 8281 surface samples
+PASS additional trees: 64
+PASS exact split: base=449481 fine=39636
+PASS alpha-cutout leaf cards=4416 vertices=26496
+PASS cascade mesh, drop, terrain clearance
+PASS measured static geometry=704679 under 720000
+PASS 22472 tree-footprint samples, deterministic vegetation and total geometry under 720000 vertices
+PASS climate: 4000 samples, preset bounds, unit sun, wind weights moving=386367 static=102750
+PASS: doorway route, walls, furniture collision, raised floor and 19881 terrain samples
+PASS mesh 0 chunks=100 vertices=190050
+PASS mesh 1 chunks=86 vertices=489117
+PASS mesh 2 chunks=4 vertices=21192
+PASS fauna: 45000 poses, habitat, weather, deterministic, animation, distance; peak sampled 10848 vertices; fish visible samples=12000
+mesh 0 190050 vertices
+mesh 1 449481 vertices
+mesh 2 22176 vertices
+mesh 3 39636 vertices
+mesh 4 4320 vertices
+mesh 0 190050 vertices
+mesh 1 449481 vertices
+mesh 2 21192 vertices
+mesh 3 39636 vertices
+mesh 4 4320 vertices
+PASS shaders GLES2 linked, FBO complete, shadows and animated scene change pixels: 327621 178866
+Meio-dia mean RGB [106.6 133.9 100.6] lake 117.8
+Entardecer mean RGB [101.1  99.2  69.8] lake 100.2
+Noite mean RGB [17.6 27.4 32.7] lake 24.9
+Chuva mean RGB [ 88.5 104.8  97.8] lake 103.1
+PASS noon/night/rain differ; wind changes pixels; all frames GL_NO_ERROR
+PASS planar reflection toggle changes 119384 pixels; no GL errors
+PASS exact pixels with culling [-14, 3.45, 6] main pass vertices 360912 of 705663 without LOD 369060
+PASS exact pixels with culling [-26, 4.22, 29] main pass vertices 459006 of 705663 without LOD 473778
+PASS exact pixels with culling [-41, 17, 39] main pass vertices 539400 of 705663 without LOD 567648
+PASS exact pixels with culling [-29.35, 3.97, 4.05] main pass vertices 362898 of 705663 without LOD 371046
+PASS relief and GLES2 fallback Cabana 622310 pixels; LOD differing pixels 1740
+PASS relief and GLES2 fallback Lago 565593 pixels; LOD differing pixels 5231
+PASS waterfall view animation, water-colored region: 21658 changed pixels
+FAUNA Cervo 0 vertices 7968 changed pixels 16750
+FAUNA Cervo 1 vertices 7968 changed pixels 16537
+FAUNA Passaros 0 vertices 9696 changed pixels 8042
+FAUNA Passaros 1 vertices 9696 changed pixels 7420
+FAUNA Borboletas 0 vertices 9948 changed pixels 1209
+FAUNA Borboletas 1 vertices 9648 changed pixels 466
+FAUNA Peixes 0 vertices 9696 changed pixels 10428
+FAUNA Peixes 1 vertices 9696 changed pixels 8960
+PASS UV-only V flip: 22873 changed pixels
+PASS same geometry UV atlas toggle: 33374 changed pixels
+PASS imported vs original assets render 46330 changed pixels

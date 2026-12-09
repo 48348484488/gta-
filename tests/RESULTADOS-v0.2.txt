@@ -1,0 +1,5 @@
+PASS: doorway route, walls, furniture collision, raised floor and 19881 terrain samples
+mesh 0 190050 vertices
+mesh 1 213873 vertices
+mesh 2 17352 vertices
+PASS shaders GLES2 linked, FBO complete, shadows and animated scene change pixels: 205978 158545

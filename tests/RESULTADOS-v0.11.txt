@@ -1,0 +1,40 @@
+PASS 4 material channels deterministic with contrast; 8281 surface samples
+PASS additional trees: 64
+PASS exact split: base=435024 fine=36576
+PASS cascade mesh, drop, terrain clearance
+PASS 22472 tree-footprint samples, deterministic vegetation and total geometry under 700000 vertices
+PASS climate: 4000 samples, preset bounds, unit sun, wind weights moving=371374 static=100226
+PASS: doorway route, walls, furniture collision, raised floor and 19881 terrain samples
+PASS mesh 0 chunks=100 vertices=190050
+PASS mesh 1 chunks=80 vertices=471600
+PASS mesh 2 chunks=4 vertices=21192
+PASS fauna: 45000 poses, habitat, weather, deterministic, animation, distance; peak sampled 10848 vertices; fish visible samples=12000
+mesh 0 190050 vertices
+mesh 1 435024 vertices
+mesh 2 21192 vertices
+mesh 3 36576 vertices
+mesh 4 4320 vertices
+PASS shaders GLES2 linked, FBO complete, shadows and animated scene change pixels: 326610 172310
+Meio-dia mean RGB [100.8 127.6  91.6] lake 109.3
+Entardecer mean RGB [84.5 90.6 65.3] lake 90.3
+Noite mean RGB [17.4 27.4 32.7] lake 24.7
+Chuva mean RGB [69.2 84.2 69.5] lake 86.3
+PASS noon/night/rain differ; wind changes pixels; all frames GL_NO_ERROR
+PASS planar reflection toggle changes 119044 pixels; no GL errors
+PASS exact pixels with culling [-14, 3.45, 6] main pass vertices 354294 of 687162 without LOD 360822
+PASS exact pixels with culling [-26, 4.22, 29] main pass vertices 448614 of 687162 without LOD 461766
+PASS exact pixels with culling [-41, 17, 39] main pass vertices 527388 of 687162 without LOD 554082
+PASS exact pixels with culling [-29.35, 3.97, 4.05] main pass vertices 356943 of 687162 without LOD 363471
+PASS relief and GLES2 fallback Cabana 624323 pixels; LOD differing pixels 198
+PASS relief and GLES2 fallback Lago 569301 pixels; LOD differing pixels 2825
+PASS waterfall view animation, water-colored region: 10165 changed pixels
+FAUNA Cervo 0 vertices 7968 changed pixels 16879
+FAUNA Cervo 1 vertices 7968 changed pixels 16679
+FAUNA Passaros 0 vertices 9696 changed pixels 8044
+FAUNA Passaros 1 vertices 9696 changed pixels 7420
+FAUNA Borboletas 0 vertices 9948 changed pixels 1209
+FAUNA Borboletas 1 vertices 9648 changed pixels 466
+FAUNA Peixes 0 vertices 9696 changed pixels 10441
+FAUNA Peixes 1 vertices 9696 changed pixels 8960
+
+PASS: five mesh binary exports exactly match v0.10, 687162 static vertices. Atlas 1048576 bytes vs 262144, no mipmaps included.

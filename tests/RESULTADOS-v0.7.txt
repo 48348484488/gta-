@@ -1,0 +1,25 @@
+PASS 4 material channels deterministic with contrast; 8281 surface samples
+PASS exact split: base=372792 fine=32844
+PASS v0.7 deterministic vegetation and total geometry under 680000 vertices
+PASS climate: 4000 samples, preset bounds, unit sun, wind weights moving=310612 static=95024
+PASS: doorway route, walls, furniture collision, raised floor and 19881 terrain samples
+PASS mesh 0 chunks=100 vertices=190050
+PASS mesh 1 chunks=83 vertices=405636
+PASS mesh 2 chunks=4 vertices=21192
+mesh 0 190050 vertices
+mesh 1 372792 vertices
+mesh 2 21192 vertices
+mesh 3 32844 vertices
+PASS shaders GLES2 linked, FBO complete, shadows and animated scene change pixels: 240113 165236
+Meio-dia mean RGB [ 97.7 119.3  85.8] lake 106.1
+Entardecer mean RGB [89.  92.9 66. ] lake 90.9
+Noite mean RGB [17.3 25.8 30.5] lake 23.8
+Chuva mean RGB [68.5 81.5 67.5] lake 86.2
+PASS noon/night/rain differ; wind changes pixels; all frames GL_NO_ERROR
+PASS planar reflection toggle changes 117542 pixels; no GL errors
+PASS exact pixels with culling [-14, 3.45, 6] main pass vertices 322572 of 616878 without LOD 325677
+PASS exact pixels with culling [-26, 4.22, 29] main pass vertices 398535 of 616878 without LOD 407367
+PASS exact pixels with culling [-41, 17, 39] main pass vertices 476049 of 616878 without LOD 494535
+PASS exact pixels with culling [-29.35, 3.97, 4.05] main pass vertices 295782 of 616878 without LOD 300198
+PASS relief and GLES2 fallback Cabana 625423 pixels; LOD differing pixels 55
+PASS relief and GLES2 fallback Lago 567025 pixels; LOD differing pixels 190

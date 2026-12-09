@@ -1,0 +1,39 @@
+package dev.valepaz.game;
+import java.nio.*;
+import java.nio.file.*;
+public final class CheckFauna {
+ static void check(boolean v,String msg){if(!v)throw new AssertionError(msg);}
+ public static void main(String[] args)throws Exception{
+  Fauna f=new Fauna(),other=new Fauna();int peak=0,fish=0;
+  for(int i=0;i<1500;i++){
+   float t=i*.4f;f.update(t,1,0);other.update(t,1,0);
+   for(int j=0;j<Fauna.COUNT;j++){
+    Fauna.Pose p=f.poses[j],q=other.poses[j];
+    check(Float.isFinite(p.x)&&Float.isFinite(p.y)&&Float.isFinite(p.z)&&Float.isFinite(p.yaw),"finite");
+    check(p.x==q.x&&p.y==q.y&&p.z==q.z&&p.visible==q.visible,"deterministic");
+    float surface=Terrain.surface(p.x,p.z);
+    if(p.kind==0){check(Math.abs(p.y-surface-.025f)<.0001f,"grounded");check(surface>0&&Cabin.walkable(p.x,p.z),"dry route");}
+    if(p.kind==1||p.kind==2)check(p.y>surface+.3f,"flight clearance");
+    if(p.kind==3&&p.visible){check(p.y<-.16f&&p.y>surface+.089f,"underwater");fish++;}
+   }
+   if(i%25==0){FloatBuffer b=f.geometry(-12,15);int n=b.remaining()/7;peak=Math.max(peak,n);check(n>0&&n<=Fauna.MAX_VERTICES&&n%3==0,"budget");while(b.hasRemaining())check(Float.isFinite(b.get()),"finite vertex");}
+  }
+  check(fish>9000,"fish availability");
+  f.update(12,1,0);FloatBuffer a=f.geometry(-12,15);float[] copy=new float[a.remaining()];a.get(copy);f.update(12.3f,1,0);FloatBuffer b=f.geometry(-12,15);boolean change=b.remaining()!=copy.length;for(int i=0;!change&&i<copy.length;i++)change=copy[i]!=b.get(i);check(change,"animation");
+  f.update(12,1,1);for(Fauna.Pose p:f.poses)if(p.kind==1||p.kind==2)check(!p.visible,"rain");
+  f.update(12,0,0);for(Fauna.Pose p:f.poses)if(p.kind==1||p.kind==2)check(!p.visible,"night");
+  f.update(12,1,0);check(f.geometry(130,130).remaining()==0,"distance cutoff");
+  System.out.println("PASS fauna: 45000 poses, habitat, weather, deterministic, animation, distance; peak sampled "+peak+" vertices; fish visible samples="+fish);
+  StringBuilder csv=new StringBuilder();int[] ids={0,3,10,22};String[] names={"Cervo","Passaros","Borboletas","Peixes"};other.update(12,1,0);
+  for(int j=0;j<ids.length;j++)for(int k=0;k<2;k++){
+   float t=k==0?12:12.3f;f.update(t,1,0);Fauna.Pose target=other.poses[ids[j]];
+   float dx=j==0?2.6f:j==1?2f:j==2?.95f:1.2f,dz=j==0?3.9f:j==1?3.4f:j==2?1.4f:1.25f;
+   float x=target.x+dx,z=target.z+dz,y=target.y+(j==0?1.75f:j==1?.4f:j==2?.35f:1.75f);
+   if(j==3){x=target.x-1.1f;z=target.z+2.2f;y=Math.max(1.35f,Terrain.surface(x,z)+1.35f);}
+   float fy=target.y+(j==0?.76f:0);float yaw=(float)Math.atan2(target.x-x,z-target.z),pitch=(float)Math.atan2(fy-y,Math.hypot(target.x-x,target.z-z));
+   FloatBuffer verts=f.geometry(x,z);ByteBuffer bytes=ByteBuffer.allocate(verts.remaining()*4).order(ByteOrder.LITTLE_ENDIAN);while(verts.hasRemaining())bytes.putFloat(verts.get());
+   Files.write(Paths.get(args[0],names[j]+k+".bin"),bytes.array());csv.append(names[j]).append(',').append(k).append(',').append(t).append(',').append(x).append(',').append(y).append(',').append(z).append(',').append(yaw).append(',').append(pitch).append('\n');
+  }
+  Files.write(Paths.get(args[0],"fauna.csv"),csv.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+ }
+}

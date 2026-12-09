@@ -1,0 +1,181 @@
+package dev.valepaz.game;
+
+final class Terrain {
+    private Terrain() {}
+
+    // x, z, horizontal radii, peak height, heading. Interlocking peaks and shoulders.
+    private static final float[][] MASSIFS = {
+        {-94,-99,35,34,33,-.31f}, {-67,-106,39,37,53,.36f},
+        {-45,-115,26,36,32,.15f}, {-28,-122,30,33,58,-.30f},
+        { -6,-115,30,38,47,-.35f}, { 20,-124,37,37,35,.26f},
+        { 48,-111,33,30,61,-.30f}, { 69,-103,38,30,45,-.38f},
+        { 96,-94,40,33,40,.50f}, {120,-77,30,33,28,.36f},
+        {-111,-42,40,48,29,.12f}, {105,-18,35,48,20,.42f},
+        {-107,46,43,38,20,-.22f}, {103,62,40,52,29,-.42f},
+        {-57,98,51,39,17,.21f}, {51,108,37,48,16,.37f}
+    };
+    private static final float[][] PATHS = {
+        {-26,38,-24,24}, {-24,24,-25.5f,16}, {-25.5f,16,-27,9},
+        {-27,9,-29,5}, {-25.5f,16,-19,11}, {-19,11,-15,7},
+        {-15,7,-18,-1}, {-18,-1,-21,-9}, {-21,-9,-21,-18},
+        {-21,-18,-17,-26}, {-17,-26,-11,-32}, {-11,-32,1,-35},
+        {-19,11,-9,10}, {-9,10,2,9}, {2,9,15,8}
+    };
+
+    static float height(float x, float z) {
+        float broad = fbm(x*.034f,z*.034f);
+        float detail = fbm(8+x*.10f,-9+z*.10f);
+        float y = 2.1f + broad * 2.5f + detail * .70f;
+
+        float north = 0;
+        if (z < -39 || z > 36 || Math.abs(x) > 56) {
+            // Warp in x and z before measuring distance to avoid evenly rounded peaks.
+            float px=x+6*fbm(x*.048f,z*.048f);
+            float pz=z+6*fbm(52+x*.047f,65+z*.047f);
+            for (float[] p : MASSIFS) {
+                float dx=px-p[0], dz=pz-p[1];
+                if (Math.abs(dx)>64 || Math.abs(dz)>68) continue;
+                // Small-angle rotation is sufficient for anisotropic slopes.
+                float u=(dx+p[5]*dz)/p[2], v=(dz-p[5]*dx)/p[3];
+                float d=(float)Math.sqrt(u*u+v*v);
+                float f=1-smooth(.11f,1.55f,d);
+                float h=p[4]*f*f*(.95f+.07f*detail);
+                // Blend overlapping flanks without adding stacked spike heights.
+                if (h > north) north=h+north*.13f; else north+=h*.13f;
+            }
+            float mask=Math.max(smooth(39,66,-z),Math.max(smooth(36,67,z),smooth(56,82,Math.abs(x))));
+            float strata=fbm(-12+x*.22f,25+z*.13f);
+            float ridges=1-Math.abs(fbm(80+x*.12f,15+z*.16f));
+            // Broad shoulders plus oblique, warped erosion gullies; restricted to high terrain.
+            float warp=fbm(x*.064f+71,z*.064f-31);
+            float grooves=1-Math.abs(fbm((x+z*.43f)*.105f+warp*.65f, (z-x*.31f)*.045f+warp*.35f));
+            float erosion=smooth(.54f,.91f,grooves);
+            float ledges=fbm(x*.16f+z*.09f+11,z*.075f-31);
+            float alpine=smooth(12,36,north);
+            float fold=fbm(x*.053f+91,z*.064f-73);
+            float channel=1-Math.abs(fbm((x+z*.61f)*.072f+fold*1.1f+15,(z-x*.23f)*.036f+fold*.6f));
+            float spur=fbm(x*.092f-z*.043f+40,z*.088f+x*.019f-27);
+            float bench=fbm(x*.042f+z*.071f+88,z*.031f-32);
+            float geological=alpine*(spur*4.0f+bench*2.6f-3.1f*smooth(.59f,.95f,channel));
+            y += mask * (north + (detail*3.0f+strata*2.25f+(ridges-.72f)*3.2f)*smooth(4,32,north)
+                + alpine*(ledges*4.4f-erosion*5.2f+2.0f)+geological);
+        }
+        float clearing = smooth(.58f,1.22f,(float)Math.sqrt(sq((x+28)/15)+sq((z-12)/26)));
+        y = mix(1.8f+detail*.13f,y,clearing);
+
+        float shore = radius(x,z);
+        if (shore < 1.27f) {
+            if (shore < 1) {
+                return -5.1f * (1-shore) * (.55f+.45f*(1-shore)) + detail*.16f*(1-shore);
+            }
+            float t=smooth(1,1.25f,shore);
+            y=mix((shore-1)*2.5f,Math.max(y,1.04f),t);
+        }
+        return y+Waterfall.ridge(x,z);
+    }
+
+    // Exposed to other scene builders if they need a vegetation mask.
+    static float radius(float x, float z) {
+        float dx=(x-10)/27, dz=(z+13)/17;
+        float warp=.024f*fbm(18+x*.16f,27+z*.16f);
+        return (float)Math.sqrt(dx*dx+dz*dz)+warp;
+    }
+
+    private static final float[] GRID_X=axis(-140,-42,45,140),GRID_Z=axis(-140,-39,40,140);
+    private static int cell(float[] a,float v){int lo=0,hi=a.length-1;while(hi-lo>1){int m=(lo+hi)/2;if(a[m]<=v)lo=m;else hi=m;}return lo;}
+    // Interpolate the exact triangle rendered by the shared terrain grid; no floating props on slopes.
+    static float surface(float x,float z){
+        int i=cell(GRID_X,x),j=cell(GRID_Z,z);float x0=GRID_X[i],x1=GRID_X[i+1],z0=GRID_Z[j],z1=GRID_Z[j+1];
+        float u=clamp((x-x0)/(x1-x0)),v=clamp((z-z0)/(z1-z0));
+        float a=height(x0,z0),b=height(x0,z1),c=height(x1,z1),d=height(x1,z0);
+        if(((i+j)&1)==0)return v>=u?a*(1-v)+b*(v-u)+c*u:a*(1-u)+c*v+d*(u-v);
+        return u+v<=1?a*(1-u-v)+b*v+d*u:b*(1-u)+c*(u+v-1)+d*(1-v);
+    }
+    static void build(Mesh m) {
+        // 1.2m sampling at the lake and trail, 3m farther away; a shared grid avoids seams.
+        float[] xs=GRID_X;
+        float[] zs=GRID_Z;
+        float[][] ys=new float[xs.length][zs.length];
+        for(int i=0;i<xs.length;i++) for(int j=0;j<zs.length;j++) ys[i][j]=height(xs[i],zs[j]);
+        // Shared vertex colours and smooth terrain normals eliminate square trail tiles.
+        float[][][] colors=new float[xs.length][zs.length][3];
+        for(int i=0;i<xs.length;i++) for(int j=0;j<zs.length;j++) {
+            float x=xs[i],z=zs[j],y=ys[i][j],e=.45f;
+            float dx=(height(x+e,z)-height(x-e,z))/(2*e);
+            float dz=(height(x,z+e)-height(x,z-e))/(2*e);
+            float slope=(float)Math.sqrt(dx*dx+dz*dz);
+            float[] c=colors[i][j];color(x,z,y,slope,c);
+            float lambert=(.42f*dx+.28f+.86f*dz)/(float)Math.sqrt(1+dx*dx+dz*dz);
+            // Curvature-based ambient cavity shading, independent of moving sunlight.
+            float cavity=(height(x-1.7f,z)+height(x+1.7f,z)+height(x,z-1.7f)+height(x,z+1.7f)-4*y)*.25f;
+            float k=(.90f+.10f*Math.max(-.4f,lambert))*(1-.20f*smooth(.10f,1.35f,cavity));
+            for(int l=0;l<3;l++)c[l]*=k;
+        }
+        for(int i=0;i<xs.length-1;i++) for(int j=0;j<zs.length-1;j++) {
+            int[][] corners=((i+j)&1)==0 ? new int[][]{{i,j},{i,j+1},{i+1,j+1},{i,j},{i+1,j+1},{i+1,j}} :
+                new int[][]{{i,j},{i,j+1},{i+1,j},{i,j+1},{i+1,j+1},{i+1,j}};
+            for(int[] v:corners){int u=v[0],w=v[1];float[] c=colors[u][w];m.vertex(xs[u],ys[u][w],zs[w],c[0],c[1],c[2]);}
+        }
+    }
+
+    private static void color(float x,float z,float y,float slope,float[] out) {
+        float macro=fbm(-27+x*.058f,47+z*.058f);
+        float foliage=fbm(4+x*.14f,57+z*.14f);
+        float fleece=macro*.8f+foliage*.2f;
+        float r=.257f+fleece*.105f, g=.372f+fleece*.110f, b=.220f+fleece*.067f;
+        float rock=smooth(.53f,1.65f,slope)*smooth(5,21,y);rock=Math.max(rock,smooth(.7f,3.5f,Waterfall.ridge(x,z))*.84f);
+        float seams=fbm(x*.16f+z*.09f+11,z*.075f-31);
+        rock=Math.max(rock,smooth(26,48,y)*(.76f+.20f*seams));
+        float stratum=fbm(x*.058f+z*.032f,y*.16f+z*.025f);
+        float mineral=fbm(x*.095f+78,z*.081f-25);
+        r=mix(r,.375f+macro*.070f+seams*.035f+stratum*.035f+mineral*.025f,rock);
+        g=mix(g,.376f+macro*.068f+seams*.027f+stratum*.030f,rock);
+        b=mix(b,.363f+macro*.080f+seams*.021f+stratum*.025f-mineral*.015f,rock);
+        float gravel = (1-smooth(1.025f,1.16f,radius(x,z)+foliage*.034f));
+        float trailDist=pathDistance(x,z);
+        float trail=(1-smooth(.65f,1.65f,trailDist+foliage*.45f+fbm(x*.52f,z*.52f)*.28f))*.89f;
+        float dry=Math.max(gravel,trail);
+        float wet = smooth(-.22f,.46f,y);
+        r=mix(r,mix(.272f,.521f,wet)+foliage*.072f,dry);
+        g=mix(g,mix(.312f,.464f,wet)+foliage*.061f,dry);
+        b=mix(b,mix(.249f,.327f,wet)+foliage*.046f,dry);
+        out[0]=r; out[1]=g; out[2]=b;
+    }
+
+    static float pathDistance(float x,float z) {
+        float best=5000;
+        for(float[] p:PATHS) {
+            float dx=p[2]-p[0], dz=p[3]-p[1];
+            float t=clamp(((x-p[0])*dx+(z-p[1])*dz)/(dx*dx+dz*dz));
+            best=Math.min(best,sq(x-p[0]-t*dx)+sq(z-p[1]-t*dz));
+        }
+        return (float)Math.sqrt(best);
+    }
+
+    private static float[] axis(float lo,float a,float b,float hi) {
+        int left=(int)Math.ceil((a-lo)/2.8f), mid=(int)Math.ceil((b-a)/.78f), right=(int)Math.ceil((hi-b)/2.8f);
+        float[] coords=new float[left+mid+right+1]; int c=0;
+        for(int i=0;i<left;i++) coords[c++]=mix(lo,a,i/(float)left);
+        for(int i=0;i<mid;i++) coords[c++]=mix(a,b,i/(float)mid);
+        for(int i=0;i<=right;i++) coords[c++]=mix(b,hi,i/(float)right);
+        return coords;
+    }
+
+    private static float fbm(float x,float z) {
+        return noise(x,z)*.60f+noise(x*2.03f+8,z*2.09f-9)*.28f+noise(x*4.13f-1,z*4.21f+7)*.12f;
+    }
+    private static float noise(float x,float z) {
+        int i=(int)Math.floor(x),j=(int)Math.floor(z);
+        float u=smooth(0,1,x-i),v=smooth(0,1,z-j);
+        return mix(mix(hash(i,j),hash(i+1,j),u),mix(hash(i,j+1),hash(i+1,j+1),u),v);
+    }
+    private static float hash(int x,int z) {
+        int s=(x*0x2c1b3c6d)^(z*0x297a2d39)^0x95a946a7;
+        s ^= s >>> 16; s *= 0x7feb352d; s ^= s >>> 15; s *= 0x846ca68b; s ^= s >>> 16;
+        return (s >>> 8) * (2f/16777215)-1;
+    }
+    private static float smooth(float a,float b,float x) {float t=clamp((x-a)/(b-a));return t*t*(3-2*t);}
+    private static float clamp(float x){return Math.max(0,Math.min(1,x));}
+    private static float mix(float a,float b,float t){return a+(b-a)*t;}
+    private static float sq(float x){return x*x;}
+}

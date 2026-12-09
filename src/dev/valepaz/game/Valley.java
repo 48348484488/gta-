@@ -1,0 +1,306 @@
+package dev.valepaz.game;
+
+import android.opengl.GLES20;
+import android.opengl.GLSurfaceView;
+import android.opengl.Matrix;
+import android.util.Log;
+import java.nio.*;
+import javax.microedition.khronos.egl.EGLConfig;
+import javax.microedition.khronos.opengles.GL10;
+
+final class Valley implements GLSurfaceView.Renderer,ObserverHud.Input {
+    private static final int SHADOW_SIZE=2048;
+    private final float[] proj=new float[16],view=new float[16],vp=new float[16],light=new float[16];
+    private final float[] reflectedVP=new float[16], mirror=new float[16], lightView=new float[16], lightProj=new float[16];
+    private int shadowFB, shadowRB, shadowProg, shPos, shFlex, shColor, shClock, shWind, shLight, wClip;
+    private int reflectionFB, reflectionRB, reflectionTex, reflectionW, reflectionH;
+    private boolean shadowReady, reflectionReady;
+    private float shadowAt=-100, shadowX,shadowZ;
+    private final Ambience audio;
+    private final AssetPack assets;
+    private final Water water=new Water();
+    private final Fauna fauna=new Fauna();
+    private int faunaBuffer,faunaCount;
+    private final Climate climate=new Climate();
+    private volatile int climatePreset;
+    private int rainProg,rainPos,wFlex,wClock,wWind,rTime,rRain,rWind,rAspect;
+    private final int[] worldEnv=new int[4],skyEnv=new int[4];
+    private final int[] world=new int[5],vertices=new int[5];
+    private final FloatBuffer skyVertices=ByteBuffer.allocateDirect(32).order(ByteOrder.nativeOrder()).asFloatBuffer();
+    private int width=1,height=1,detail,objectTex,normalTex,shadow,worldProg,skyProg;
+    private int wPos,wCol,wVP,wLight,wEye,wMat,wTex,wObject,wNormal,wShadow,wUseShadow;
+    private int sPos,sLook,sRight,sUp,sScale,sTime;
+    private boolean cast;
+    private volatile boolean resumed;
+    private volatile float lat,fwd;
+    private boolean nextSpot;
+    private float dragX,dragY;
+    private float speedX,speedZ;
+    private float x=-26,z=29,y=4.22f,yaw=.24f,pitch=-.105f,raised=1.70f,seconds;
+    private int preset,frames;
+    private long last;
+    private float fx,fy,fz,rx,rz,ux,uy,uz, aspect=1.7f;
+    Valley(Ambience audio,AssetPack assets){this.audio=audio;this.assets=assets;skyVertices.put(new float[]{-1,-1,1,-1,-1,1,1,1}).position(0);}
+    @Override public void move(float s,float f){lat=s;fwd=f;}
+    @Override public synchronized void look(float dx,float dy){dragX+=dx;dragY+=dy;}
+    @Override public synchronized void spot(){nextSpot=true;}
+    @Override public void sound(){audio.toggle();}
+    void resume(){resumed=true;}
+    @Override public void climate(int mode){climatePreset=mode;}
+
+    static final String WORLD_V=
+      "attribute vec3 pos;attribute vec3 rgb;attribute float flex;uniform mediump float clock;uniform float wind;uniform mat4 vp,light;\n#ifdef RELIEF\nvarying highp vec3 p;varying highp vec4 sh;\n#else\nvarying mediump vec3 p;varying mediump vec4 sh;\n#endif\nvarying mediump vec3 rawCol;"
+      +"void main(){p=pos;float gust=sin(clock*1.8+pos.x*.19+pos.z*.14);p.x+=flex*wind*(.65+gust*.35);p.z+=flex*wind*.30*sin(clock*2.2+pos.x*.12+pos.z*.17);rawCol=rgb;sh=light*vec4(p,1.);gl_Position=vp*vec4(p,1.);}";
+    static final String RELIEF_VERTEX_PREFIX="#define RELIEF 1\n";
+    static final String RELIEF_PREFIX="#extension GL_OES_standard_derivatives : enable\n#define RELIEF 1\n";
+    static final String WORLD_F=
+      "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n"
+      +"uniform vec3 eye,sunDir;uniform float daylight,rain;uniform mediump float clock;uniform sampler2D detail,shadow,objectAtlas,normalAtlas;uniform float material,shadowEnabled,clipWater;\n#ifdef RELIEF\nvarying highp vec3 p;varying highp vec4 sh;\n#else\nvarying mediump vec3 p;varying mediump vec4 sh;\n#endif\nvarying mediump vec3 rawCol;"
+      +"float leafMask(vec2 u){float x=u.x,y=u.y-.5;float a=abs(y);float phase=fract(x*3.0);float lx=(phase-.52)*2.8-a*1.8;float ly=(a-.21)*4.5;float pair=1.-(lx*lx+ly*ly);float tx=(x-.85)*7.0;float ty=y*6.0;float tip=1.-tx*tx-ty*ty;return max(max(pair,tip),(.027-abs(y))*12.);}float depth(vec2 uv){vec2 rg=texture2D(shadow,uv).rg;return dot(rg,vec2(1.,1./255.));}float hazeDensity(float h){return exp(-max(0.,h-1.5)*.075);}vec3 atmosphere(vec3 color,vec3 point,float d){vec3 ray=point-eye;vec3 dir=ray/max(d,.001);float h0=hazeDensity(eye.y),h1=hazeDensity(point.y),hm=hazeDensity((eye.y+point.y)*.5);float avg=(h0+4.*hm+h1)/6.;float tau=d*(.0029+.012*rain+avg*(.006+.016*rain));float fog=1.-exp(-min(tau,6.));float toward=max(0.,dot(dir,sunDir));float warm=(1.-smoothstep(.12,.65,sunDir.y))*daylight*(1.-rain);vec3 horizon=mix(vec3(.075,.105,.175),mix(vec3(.64,.74,.77),vec3(.48,.55,.59),rain),daylight);horizon=mix(horizon,vec3(.91,.65,.43),warm*(.35+.48*pow(toward,4.)));float scatter=pow(toward,12.)*daylight*(1.-rain)*.17;vec3 mistCenter=vec3(10.,1.15,-30.8);float mt=clamp(dot(mistCenter-eye,dir),0.,d);vec3 md=(eye+dir*mt-mistCenter)/vec3(4.2,1.5,3.0);float spray=exp(-min(dot(md,md),70.)*1.8)*smoothstep(1.,5.,d)*(.19+.06*rain);return mix(color,horizon+vec3(1.,.71,.40)*scatter,clamp(fog+spray*(1.-fog),0.,.96));}"
+      +"void main(){bool mapped=rawCol.r<-3.;bool card=rawCol.r<-.5&&!mapped;vec2 leafUV=vec2(-rawCol.r-1.,rawCol.g);vec3 col=rawCol;if(card){float vein=1.-smoothstep(.012,.050,abs(leafUV.y-.5));col=vec3(.145,.32,.105)*rawCol.b*(.87+.18*leafUV.x)+vein*vec3(.024,.035,.008);}if(clipWater>.5&&p.y<.015)discard;float d=distance(p,eye);vec2 uv=p.xz;if(material>3.5){float t=clock;float flow=texture2D(detail,vec2(p.x*.8,p.z*.49-t*.70)).r;float streak=texture2D(detail,vec2(p.x*2.4,p.z*.19-t*.88)).g;float edge=smoothstep(.68,1.,col.g);float impact=1.-smoothstep(.08,1.1,abs(p.y));float foam=clamp(smoothstep(.41,.71,flow*.48+streak*.52)+edge*.40+impact*.42,0.,1.);vec3 c=mix(vec3(.23,.48,.49),vec3(.86,.93,.91),foam);c*=mix(vec3(.16,.23,.39),vec3(1.),daylight)*mix(1.,.78,rain);gl_FragColor=vec4(atmosphere(c,p,d),1.);return;}float dw=1.-smoothstep(12.,85.,d);float pattern=.5;vec3 base=col;float normalLight=1.;float ambient=1.;float reliefSpec=0.;float roughness=.82;float foliageMask=0.;vec3 indirect=vec3(1.);vec2 objUV=clamp(vec2(-rawCol.r-4.,rawCol.g),0.,1.);vec2 atlasUV=vec2(0.);"
+      +"if(mapped){float slot=floor(rawCol.b+.5);vec2 tile=vec2(mod(slot,2.),floor(slot*.5));atlasUV=(tile*256.+vec2(4.5)+objUV*247.)/512.;vec4 art=texture2D(objectAtlas,atlasUV);base=art.rgb;pattern=art.a;roughness=slot<.5?.43:.79;}else if(material<.5){float rock=1.-smoothstep(.015,.085,col.g-col.r);float soil=smoothstep(-.005,.045,col.r-col.g);rock*=1.-soil;roughness=mix(mix(.86,.92,soil),.72,rock);"
+      +"vec4 nearTex=texture2D(detail,uv*.60);vec4 broad=texture2D(detail,uv*.095);vec4 vertical=texture2D(detail,vec2((p.x+p.z)*.30,p.y*.47));"
+      +"float grass=mix(nearTex.r,broad.r,.35);float earth=mix(nearTex.g,broad.r,.32);float strata=mix(nearTex.g,vertical.g,.65);base*=mix(vec3(1.),mix(vec3(.79,.88,.68),vec3(1.14,1.08,.91),broad.r), (1.-rock)*(1.-soil)*.52);base*=mix(vec3(1.),mix(vec3(.82,.88,.96),vec3(1.10,1.06,.94),vertical.g),rock*.60);pattern=mix(mix(grass,earth,soil),strata,rock);"
+      +"base=mix(base,base*vec3(1.07,1.02,.89),soil);base*=mix(1.,.80,rain);float damp=(1.-smoothstep(2.5,8.,abs(p.x-10.)))*(1.-smoothstep(3.,10.,abs(p.z+35.)));base=mix(base,base*vec3(.69,1.08,.63),damp*rock*smoothstep(.25,.72,nearTex.a)*.68);"
+      +"}else if(material<1.5){float foliage=smoothstep(.015,.065,col.g-col.r);vec4 t=texture2D(detail,vec2((p.x+p.z)*.70,p.y*.79));vec4 fine=texture2D(detail,vec2(p.z*.93,p.y*.93));"
+      +"float bark=smoothstep(.025,.10,col.r-col.g);foliageMask=foliage;roughness=mix(mix(.74,.91,bark),.63,foliage);pattern=mix(mix(t.g,texture2D(detail,vec2(p.y*.26,(p.x+p.z)*1.15)).b,bark),mix(t.a,fine.a,.34),foliage);base*=mix(vec3(1.),mix(vec3(.83,.95,.82),vec3(1.13,1.05,.91),texture2D(detail,p.xz*.18).r),foliage*.65*dw);"
+      +"}else if(material>2.5){vec4 coat=texture2D(detail,vec2((p.x+p.z)*9.,p.y*4.));roughness=.91;pattern=.5+(coat.r-.5)*.23;}else{float wood=smoothstep(.025,.095,col.r-col.g);float emissive=smoothstep(.48,.72,col.r);vec4 h=texture2D(detail,vec2((p.x+p.z)*.29,p.y*1.3));vec4 floorTex=texture2D(detail,vec2(p.z*.24,p.x*.96));"
+      +"roughness=mix(.75,.66,wood);pattern=mix(h.g,mix(h.b,floorTex.b,.22),wood);pattern=mix(pattern,.5,emissive);}"
+      +"float micro=texture2D(detail,vec2((p.x+p.z)*2.17,p.y*2.11+p.z*.63)).r;if(!mapped)pattern+=(micro-.5)*.22*dw;vec3 c=base*(1.+(pattern-.5)*(1.05*dw+.12));if(material<.5){vec2 cabinDist=max(abs(p.xz-vec2(-29.,2.))-vec2(3.65,2.82),vec2(0.));float contact=1.-smoothstep(.05,1.7,length(cabinDist));c*=1.-.24*contact;}"
+      +"\n#ifdef RELIEF\n"
+      +"vec3 px=dFdx(p),py=dFdy(p);vec3 crossN=cross(px,py);float lenN=length(crossN);vec3 N=lenN>1.e-7?crossN/lenN:vec3(0.,1.,0.);if(dot(N,eye-p)<0.)N=-N;"
+      +"if(material<.5&&N.y<0.)N=-N;vec3 R1=cross(py,N),R2=cross(N,px);float det=dot(px,R1);"
+      +"vec3 grad=abs(det)>1.e-7?(R1*dFdx(pattern)+R2*dFdy(pattern))/det:vec3(0.);grad=clamp(grad,vec3(-3.),vec3(3.));"
+      +"vec3 bump=normalize(N-grad*(material<.5?.105:.055)*dw);vec2 ux=dFdx(objUV),uy=dFdy(objUV);float uvDet=ux.x*uy.y-ux.y*uy.x;if(mapped&&abs(uvDet)>1.e-10){vec3 t=(px*uy.y-py*ux.y)/uvDet;vec3 b=(py*ux.x-px*uy.x)/uvDet;t-=N*dot(t,N);b-=N*dot(b,N);if(length(t)>1.e-5&&length(b)>1.e-5){t=normalize(t);b-=t*dot(b,t);if(length(b)>1.e-5){b=normalize(b);vec3 nm=(texture2D(normalAtlas,atlasUV).rgb*255.-vec3(128.))/127.;nm.z=max(.1,nm.z);bump=normalize(bump+(t*nm.x+b*nm.y)*dw*.80);}}}float foliage=foliageMask;"
+      +"float nl=max(0.,dot(bump,sunDir));float diffuse=mix(nl,abs(dot(bump,sunDir)),foliage*.58);normalLight=mix(.70,1.19,diffuse);if(material<.5)normalLight=mix(normalLight,1.,smoothstep(35.,110.,d));float hemi=clamp(N.y*.5+.5,0.,1.);indirect=mix(vec3(.89,.87,.80),vec3(.96,1.04,1.09),hemi);indirect=mix(indirect,vec3(1.),daylight*.30);"
+      +"ambient=mix(.94,1.06,clamp(N.y*.5+.5,0.,1.))*(1.-max(0.,.48-pattern)*dw*.22);"
+      +"vec3 V=normalize(eye-p);vec3 H=normalize(V+sunDir+vec3(.0001));float nv=max(.05,dot(bump,V)),nh=max(0.,dot(bump,H)),vh=clamp(dot(V,H),0.,1.);float r=mix(roughness,max(.24,roughness*.48),rain);float a2=r*r*r*r;float den=nh*nh*(a2-1.)+1.;float D=a2/(3.14159*max(.002,den*den));float k=(r+1.)*(r+1.)*.125;float G=(nl/(nl*(1.-k)+k))*(nv/(nv*(1.-k)+k));float F=.04+.96*pow(1.-vh,5.);reliefSpec=min(.16,D*G*F/(4.*max(.05,nv*nl))*nl)*daylight*(1.-rain*.45)*mix(.42,.85,rain)*dw;reliefSpec+=foliage*.018*max(0.,dot(-bump,sunDir))*daylight*(1.-rain);"
+      +"\n#endif\n"
+      +"vec3 q=sh.xyz*.5+.5;float shade=1.;if(shadowEnabled>.5&&q.x>0.002&&q.y>0.002&&q.x<.998&&q.y<.998&&q.z>0.&&q.z<1.){"
+      +"float bias=material<.5?.00235:(material>1.5&&material<2.5?.0058:.0025);"
+      +"\n#ifdef RELIEF\n"
+      +"bias+=.0018*(1.-abs(dot(N,sunDir)));"
+      +"\n#endif\n"
+      +"float here=q.z-bias;vec2 dx=vec2(.00048828125,0.),dy=vec2(0.,.00048828125);"
+      +"float s=(2.*step(here,depth(q.xy))+step(here,depth(q.xy+dx))+step(here,depth(q.xy-dx))+step(here,depth(q.xy+dy))+step(here,depth(q.xy-dy)))/6.;"
+      +"shade=mix(1.,mix(.61,1.,s),daylight*(1.-rain*.85)*smoothstep(.08,.28,sunDir.y));}"
+      +"vec3 tint=mix(vec3(.22,.29,.48),mix(vec3(1.12,.90,.69),vec3(1.02,1.08,1.02),smoothstep(.1,.65,sunDir.y)),daylight);vec3 lit=c*tint*shade*mix(1.,.69,rain)*ambient*indirect*mix(1.,normalLight,daylight*(1.-rain*.75))+vec3(1.,.94,.84)*reliefSpec*shade;"
+      +"float cabin=1.-smoothstep(1.,7.,distance(p,vec3(-29.,2.9,6.3)));lit+=vec3(.20,.085,.024)*cabin*(1.-daylight*.55);float inside=(1.-step(3.85,abs(p.x+29.)))*(1.-step(2.85,abs(p.z-2.)));float lantern=1.-smoothstep(.15,4.2,distance(p,vec3(-26.76,3.34,.64)));lit+=inside*(vec3(.08,.065,.045)+vec3(.18,.105,.042)*lantern);"
+      +"if(card&&leafMask(leafUV)<.035)discard;gl_FragColor=vec4(atmosphere(lit,p,d),1.);}";
+    static final String SHADOW_V=
+      "attribute vec3 pos;attribute vec3 rgb;attribute float flex;uniform float clock,wind;uniform mat4 light;varying mediump vec2 leafUV;void main(){leafUV=rgb.r<-3.?vec2(-1.,0.):vec2(-rgb.r-1.,rgb.g);vec3 p=pos;float gust=sin(clock*1.8+pos.x*.19+pos.z*.14);p.x+=flex*wind*(.65+gust*.35);p.z+=flex*wind*.30*sin(clock*2.2+pos.x*.12+pos.z*.17);gl_Position=light*vec4(p,1.);}";
+    static final String SHADOW_F=
+      "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n"
+      +"varying mediump vec2 leafUV;float leafMask(vec2 u){float x=u.x,y=u.y-.5;float a=abs(y);float phase=fract(x*3.0);float lx=(phase-.52)*2.8-a*1.8;float ly=(a-.21)*4.5;float pair=1.-(lx*lx+ly*ly);float tx=(x-.85)*7.0;float ty=y*6.0;float tip=1.-tx*tx-ty*ty;return max(max(pair,tip),(.027-abs(y))*12.);}void main(){if(leafUV.x>-.5&&leafMask(leafUV)<.035)discard;float z=gl_FragCoord.z;vec2 e=fract(vec2(1.,255.)*z);e.x-=e.y/255.;gl_FragColor=vec4(e,0.,1.);}";
+    static final String SKY_V=
+      "attribute vec2 pos;varying mediump vec2 uv;void main(){uv=pos;gl_Position=vec4(pos,0.,1.);}";
+    static final String SKY_F=
+      "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n"
+      +"uniform vec3 look,side,up,sunDir;uniform vec2 scale;uniform float time,daylight,rain,wind;varying mediump vec2 uv;"
+      +"float h(vec2 n){return fract(sin(dot(n,vec2(67.71,32.49)))*439.7);}"
+      +"float noise(vec2 x){vec2 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1.,0.)),f.x),mix(h(i+vec2(0.,1.)),h(i+1.),f.x),f.y);}"
+      +"void main(){vec3 ray=normalize(look+side*uv.x*scale.x+up*uv.y*scale.y);"
+      +"float height=max(0.,ray.y);vec3 sky=mix(mix(vec3(.09,.13,.23),vec3(.015,.025,.075),height),mix(vec3(.82,.74,.61),vec3(.39,.62,.73),smoothstep(0.,.68,height)),daylight);"
+      +"vec3 sun=sunDir;float sd=max(0.,dot(ray,sun));"
+      +"sky+=(1.-rain)*daylight*(vec3(.30,.16,.045)*pow(sd,9.)+vec3(.63,.40,.19)*smoothstep(.99945,.99981,sd));float moon=max(0.,dot(ray,-sun));sky+=vec3(.56,.66,.79)*smoothstep(.9994,.9998,moon)*(1.-daylight)*(1.-rain);vec2 star=ray.xz/(max(.12,ray.y)+.4)*145.;float st=step(.985,h(floor(star)))*(1.-smoothstep(.04,.18,length(fract(star)-.5)));sky+=vec3(st*(1.-daylight)*(1.-rain)*smoothstep(.05,.28,ray.y));"
+      +"vec2 n=ray.xz/max(.085,ray.y)*2.1+vec2(time*(.009+.021*wind),.8);"
+      +"float cloud=.52*noise(n)+.25*noise(n*1.93)+.15*noise(n*3.46)+.08*noise(n*7.1);"
+      +"float mask=smoothstep(.57-rain*.23,.75-rain*.12,cloud)*smoothstep(.04,.22,ray.y)*(.63+rain*.34);"
+      +"float lowSun=(1.-smoothstep(.12,.65,sun.y))*daylight*(1.-rain);sky=mix(sky,vec3(.91,.65,.43),lowSun*(1.-smoothstep(.0,.38,height))*(.35+.48*pow(sd,4.)));vec3 cloudColor=mix(vec3(.77,.80,.81),vec3(.98,.97,.91),smoothstep(.56,.83,cloud));cloudColor=mix(cloudColor,vec3(1.,.76,.51),lowSun*(.45+.45*pow(sd,3.)));sky=mix(sky,mix(vec3(.06,.08,.14),mix(cloudColor,vec3(.29,.34,.39),rain),daylight),mask);"
+      +"float birds=0.;float travel=fract(time*.007);vec2 bp=vec2(atan(ray.x,-ray.z),ray.y);for(int i=0;i<5;i++){float j=float(i);vec2 q=bp-vec2(-.85+travel*2.0-j*.035,.20+sin(j*2.4)*.021+sin(time*.2)*.014);float wing=abs(q.x);float arch=wing*(.40+.25*sin(time*7.+j));float line=1.-smoothstep(.0013,.003,abs(q.y-arch));birds=max(birds,line*(1.-smoothstep(.008,.014,wing)));}sky=mix(sky,vec3(.12,.16,.17),birds*daylight*(1.-rain)*smoothstep(0.,.06,travel)*(1.-smoothstep(.94,1.,travel)));gl_FragColor=vec4(sky,1.);}";
+    static final String RAIN_F=
+      "precision mediump float;varying mediump vec2 uv;uniform float time,rain,wind,aspect;"
+      +"float hash(vec2 p){return fract(sin(dot(p,vec2(23.31,61.7)))*175.7);}"
+      +"void main(){vec2 q=vec2(uv.x*aspect+uv.y*.17*wind,uv.y);q*=vec2(44.,12.);q.y+=time*18.;vec2 cell=floor(q);vec2 f=fract(q);float h=hash(cell);float streak=(1.-smoothstep(.015,.075,abs(f.x-h)))*smoothstep(.12,.35,f.y)*(1.-smoothstep(.65,.94,f.y));gl_FragColor=vec4(.73,.82,.87,streak*rain*.31*step(.48,h));}";
+    private static void cacheEnvironment(int p,int[] u){
+        u[0]=uniform(p,"sunDir");u[1]=uniform(p,"daylight");u[2]=uniform(p,"rain");u[3]=uniform(p,"wind");
+    }
+    private void environment(int[] u){
+        GLES20.glUniform3f(u[0],climate.sx,climate.sy,climate.sz);
+        GLES20.glUniform1f(u[1],climate.daylight);
+        GLES20.glUniform1f(u[2],climate.rain);
+        GLES20.glUniform1f(u[3],climate.wind);
+    }
+    private void rain(){
+        if(climate.rain<.02f || (raised<3 && Math.abs(x+29)<3.75f && Math.abs(z-2)<2.85f))return;
+        GLES20.glDisable(GLES20.GL_DEPTH_TEST);GLES20.glDepthMask(false);GLES20.glEnable(GLES20.GL_BLEND);GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA,GLES20.GL_ONE_MINUS_SRC_ALPHA);
+        GLES20.glUseProgram(rainProg);GLES20.glUniform1f(rTime,seconds%100f);GLES20.glUniform1f(rRain,climate.rain);GLES20.glUniform1f(rWind,climate.wind);GLES20.glUniform1f(rAspect,aspect);
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER,0);skyVertices.position(0);GLES20.glEnableVertexAttribArray(rainPos);GLES20.glVertexAttribPointer(rainPos,2,GLES20.GL_FLOAT,false,0,skyVertices);GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP,0,4);GLES20.glDisableVertexAttribArray(rainPos);
+        GLES20.glDisable(GLES20.GL_BLEND);GLES20.glDepthMask(true);GLES20.glEnable(GLES20.GL_DEPTH_TEST);
+    }
+    private static int shader(int type,String text){
+        int id=GLES20.glCreateShader(type);GLES20.glShaderSource(id,text);GLES20.glCompileShader(id);
+        int[] check={0};GLES20.glGetShaderiv(id,GLES20.GL_COMPILE_STATUS,check,0);
+        if(check[0]==0)throw new IllegalStateException(GLES20.glGetShaderInfoLog(id));return id;
+    }
+    private static int program(String vert,String frag){
+        int v=shader(GLES20.GL_VERTEX_SHADER,vert),f=shader(GLES20.GL_FRAGMENT_SHADER,frag);
+        int p=GLES20.glCreateProgram();GLES20.glAttachShader(p,v);GLES20.glAttachShader(p,f);GLES20.glLinkProgram(p);
+        GLES20.glDeleteShader(v);GLES20.glDeleteShader(f);
+        int[] check={0};GLES20.glGetProgramiv(p,GLES20.GL_LINK_STATUS,check,0);
+        if(check[0]==0)throw new IllegalStateException(GLES20.glGetProgramInfoLog(p));return p;
+    }
+    private static int uniform(int p,String n){return GLES20.glGetUniformLocation(p,n);}
+    private static int texture(int n,ByteBuffer buf,boolean smooth){
+        int[] t={0};GLES20.glGenTextures(1,t,0);GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,t[0]);
+        int f=smooth?GLES20.GL_LINEAR:GLES20.GL_NEAREST;
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MAG_FILTER,f);
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MIN_FILTER,smooth?GLES20.GL_LINEAR_MIPMAP_LINEAR:f);
+        int wrap=smooth?GLES20.GL_REPEAT:GLES20.GL_CLAMP_TO_EDGE;
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_WRAP_S,wrap);
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_WRAP_T,wrap);
+        GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D,0,GLES20.GL_RGBA,n,n,0,GLES20.GL_RGBA,GLES20.GL_UNSIGNED_BYTE,buf);
+        if(smooth)GLES20.glGenerateMipmap(GLES20.GL_TEXTURE_2D);
+        return t[0];
+    }
+    private int detailTex(){return texture(SurfaceDetail.SIZE,assets.atlasOrDefault(),true); }
+    private static final float FINE_RADIUS=32f;
+    private final SceneChunks[] chunks=new SceneChunks[5];
+    private void drawVisible(int which,float[] matrix){
+        for(SceneChunks.Part part:chunks[which].parts)if(part.visible(matrix)&&(which!=3||part.near(x,z,FINE_RADIUS)))GLES20.glDrawArrays(GLES20.GL_TRIANGLES,part.first,part.count);
+    }
+    private void mesh(int which,Mesh m){
+        chunks[which]=new SceneChunks(m.buffer(),which==3?8f:32f);
+        vertices[which]=m.size();GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER,world[which]);
+        GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER,m.size()*28,chunks[which].data,GLES20.GL_STATIC_DRAW);chunks[which].data=null;
+    }
+    @Override public void onSurfaceCreated(GL10 gl,EGLConfig cfg){
+        String extensions=GLES20.glGetString(GLES20.GL_EXTENSIONS);
+        boolean derivatives=extensions!=null&&(" "+extensions+" ").contains(" GL_OES_standard_derivatives ");
+        try{worldProg=program(derivatives?RELIEF_VERTEX_PREFIX+WORLD_V:WORLD_V,derivatives?RELIEF_PREFIX+WORLD_F:WORLD_F);}catch(IllegalStateException error){if(!derivatives)throw error;Log.w("ValeBruma","Relief fallback",error);worldProg=program(WORLD_V,WORLD_F);}skyProg=program(SKY_V,SKY_F);rainProg=program(SKY_V,RAIN_F);rainPos=GLES20.glGetAttribLocation(rainProg,"pos");wFlex=GLES20.glGetAttribLocation(worldProg,"flex");wClock=uniform(worldProg,"clock");wWind=uniform(worldProg,"wind");cacheEnvironment(worldProg,worldEnv);cacheEnvironment(skyProg,skyEnv);rTime=uniform(rainProg,"time");rRain=uniform(rainProg,"rain");rWind=uniform(rainProg,"wind");rAspect=uniform(rainProg,"aspect");
+        wPos=GLES20.glGetAttribLocation(worldProg,"pos");wCol=GLES20.glGetAttribLocation(worldProg,"rgb");
+        wVP=uniform(worldProg,"vp");wLight=uniform(worldProg,"light");wEye=uniform(worldProg,"eye");wMat=uniform(worldProg,"material");
+        wTex=uniform(worldProg,"detail");wObject=uniform(worldProg,"objectAtlas");wNormal=uniform(worldProg,"normalAtlas");wShadow=uniform(worldProg,"shadow");wUseShadow=uniform(worldProg,"shadowEnabled");wClip=uniform(worldProg,"clipWater");
+        sPos=GLES20.glGetAttribLocation(skyProg,"pos");sLook=uniform(skyProg,"look");sRight=uniform(skyProg,"side");sUp=uniform(skyProg,"up");sScale=uniform(skyProg,"scale");sTime=uniform(skyProg,"time");
+        GLES20.glGenBuffers(5,world,0);
+        int[] faunaId={0};GLES20.glGenBuffers(1,faunaId,0);faunaBuffer=faunaId[0];
+        Mesh m=new Mesh();Terrain.build(m);mesh(0,m);
+        Mesh fine=new Mesh();m=new Mesh(fine);Vegetation.build(m,assets.uvAvailable());mesh(1,m);mesh(3,fine);
+        m=new Mesh();Cabin.build(m,assets);mesh(2,m);
+        m=new Mesh();Waterfall.build(m);mesh(4,m);
+        detail=detailTex();objectTex=texture(AssetPack.UV_SIZE,assets.uvAtlasOrDefault(),false);GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MAG_FILTER,GLES20.GL_LINEAR);GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MIN_FILTER,GLES20.GL_LINEAR);normalTex=texture(AssetPack.UV_SIZE,assets.normalAtlasOrDefault(),false);GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MAG_FILTER,GLES20.GL_LINEAR);GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MIN_FILTER,GLES20.GL_LINEAR);initShadow();water.init();reflectionFB=reflectionRB=reflectionTex=0;reflectionReady=false;last=0;
+        Log.i("ValeBruma","VALE_3D pronto shadow="+cast+" verts="+(vertices[0]+vertices[1]+vertices[2]+vertices[3]+vertices[4]));
+    }
+    private void initShadow(){
+        int[] fb={0},rb={0};GLES20.glGenFramebuffers(1,fb,0);GLES20.glGenRenderbuffers(1,rb,0);
+        shadowFB=fb[0];shadowRB=rb[0];shadow=texture(SHADOW_SIZE,null,false);
+        GLES20.glBindRenderbuffer(GLES20.GL_RENDERBUFFER,shadowRB);
+        GLES20.glRenderbufferStorage(GLES20.GL_RENDERBUFFER,GLES20.GL_DEPTH_COMPONENT16,SHADOW_SIZE,SHADOW_SIZE);
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,shadowFB);
+        GLES20.glFramebufferTexture2D(GLES20.GL_FRAMEBUFFER,GLES20.GL_COLOR_ATTACHMENT0,GLES20.GL_TEXTURE_2D,shadow,0);
+        GLES20.glFramebufferRenderbuffer(GLES20.GL_FRAMEBUFFER,GLES20.GL_DEPTH_ATTACHMENT,GLES20.GL_RENDERBUFFER,shadowRB);
+        cast=GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER)==GLES20.GL_FRAMEBUFFER_COMPLETE;
+        shadowProg=program(SHADOW_V,SHADOW_F);shPos=GLES20.glGetAttribLocation(shadowProg,"pos");shFlex=GLES20.glGetAttribLocation(shadowProg,"flex");shColor=GLES20.glGetAttribLocation(shadowProg,"rgb");shLight=uniform(shadowProg,"light");shClock=uniform(shadowProg,"clock");shWind=uniform(shadowProg,"wind");
+        Matrix.setIdentityM(light,0);shadowAt=-100;shadowReady=false;
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,0);GLES20.glBindRenderbuffer(GLES20.GL_RENDERBUFFER,0);
+    }
+    private void updateShadow(){
+        if(!cast||climate.sy<.08f||climate.rain>.97f){shadowReady=false;return;}
+        float cx=Math.round(x/8f)*8f,cz=Math.round(z/8f)*8f;
+        if(shadowReady&&seconds-shadowAt<.45f&&cx==shadowX&&cz==shadowZ)return;
+        shadowAt=seconds;shadowX=cx;shadowZ=cz;
+        // Follow the sun; choose a non-parallel up vector near zenith.
+        Matrix.setLookAtM(lightView,0,cx+climate.sx*130,climate.sy*130,cz+climate.sz*130,cx,0,cz,0,Math.abs(climate.sy)>.95f?0:1,Math.abs(climate.sy)>.95f?1:0);
+        Matrix.orthoM(lightProj,0,-64,64,-64,64,2,260);Matrix.multiplyMM(light,0,lightProj,0,lightView,0);
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,shadowFB);GLES20.glViewport(0,0,SHADOW_SIZE,SHADOW_SIZE);
+        GLES20.glClearColor(1,1,1,1);GLES20.glEnable(GLES20.GL_DEPTH_TEST);GLES20.glDepthMask(true);GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT|GLES20.GL_DEPTH_BUFFER_BIT);
+        GLES20.glUseProgram(shadowProg);GLES20.glUniformMatrix4fv(shLight,1,false,light,0);GLES20.glUniform1f(shClock,seconds);GLES20.glUniform1f(shWind,climate.wind);
+        GLES20.glEnable(GLES20.GL_POLYGON_OFFSET_FILL);GLES20.glPolygonOffset(1.5f,3f);
+        GLES20.glEnableVertexAttribArray(shPos);GLES20.glEnableVertexAttribArray(shFlex);GLES20.glEnableVertexAttribArray(shColor);
+        for(int i=0;i<4;i++){GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER,world[i]);GLES20.glVertexAttribPointer(shPos,3,GLES20.GL_FLOAT,false,28,0);GLES20.glVertexAttribPointer(shFlex,1,GLES20.GL_FLOAT,false,28,24);GLES20.glVertexAttribPointer(shColor,3,GLES20.GL_FLOAT,false,28,12);drawVisible(i,light);}
+        GLES20.glDisable(GLES20.GL_POLYGON_OFFSET_FILL);GLES20.glDisableVertexAttribArray(shPos);GLES20.glDisableVertexAttribArray(shFlex);GLES20.glDisableVertexAttribArray(shColor);GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER,0);
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,0);shadowReady=true;
+    }
+    private void initReflection(){
+        int[] id={0};if(reflectionFB!=0){id[0]=reflectionFB;GLES20.glDeleteFramebuffers(1,id,0);id[0]=reflectionRB;GLES20.glDeleteRenderbuffers(1,id,0);id[0]=reflectionTex;GLES20.glDeleteTextures(1,id,0);}
+        float scale=Math.min(.5f,768f/Math.max(width,height));reflectionW=Math.max(1,Math.round(width*scale));reflectionH=Math.max(1,Math.round(height*scale));
+        GLES20.glGenTextures(1,id,0);reflectionTex=id[0];GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,reflectionTex);
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MIN_FILTER,GLES20.GL_LINEAR);GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MAG_FILTER,GLES20.GL_LINEAR);
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_WRAP_S,GLES20.GL_CLAMP_TO_EDGE);GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_WRAP_T,GLES20.GL_CLAMP_TO_EDGE);
+        GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D,0,GLES20.GL_RGBA,reflectionW,reflectionH,0,GLES20.GL_RGBA,GLES20.GL_UNSIGNED_BYTE,null);
+        GLES20.glGenRenderbuffers(1,id,0);reflectionRB=id[0];GLES20.glBindRenderbuffer(GLES20.GL_RENDERBUFFER,reflectionRB);GLES20.glRenderbufferStorage(GLES20.GL_RENDERBUFFER,GLES20.GL_DEPTH_COMPONENT16,reflectionW,reflectionH);
+        GLES20.glGenFramebuffers(1,id,0);reflectionFB=id[0];GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,reflectionFB);
+        GLES20.glFramebufferTexture2D(GLES20.GL_FRAMEBUFFER,GLES20.GL_COLOR_ATTACHMENT0,GLES20.GL_TEXTURE_2D,reflectionTex,0);GLES20.glFramebufferRenderbuffer(GLES20.GL_FRAMEBUFFER,GLES20.GL_DEPTH_ATTACHMENT,GLES20.GL_RENDERBUFFER,reflectionRB);
+        reflectionReady=GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER)==GLES20.GL_FRAMEBUFFER_COMPLETE;GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,0);GLES20.glBindRenderbuffer(GLES20.GL_RENDERBUFFER,0);
+    }
+    private boolean reflectLake(){
+        if(!reflectionReady||!SceneChunks.visible(vp,-19,0,39,0,-32,6))return false;
+        Matrix.setIdentityM(mirror,0);mirror[5]=-1;Matrix.multiplyMM(reflectedVP,0,vp,0,mirror,0);
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,reflectionFB);GLES20.glViewport(0,0,reflectionW,reflectionH);GLES20.glClear(GLES20.GL_DEPTH_BUFFER_BIT);
+        sky(true);solids(reflectedVP,true);
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,0);return true;
+    }
+    @Override public void onSurfaceChanged(GL10 gl,int w,int h){
+        width=w;height=Math.max(1,h);aspect=w/(float)height;GLES20.glViewport(0,0,width,height);
+        Matrix.perspectiveM(proj,0,57,aspect,.22f,360f);initReflection();
+    }
+    private void camera(float dt){
+        float dx,dy;boolean spot;
+        synchronized(this){dx=dragX;dy=dragY;spot=nextSpot;dragX=dragY=0;nextSpot=false;}
+        if(spot){
+            preset=(preset+1)%5;
+            switch(preset){
+                case 1: x=-14;z=6;yaw=.76f;pitch=-.04f;raised=1.70f;break;
+                case 2: x=-34;z=13;yaw=.43f;pitch=-.02f;raised=1.70f;break;
+                case 3: x=-41;z=39;yaw=.59f;pitch=-.29f;raised=15;break;
+                case 4: x=-6;z=-19;yaw=.785f;pitch=.055f;raised=5.5f;break;
+                default: x=-26;z=29;yaw=.24f;pitch=-.105f;raised=1.70f;break;
+            }
+            speedX=speedZ=0; y=Math.max(1.25f,Cabin.floorHeight(x,z)+raised);
+            Log.i("ValeBruma","MIRANTE "+preset);
+        }
+        yaw=(yaw+dx*.0055f)%6.2831855f;pitch=Math.max(-1.18f,Math.min(1.04f,pitch-dy*.0051f));
+        float sy=(float)Math.sin(yaw),cy=(float)Math.cos(yaw);
+        float norm=Math.max(1f,(float)Math.sqrt(fwd*fwd+lat*lat));
+        float speed=raised>3?4.0f:1.40f;
+        float blend=1f-(float)Math.exp(-dt*7f);
+        speedX+=((fwd*sy+lat*cy)*speed/norm-speedX)*blend;
+        speedZ+=((-fwd*cy+lat*sy)*speed/norm-speedZ)*blend;
+        float nx=Math.min(126,Math.max(-126,x+speedX*dt)), nz=Math.min(126,Math.max(-126,z+speedZ*dt));
+        if(raised>3||Cabin.walkable(nx,z))x=nx;else speedX=0;
+        if(raised>3||Cabin.walkable(x,nz))z=nz;else speedZ=0;
+        float ideal=Math.max(1.32f,Cabin.floorHeight(x,z)+raised);
+        y+=(ideal-y)*Math.min(1,dt*4.5f);
+        float cp=(float)Math.cos(pitch),sp=(float)Math.sin(pitch);
+        fx=sy*cp;fy=sp;fz=-cy*cp;rx=cy;rz=sy;ux=-sy*sp;uy=cp;uz=cy*sp;
+        Matrix.setLookAtM(view,0,x,y,z,x+fx,y+fy,z+fz,0,1,0);Matrix.multiplyMM(vp,0,proj,0,view,0);
+    }
+    private void sky(boolean reflected){
+        GLES20.glDisable(GLES20.GL_DEPTH_TEST);GLES20.glDepthMask(false);
+        GLES20.glUseProgram(skyProg);GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER,0);
+        GLES20.glUniform3f(sLook,fx,reflected?-fy:fy,fz);GLES20.glUniform3f(sRight,rx,0,rz);GLES20.glUniform3f(sUp,ux,reflected?-uy:uy,uz);
+        GLES20.glUniform2f(sScale,.543f*aspect,.543f);GLES20.glUniform1f(sTime,seconds);environment(skyEnv);
+        GLES20.glEnableVertexAttribArray(sPos);GLES20.glVertexAttribPointer(sPos,2,GLES20.GL_FLOAT,false,0,skyVertices);
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP,0,4);GLES20.glDisableVertexAttribArray(sPos);
+        GLES20.glEnable(GLES20.GL_DEPTH_TEST);GLES20.glDepthMask(true);
+    }
+    private void solids(float[] matrix,boolean reflected){
+        GLES20.glUseProgram(worldProg);GLES20.glUniformMatrix4fv(wVP,1,false,matrix,0);GLES20.glUniformMatrix4fv(wLight,1,false,light,0);
+        GLES20.glUniform3f(wEye,x,reflected?-y:y,z);GLES20.glUniform1f(wUseShadow,shadowReady?1:0);GLES20.glUniform1f(wClip,reflected?1:0);environment(worldEnv);GLES20.glUniform1f(wClock,seconds);GLES20.glUniform1f(wWind,climate.wind);
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0);GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,detail);GLES20.glUniform1i(wTex,0);
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE1);GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,shadow);GLES20.glUniform1i(wShadow,1);
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE3);GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,objectTex);GLES20.glUniform1i(wObject,3);
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE4);GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,normalTex);GLES20.glUniform1i(wNormal,4);
+        GLES20.glEnableVertexAttribArray(wPos);GLES20.glEnableVertexAttribArray(wCol);GLES20.glEnableVertexAttribArray(wFlex);
+        for(int i=0;i<5;i++){
+            GLES20.glUniform1f(wMat,i==3?1:i);GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER,world[i]);
+            GLES20.glVertexAttribPointer(wPos,3,GLES20.GL_FLOAT,false,28,0);GLES20.glVertexAttribPointer(wCol,3,GLES20.GL_FLOAT,false,28,12);
+            GLES20.glVertexAttribPointer(wFlex,1,GLES20.GL_FLOAT,false,28,24);drawVisible(i,matrix);
+        }
+        // Same geometry in main and reflected passes; underwater fish are clipped in reflection.
+        if(faunaCount>0){GLES20.glUniform1f(wMat,3);GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER,faunaBuffer);
+            GLES20.glVertexAttribPointer(wPos,3,GLES20.GL_FLOAT,false,28,0);GLES20.glVertexAttribPointer(wCol,3,GLES20.GL_FLOAT,false,28,12);GLES20.glVertexAttribPointer(wFlex,1,GLES20.GL_FLOAT,false,28,24);GLES20.glDrawArrays(GLES20.GL_TRIANGLES,0,faunaCount);}
+        GLES20.glDisableVertexAttribArray(wFlex);GLES20.glDisableVertexAttribArray(wPos);GLES20.glDisableVertexAttribArray(wCol);
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER,0);GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
+    }
+    @Override public void onDrawFrame(GL10 gl){
+        long n=System.nanoTime();float dt=last==0||resumed?1f/60:Math.min(.095f,(n-last)*1e-9f);resumed=false;last=n;seconds+=dt;
+        camera(dt);climate.update(seconds,climatePreset);audio.environment(climate.rain,climate.daylight,climate.wind,x,z);
+        fauna.update(seconds,climate.daylight,climate.rain);FloatBuffer animals=fauna.geometry(x,z);faunaCount=animals.remaining()/7;
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER,faunaBuffer);GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER,faunaCount*28,animals,GLES20.GL_DYNAMIC_DRAW);GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER,0);
+        updateShadow();boolean reflected=reflectLake();
+        GLES20.glViewport(0,0,width,height);GLES20.glClear(GLES20.GL_DEPTH_BUFFER_BIT);
+        sky(false);solids(vp,false);water.render(vp,x,y,z,seconds,climate,reflectionTex,reflected);rain();
+        if(frames++==0)Log.i("ValeBruma","QUADRO_3D glError="+GLES20.glGetError());
+    }
+}
