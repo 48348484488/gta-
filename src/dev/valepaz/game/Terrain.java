@@ -179,7 +179,22 @@ final class Terrain {
             float lambert=(.42f*dx+.28f+.86f*dz)/(float)Math.sqrt(1+dx*dx+dz*dz);
             // Curvature-based ambient cavity shading, independent of moving sunlight.
             float cavity=(height(x-1.7f,z)+height(x+1.7f,z)+height(x,z-1.7f)+height(x,z+1.7f)-4*y)*.25f;
-            float k=(.90f+.10f*Math.max(-.4f,lambert))*(1-.20f*smooth(.10f,1.35f,cavity));
+            // Approximate ambient occlusion from the surrounding terrain horizon.
+            // Evaluate on the shared height grid once, never per fragment or frame.
+            float horizon=0;
+            for(int az=0;az<8;az++){
+                double angle=az*Math.PI*.25;
+                float vx=(float)Math.cos(angle),vz=(float)Math.sin(angle);
+                float obstruction=0;
+                for(int ring=1;ring<=3;ring++){
+                    float reach=ring*2.6f;
+                    float rise=height(x+vx*reach,z+vz*reach)-y;
+                    obstruction=Math.max(obstruction,rise/reach-vx*dx-vz*dz);
+                }
+                horizon+=smooth(.10f,.90f,obstruction);
+            }
+            float ao=1-.19f*horizon/8;
+            float k=(.90f+.10f*Math.max(-.4f,lambert))*(1-.14f*smooth(.10f,1.35f,cavity))*ao;
             for(int l=0;l<3;l++)c[l]*=k;
         }
         for(int i=0;i<xs.length-1;i++) for(int j=0;j<zs.length-1;j++) {
