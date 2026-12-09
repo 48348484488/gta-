@@ -97,9 +97,9 @@ final class Vegetation {
             if(y<.09f||y>1.6f||Math.sin(a*9+.6)+.4*Math.cos(a*17)<-.15)continue;
             float h=rand(wetland,.22f,.47f);
             for(int j=0;j<3;j++){
-                float px=x+rand(wetland,-.15f,.15f),pz=z+rand(wetland,-.15f,.15f);
-                if(Terrain.surface(px,pz)<.035f)continue;
-                blade(m,px,y,pz,rand(wetland,0,TAU),h*rand(wetland,.6f,1.1f),rand(wetland,.022f,.043f),rand(wetland,.34f,.52f),false);
+                float grassX=x+rand(wetland,-.15f,.15f),grassZ=z+rand(wetland,-.15f,.15f);
+                if(Terrain.surface(grassX,grassZ)<.035f)continue;
+                blade(m,grassX,y,grassZ,rand(wetland,0,TAU),h*rand(wetland,.6f,1.1f),rand(wetland,.022f,.043f),rand(wetland,.34f,.52f),false);
             }
             tufts++;
         }
