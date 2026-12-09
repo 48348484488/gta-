@@ -6,7 +6,7 @@ permissions:
   contents: write
 jobs:
   render:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       EGL_PLATFORM: surfaceless
@@ -27,7 +27,7 @@ jobs:
         run: |
           set -euo pipefail
           git worktree add --detach "$RUNNER_TEMP/vale-before" 2eb486ab73d636320e3c61c54c99994cfb15cc00
-          git worktree add --detach "$RUNNER_TEMP/vale-after" 3fe7e4d559aed80456ed6362fea228befd6309e1
+          git worktree add --detach "$RUNNER_TEMP/vale-after" b614bd89cb5655702fa7858500772d12e73dcf09
           mkdir -p "$GITHUB_WORKSPACE/visual"
           for version in after before; do
             if [[ "$version" == before ]]; then cd "$RUNNER_TEMP/vale-before"; else cd "$RUNNER_TEMP/vale-after"; fi
