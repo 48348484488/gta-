@@ -112,6 +112,9 @@ bf(0x8D40,rfb);G('FramebufferTexture2D',None,U,U,U,U,I)(0x8D40,0x8CE0,0x0DE1,ref
 assert G('CheckFramebufferStatus',U,U)(0x8D40)==0x8CD5
 bf(0x8D40,0)
 climates=np.loadtxt('build/host/climate.csv',delimiter=',')
+from pathlib import Path
+irradiance_path=Path('build/host/irradiance.bin')
+irradiance=np.fromfile(irradiance_path,dtype='>f4').reshape(2,6,3) if irradiance_path.is_file() else None
 def frame(eye,yaw,pitch,t,cast,mode=2,wind_override=None,reflection=True,cull=True,lod=True,relief=True,fauna=None):
     world=globals()["world"] if relief else world_fallback
     sunx,suny,sunz,day,rain,wind=climates[mode]
@@ -141,7 +144,10 @@ def frame(eye,yaw,pitch,t,cast,mode=2,wind_override=None,reflection=True,cull=Tr
         clear(0x4100);disable(0x0B71);use(sky);bindbuf(0x8892,vsky);a=attrib(sky,'pos',2,0)
         s(sky,'look',*(f*flip));s(sky,'side',*right);s(sky,'up',*(up*flip));s(sky,'scale',.543*w/h,.543);s(sky,'time',t);env(sky);draw(5,0,4);clearattrib(a)
         enable(0x0B71);use(world);mat(world,'vp',cam@mirror if reflected else cam);mat(world,'light',lm);mat(world,'lightNear',near_lm)
-        s(world,'eye',*(np.array(eye)*flip));s(world,'shadowEnabled',cast);s(world,'clipWater',float(reflected));env(world);s(world,'clock',t);s(world,'wind',wind if wind_override is None else wind_override)
+        s(world,'eye',*(np.array(eye)*flip));s(world,'shadowEnabled',cast);s(world,'clipWater',float(reflected));env(world);s(world,'hasIrradiance',float(irradiance is not None));
+        if irradiance is not None:
+            for name,value in zip(('PX','NX','PY','NY','PZ','NZ'),irradiance[0]*(1-rain)+irradiance[1]*rain):s(world,'irradiance'+name,*value)
+        s(world,'clock',t);s(world,'wind',wind if wind_override is None else wind_override)
         active(0x84C0);bindtex(0x0DE1,detail);si(world,'detail',0);active(0x84C3);bindtex(0x0DE1,objecttex);si(world,'objectAtlas',3);active(0x84C4);bindtex(0x0DE1,normaltex);si(world,'normalAtlas',4);active(0x84C5);bindtex(0x0DE1,conifertex);si(world,'coniferAtlas',5)
         active(0x84C1);bindtex(0x0DE1,maptex);si(world,'shadow',1)
         for i,(o,m) in enumerate(zip(objs,meshes)):
