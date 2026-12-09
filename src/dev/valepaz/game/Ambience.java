@@ -12,7 +12,18 @@ public final class Ambience {
     private final Object lock = new Object();
     private volatile boolean playing;
     private volatile float rain,daylight=1,wind=.4f,lakeVolume=.5f,fallVolume;
-    public void environment(float r,float d,float w,float x,float z){rain=r;daylight=d;wind=w;float dx=(x-10)/27,dz=(z+13)/17;lakeVolume=Math.max(.08f,1-Math.max(0,(float)Math.sqrt(dx*dx+dz*dz)-1)*.8f);float fdx=x-10,fdz=z+31;fallVolume=1/(1+(fdx*fdx+fdz*fdz)/81f);}
+    private volatile float fallPan,lakePan,spatialBirdPan,birdVolume=1,transmission=1,roofCover;
+    public void environment(float r,float d,float w,float x,float z){
+        environment(r,d,w,x,z,0,0,1,0,1);
+    }
+    public void environment(float r,float d,float w,float x,float z,float yaw,float inside,float door,float birdPan,float birdGain){
+        rain=r;daylight=d;wind=w;float dx=(x-10)/27,dz=(z+13)/17;
+        lakeVolume=Math.max(.08f,1-Math.max(0,(float)Math.sqrt(dx*dx+dz*dz)-1)*.8f);
+        float fdx=x-10,fdz=z+31;fallVolume=FilamentAcoustics.gain(fdx*fdx+fdz*fdz,9);
+        fallPan=FilamentAcoustics.pan(x,z,10,-31,yaw);lakePan=FilamentAcoustics.pan(x,z,10,-13,yaw);
+        spatialBirdPan=birdPan;birdVolume=birdGain;transmission=FilamentAcoustics.transmission(inside,door);
+        roofCover=FilamentAcoustics.roof(x,z,inside);
+    }
     private volatile boolean closed;
     private boolean foreground;
     private boolean muted;
@@ -113,7 +124,7 @@ public final class Ambience {
                     synchronized(lock){
                         if(pendingStep!=0){sound.triggerStep(pendingStep,pendingPan,pendingGain,pendingDepth);pendingStep=0;}
                     }
-                    sound.render(samples,rain,daylight,wind,lakeVolume,fallVolume);
+                    sound.render(samples,rain,daylight,wind,lakeVolume,fallVolume,fallPan,lakePan,spatialBirdPan,birdVolume,transmission,roofCover);
                     int offset = 0;
                     while (offset < samples.length && playing) {
                         int wrote = track.write(samples, offset, samples.length - offset, AudioTrack.WRITE_BLOCKING);
@@ -146,6 +157,8 @@ public final class Ambience {
         private double nextBird = 2.4, birdTime, birdDuration, birdFreq, birdPan, phase;
         private int notes;
         double fade;
+        private double smoothTransmission=1,smoothRoof,smoothFallPan,smoothLakePan,smoothBirdPan,smoothBirdGain=1;
+        private double exteriorL,exteriorR,roofNoise;
         private int stepType;
         private double stepAge,stepLength,stepPan,stepGain,stepPitch,stepPhase,stepLow,stepHigh;
 
@@ -187,7 +200,7 @@ public final class Ambience {
             return ((seed >>> 8) / 8388608.0) - 1.0;
         }
 
-        private void render(short[] out,float rain,float day,float strength,float lake,float fall) {
+        private void render(short[] out,float rain,float day,float strength,float lake,float fall,float fallPan,float lakePan,float birdDirection,float birdGain,float transmission,float roof) {
             final double dt = 1.0 / RATE;
             double wind = strength*(.56 + .23 * Math.sin(clockSeconds * .78) +
                                 .12 * Math.sin(clockSeconds * .28 + .4));
@@ -203,7 +216,7 @@ public final class Ambience {
 
                 // Slowly evolving wind and grass rustle, with no exact loop.
                 double air = wind * (.128 * (body - bass) + .044 * (fast - body));
-                air += fall*(.16*(fast-body)+.14*(body-bass));
+                double cascade=fall*(.16*(fast-body)+.14*(body-bass));
                 double grass = .020 * wind;
 
                 if (clockSeconds >= nextWave) {
@@ -245,12 +258,30 @@ public final class Ambience {
                         birdFreq += 135 + noise() * 225;
                     }
                 }
-                bird*=day*(1-rain*.9);ripple*=lake;double rainL=rain*.065*(b-near),rainR=rain*.065*(c-far);double cricket=(1-day)*(1-rain)*.012*Math.sin(clockSeconds*TAU*4100)*Math.pow(Math.max(0,Math.sin(clockSeconds*7.4)),8);
+                // Smooth control signals per sample to prevent clicks on head turns or doors.
+                smoothTransmission+=.00055*(transmission-smoothTransmission);
+                smoothRoof+=.00055*(roof-smoothRoof);
+                smoothFallPan+=.0015*(fallPan-smoothFallPan);smoothLakePan+=.0015*(lakePan-smoothLakePan);
+                smoothBirdPan+=.0015*(birdDirection-smoothBirdPan);smoothBirdGain+=.00055*(birdGain-smoothBirdGain);
+                bird*=day*(1-rain*.9)*smoothBirdGain;ripple*=lake;
+                double rainL=rain*.065*(b-near),rainR=rain*.065*(c-far);
+                double cricket=(1-day)*(1-rain)*.012*Math.sin(clockSeconds*TAU*4100)*Math.pow(Math.max(0,Math.sin(clockSeconds*7.4)),8);
+                double left=air+cascade*(1-.65*smoothFallPan)+rainL*(1-smoothRoof*.85)+cricket+grass*near+
+                    ripple*(.82*near+.17*far)*(1-.45*smoothLakePan)+bird*(.75-.45*smoothBirdPan);
+                double right=air+cascade*(1+.65*smoothFallPan)+rainR*(1-smoothRoof*.85)+cricket+grass*far+
+                    ripple*(.56*far+.28*near)*(1+.45*smoothLakePan)+bird*(.75+.45*smoothBirdPan);
+                // Enclosed exterior sound is attenuated and low-pass filtered. Local footsteps stay clear.
+                double cutoff=.035+.32*smoothTransmission;
+                exteriorL+=cutoff*(left-exteriorL);exteriorR+=cutoff*(right-exteriorR);
+                double blend=1-smoothTransmission;
+                left=smoothTransmission*(left*(1-blend)+exteriorL*blend);
+                right=smoothTransmission*(right*(1-blend)+exteriorR*blend);
+                // A separate, dull wooden-roof rain texture uses existing noise streams.
+                roofNoise+=.025*(a-roofNoise);
+                double roofRain=rain*smoothRoof*(.14*(body-bass)+.075*(fast-roofNoise));
                 double step=stepSample(dt);
-                out[i] = pcm(fade * (air + rainL + cricket + grass * near + ripple * (.82 * near + .17 * far)
-                        + bird * (.75 - .35 * birdPan) + step*(1-stepPan)));
-                out[i + 1] = pcm(fade * (air + rainR + cricket + grass * far + ripple * (.56 * far + .28 * near)
-                        + bird * (.75 + .35 * birdPan) + step*(1+stepPan)));
+                out[i]=pcm(fade*(left+roofRain+step*(1-stepPan)));
+                out[i+1]=pcm(fade*(right+roofRain+step*(1+stepPan)));
             }
         }
     }

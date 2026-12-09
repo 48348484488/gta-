@@ -55,6 +55,8 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
     private float lastClimate=-1;
     private final dev.valepaz.game.FilamentExposure eyeAdaptation=new dev.valepaz.game.FilamentExposure();
     private float cabinFloor,appliedExposure=-100,lastExposureReport=-100;
+    private final float[] birdAudioPose=new float[3];
+    private float lastAudioUpdate=-100;
     private final float[] moon=new float[5];
     private float lastMoonReport=-100;
     private boolean resumed,posted;
@@ -169,9 +171,19 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
         if(seconds-lastExposureReport>=5){lastExposureReport=seconds;android.util.Log.i("ValeFilament",String.format(java.util.Locale.US,"EYE_ADAPTATION inside=%.3f stops=%.3f target=%.3f",inside,stops,target));}
         float wind=.36f+.17f*(float)Math.sin(seconds*.29f)+.43f*rain;
         if(world!=null)world.updateCascade(seconds,day,rain);
-        if(audio!=null)audio.environment(rain,day,wind,(float)eye[0],(float)eye[2]);
+
         if(rainEffect!=null)rainEffect.update((float)eye[0],(float)eye[1],(float)eye[2],yaw,seconds,wind,rain);
         if(fauna!=null)fauna.update(seconds,day,rain,(float)eye[0],(float)eye[2]);
+        if(audio!=null&&seconds-lastAudioUpdate>=.1f){
+            lastAudioUpdate=seconds;
+            float px=(float)eye[0],pz=(float)eye[2],birdPan=0,birdGain=0;
+            if(fauna!=null&&fauna.nearestBird(px,pz,birdAudioPose)){
+                float dx=birdAudioPose[0]-px,dy=birdAudioPose[1]-(float)eye[1],dz=birdAudioPose[2]-pz;
+                birdGain=dev.valepaz.game.FilamentAcoustics.gain(dx*dx+dy*dy+dz*dz,24);
+                birdPan=dev.valepaz.game.FilamentAcoustics.pan(px,pz,birdAudioPose[0],birdAudioPose[2],yaw);
+            }
+            audio.environment(rain,day,wind,px,pz,yaw,inside,walk.doorOpen(),birdPan,birdGain);
+        }
         if(lake!=null){lake.setWaterSteps(waterSteps.sample(seconds,waterImpulses),waterImpulses);lake.update(seconds,wind,day,rain,x,y,z,(float)eye[0],(float)eye[1],(float)eye[2]);}
         if(puddles!=null)puddles.update(seconds,day,rain,(float)eye[0],(float)eye[1],(float)eye[2]);
         return wind;

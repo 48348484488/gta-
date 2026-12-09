@@ -46,7 +46,7 @@ cat > "$OUT/AndroidManifest.xml" <<'XML'
 </manifest>
 XML
 CP="$OUT/aar/filament-android/classes.jar:$OUT/aar/gltfio-android/classes.jar"
-javac -cp build/host -d build/host src/dev/valepaz/game/{FilamentWalk,FilamentSteps,FilamentRain,FilamentReflectionMath,FilamentQuality,FilamentSunVisibility,FilamentWetness,FilamentPuddles,FilamentMoon,FilamentExposure,FilamentLakeDepth,FilamentWaterSteps}.java tests/{CheckFilamentWalk,CheckFilamentSteps,CheckFauna,CheckFilamentRain,CheckFilamentReflection,CheckFilamentQuality,CheckTerrainCache,CheckFilamentSunVisibility,CheckFilamentWetness,CheckFilamentPuddles,CheckFilamentMoon,CheckFilamentExposure,CheckFilamentLakeDepth,CheckFilamentWaterSteps}.java
+javac -cp build/host -d build/host src/dev/valepaz/game/{FilamentWalk,FilamentSteps,FilamentRain,FilamentReflectionMath,FilamentQuality,FilamentSunVisibility,FilamentWetness,FilamentPuddles,FilamentMoon,FilamentExposure,FilamentLakeDepth,FilamentWaterSteps,FilamentAcoustics}.java tests/{CheckFilamentWalk,CheckFilamentSteps,CheckFauna,CheckFilamentRain,CheckFilamentReflection,CheckFilamentQuality,CheckTerrainCache,CheckFilamentSunVisibility,CheckFilamentWetness,CheckFilamentPuddles,CheckFilamentMoon,CheckFilamentExposure,CheckFilamentLakeDepth,CheckFilamentWaterSteps,CheckFilamentAcoustics}.java
 java -cp build/host dev.valepaz.game.CheckFilamentWalk
 java -cp build/host dev.valepaz.game.CheckFilamentSteps
 java -cp build/host dev.valepaz.game.CheckFilamentRain
@@ -60,9 +60,10 @@ java -cp build/host dev.valepaz.game.CheckFilamentMoon
 java -cp build/host dev.valepaz.game.CheckFilamentExposure
 java -cp build/host dev.valepaz.game.CheckFilamentLakeDepth
 java -cp build/host dev.valepaz.game.CheckFilamentWaterSteps
+java -cp build/host dev.valepaz.game.CheckFilamentAcoustics
 mkdir -p build/fauna-check
 java -cp build/host dev.valepaz.game.CheckFauna build/fauna-check
-javac -source 8 -target 8 -Xlint:-options -cp "$JAR:$CP" -d "$OUT/classes" experiments/filament/{ValeFilamentWorld,FilamentActivity,ValeLake,ValeFauna,ValeRain,ValeReflection,ValePuddles,ValeSky}.java src/dev/valepaz/game/{FilamentWalk,FilamentSteps,FilamentRain,FilamentReflectionMath,FilamentQuality,FilamentSunVisibility,FilamentWetness,FilamentPuddles,FilamentMoon,FilamentExposure,FilamentLakeDepth,FilamentWaterSteps,Ambience,Mesh,AssetPack,Terrain,Vegetation,Cabin,Climate,SurfaceDetail,SceneChunks,Waterfall,Fauna}.java
+javac -source 8 -target 8 -Xlint:-options -cp "$JAR:$CP" -d "$OUT/classes" experiments/filament/{ValeFilamentWorld,FilamentActivity,ValeLake,ValeFauna,ValeRain,ValeReflection,ValePuddles,ValeSky}.java src/dev/valepaz/game/{FilamentWalk,FilamentSteps,FilamentRain,FilamentReflectionMath,FilamentQuality,FilamentSunVisibility,FilamentWetness,FilamentPuddles,FilamentMoon,FilamentExposure,FilamentLakeDepth,FilamentWaterSteps,FilamentAcoustics,Ambience,Mesh,AssetPack,Terrain,Vegetation,Cabin,Climate,SurfaceDetail,SceneChunks,Waterfall,Fauna}.java
 jar cf "$OUT/classes.jar" -C "$OUT/classes" .
 "$BT/d8" --min-api 26 --lib "$JAR" --output "$OUT/dex" "$OUT/classes.jar" "$OUT/aar/filament-android/classes.jar" "$OUT/aar/gltfio-android/classes.jar"
 "$BT/aapt2" link -I "$JAR" --manifest "$OUT/AndroidManifest.xml" -A "$OUT/assets" -0 glb -o "$OUT/unsigned.apk"

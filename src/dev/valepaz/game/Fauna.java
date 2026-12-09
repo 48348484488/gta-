@@ -40,6 +40,17 @@ public final class Fauna {
             }
         }
     }
+    /** Closest visible bird from the same poses used by the renderer. */
+    public boolean nearestBird(float x,float z,float[] out){
+        float best=Float.POSITIVE_INFINITY;Pose nearest=null;
+        for(int i=DEER;i<DEER+BIRDS;i++){
+            Pose p=poses[i];if(!p.visible||p.kind!=1)continue;
+            float dx=p.x-x,dz=p.z-z,d=dx*dx+dz*dz;
+            if(d<best){best=d;nearest=p;}
+        }
+        if(nearest==null)return false;
+        out[0]=nearest.x;out[1]=nearest.y;out[2]=nearest.z;return true;
+    }
     public FloatBuffer geometry(float x,float z){
         mesh.clear();
         for(int i=0;i<COUNT;i++){
