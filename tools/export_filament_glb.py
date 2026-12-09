@@ -10,7 +10,7 @@ import io
 root=Path(sys.argv[1] if len(sys.argv)>1 else "build/host")
 out=Path(sys.argv[2] if len(sys.argv)>2 else "build/filament/vale.glb")
 out.parent.mkdir(parents=True,exist_ok=True)
-doc={"asset":{"version":"2.0","generator":"Vale Filament experiment"},"scene":0,"scenes":[{"nodes":[]}],"nodes":[],"meshes":[],"materials":[],"accessors":[],"bufferViews":[],"buffers":[],"images":[],"textures":[],"samplers":[{"magFilter":9729,"minFilter":9729,"wrapS":33071,"wrapT":33071}]}
+doc={"asset":{"version":"2.0","generator":"Vale Filament experiment"},"scene":0,"scenes":[{"nodes":[]}],"nodes":[],"meshes":[],"materials":[],"accessors":[],"bufferViews":[],"buffers":[],"images":[],"textures":[],"samplers":[{"magFilter":9729,"minFilter":9729,"wrapS":33071,"wrapT":33071},{"magFilter":9729,"minFilter":9729,"wrapS":10497,"wrapT":10497}]}
 blob=bytearray()
 def view(data,target=None):
     while len(blob)%4:blob.append(0)
@@ -22,12 +22,12 @@ def accessor(a,kind,component=5126,bounds=False,target=34962):
     v={"bufferView":view(a.tobytes(),target),"componentType":component,"count":len(a),"type":kind}
     if bounds:v.update(min=a.min(axis=0).tolist(),max=a.max(axis=0).tolist())
     doc["accessors"].append(v);return len(doc["accessors"])-1
-def texture(name,a=None):
+def texture(name,a=None,repeat=False):
     if a is None:a=np.fromfile(root/(name+".rgba"),np.uint8).reshape(512,512,4)
     if name=="object":a[:,:,3]=255
     buf=io.BytesIO();Image.fromarray(a).save(buf,format="PNG")
     doc["images"].append({"bufferView":view(buf.getvalue()),"mimeType":"image/png","name":name})
-    doc["textures"].append({"sampler":0,"source":len(doc["images"])-1})
+    doc["textures"].append({"sampler":1 if repeat else 0,"source":len(doc["images"])-1})
     return len(doc["textures"])-1
 objecttex=texture("object");conifertex=texture("conifers")
 source_normal=np.fromfile(root/"normal.rgba",np.uint8).reshape(512,512,4)
@@ -47,6 +47,17 @@ mask=np.maximum(np.maximum(pair,tip),stem)
 leaf_rgba=np.full((512,512,4),255,np.uint8)
 leaf_rgba[:,:,3]=np.clip(128+mask*512,0,255).astype(np.uint8)
 leaftex=texture("procedural-leaf-mask",leaf_rgba)
+# Existing seamless surface masks become repeating detail textures, retaining vertex base color.
+detail=np.fromfile(root/"detail.rgba",np.uint8).reshape(512,512,4).astype(np.float32)/255
+def neutral_detail(name,channel,contrast=.55):
+    shade=np.clip(1.-contrast*(1.-channel),.25,1.)
+    img=np.full((512,512,4),255,np.uint8)
+    img[:,:,:3]=np.round(shade[:,:,None]*255).astype(np.uint8)
+    return texture(name,img,repeat=True)
+groundtex=neutral_detail("ground-microdetail",detail[:,:,0],.55)
+rocktex=neutral_detail("rock-microdetail",detail[:,:,1],.56)
+woodtex=neutral_detail("wood-grain-detail",detail[:,:,2],.47)
+clothtex=neutral_detail("fabric-detail",detail[:,:,0],.28)
 def material(name,rough,metal=0,tex=None,mask=False,mr=None):
     p={"baseColorFactor":[1,1,1,1],"metallicFactor":metal,"roughnessFactor":rough}
     if tex is not None:p["baseColorTexture"]={"index":tex}
@@ -54,7 +65,11 @@ def material(name,rough,metal=0,tex=None,mask=False,mr=None):
     m={"name":name,"pbrMetallicRoughness":p,"doubleSided":True}
     if mask:m.update(alphaMode="MASK",alphaCutoff=.48)
     doc["materials"].append(m);return len(doc["materials"])-1
-plain=material("terrain and procedural surfaces",.84)
+plain=material("procedural surfaces",.84)
+groundmat=material("terrain microdetail",.86,tex=groundtex)
+rockmat=material("rock microdetail",.80,tex=rocktex)
+woodmat=material("wood grain",.72,tex=woodtex)
+clothmat=material("fabric",.93,tex=clothtex)
 metal=material("iron",.43,.72,objecttex,mr=mrtex)
 mapped=material("scanned materials",.78,0,objecttex,mr=mrtex)
 photo=material("photo conifers",.86,0,conifertex,True)
@@ -69,12 +84,26 @@ for i in range(5):
     degenerate+=int(np.count_nonzero(norm<1e-9))
     normals=np.where(norm[:,None]>1e-9,cross/np.maximum(norm[:,None],1e-9),np.array([0,1,0],np.float32))
     c=raw[:,0,0];is_photo=c<-5.5;is_mapped=(c<-3)&~is_photo;is_card=(c<-.5)&~is_mapped&~is_photo
-    groups=[(~(is_photo|is_mapped|is_card),plain),(is_mapped&(raw[:,0,2]<.5),metal),(is_mapped&(raw[:,0,2]>=.5),mapped),(is_photo,photo),(is_card,leaf)]
+    basic=~(is_photo|is_mapped|is_card)
+    wood=basic&(c>5.5);stone=basic&(c>3.5)&~wood;cloth=basic&(c>1.5)&~wood&~stone
+    ground=basic&~wood&~stone&~cloth&(i==0)
+    # Area-weighted smooth terrain normals, with original world-space vertex positions unchanged.
+    if i==0:
+        pflat=np.ascontiguousarray(pos.reshape(-1,3))
+        _,inv=np.unique(pflat.view(np.dtype((np.void,12))).reshape(-1),return_inverse=True)
+        weighted=np.repeat(cross,3,axis=0)
+        weighted[weighted[:,1]<0]*=-1
+        sums=np.zeros((int(inv.max())+1,3),np.float64);np.add.at(sums,inv,weighted)
+        smooth=sums/np.maximum(np.linalg.norm(sums,axis=1,keepdims=True),1e-9)
+        normals_per_vertex=smooth[inv].reshape(-1,3,3)
+    else:
+        normals_per_vertex=np.repeat(normals[:,None,:],3,axis=1)
+    groups=[(basic&~(wood|stone|cloth|ground),plain),(ground,groundmat),(wood,woodmat),(stone,rockmat),(cloth,clothmat),(is_mapped&(raw[:,0,2]<.5),metal),(is_mapped&(raw[:,0,2]>=.5),mapped),(is_photo,photo),(is_card,leaf)]
     primitives=[]
     for mask,mat in groups:
         if not np.any(mask):continue
         p=pos[mask].reshape(-1,3).astype("<f4")
-        n=np.repeat(normals[mask],3,axis=0).astype("<f4")
+        n=normals_per_vertex[mask].reshape(-1,3).astype("<f4")
         col=raw[mask].reshape(-1,3).copy()
         uv=None
         if mat in (metal,mapped):
@@ -94,6 +123,10 @@ for i in range(5):
             col=np.array([.073,.185,.057])*(1-tone)+np.array([.26,.41,.14])*tone
         else:
             r=col[:,0];r-=np.where(r>5.5,6,np.where(r>3.5,4,np.where(r>1.5,2,0)))
+            if mat==groundmat:uv=p[:,[0,2]]*.9
+            elif mat==rockmat:uv=np.stack(((p[:,0]+p[:,2])*.65,p[:,1]*.8),axis=-1)
+            elif mat==woodmat:uv=np.stack((p[:,0]*.25+p[:,2]*.19,p[:,1]*1.6+p[:,2]*.47),axis=-1)
+            elif mat==clothmat:uv=np.stack((p[:,0]+p[:,1]*.37,p[:,2]+p[:,1]*.69),axis=-1)*3.2
         # Approximate legacy display-space colors as linear glTF vertex colors.
         col=np.clip(col,0,1)**2.2
         # Exact attribute deduplication without triangle reorder or quantization.
