@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Device smoke test: actual first-frame synchronization, ongoing rendering and visual evidence.
+set -euo pipefail
+OUT=build/android-smoke
+mkdir -p "$OUT"
+adb install -r build/filament-android/Vale-Filament-Lab.apk
+adb shell getprop > "$OUT/device-properties.txt"
+adb shell dumpsys SurfaceFlinger > "$OUT/surfaceflinger.txt"
+run_case(){
+  local name="$1" pose="$2" weather="$3"
+  adb shell am force-stop dev.valepaz.experimental
+  adb logcat -c
+  adb shell am start -W -n dev.valepaz.experimental/.FilamentActivity --es backend vulkan --ei pose "$pose" --ei weather "$weather" | tee "$OUT/$name-start.txt"
+  for i in $(seq 1 60); do
+    adb logcat -d -s ValeFilament:I > "$OUT/$name-progress.txt"
+    if grep -q 'Initialization failed' "$OUT/$name-progress.txt"; then break; fi
+    if grep -q FIRST_FRAME_COMPLETE "$OUT/$name-progress.txt" &&
+       grep -Eq 'FPS.*submitted=([2-9]|[1-9][0-9]+)($|[^0-9])' "$OUT/$name-progress.txt"; then break; fi
+    sleep 2
+  done
+  adb logcat -d > "$OUT/$name-logcat.txt"
+  adb exec-out screencap -p > "$OUT/$name.png"
+  adb shell dumpsys meminfo dev.valepaz.experimental > "$OUT/$name-memory.txt"
+  adb shell pidof dev.valepaz.experimental > "$OUT/$name-pid.txt" || true
+  test -s "$OUT/$name-pid.txt"
+  grep FIRST_FRAME_COMPLETE "$OUT/$name-progress.txt"
+  grep -E 'FPS.*submitted=([2-9]|[1-9][0-9]+)($|[^0-9])' "$OUT/$name-progress.txt"
+  ! grep -q 'Initialization failed' "$OUT/$name-progress.txt"
+  /usr/bin/python3 - "$OUT/$name.png" <<'PY'
+from PIL import Image
+import numpy as np,sys
+a=np.asarray(Image.open(sys.argv[1]).convert('RGB'),dtype=np.float32)
+c=a[a.shape[0]//4:3*a.shape[0]//4,a.shape[1]//4:3*a.shape[1]//4]
+assert min(c.shape[:2])>64
+assert c.std(axis=(0,1)).mean()>2,'Uniform central scene'
+print(sys.argv[1], 'image variation', c.std(axis=(0,1)).mean())
+PY
+}
+run_case day 0 1
+run_case night 2 3
+run_case lake 3 1
+/usr/bin/python3 - <<'PY'
+from PIL import Image
+import numpy as np,json
+from pathlib import Path
+root=Path('build/android-smoke')
+frames=[np.asarray(Image.open(root/(n+'.png')).convert('RGB'),dtype=np.float32) for n in ('day','night','lake')]
+assert frames[0].shape==frames[1].shape==frames[2].shape
+delta=[float(np.abs(frames[0]-f).mean()) for f in frames[1:]]
+assert min(delta)>3,'Camera/weather captures insufficiently distinct'
+(root/'comparison.json').write_text(json.dumps({'night_vs_day_mae':delta[0],'lake_vs_day_mae':delta[1]},indent=2))
+print('Android scenario image differences',delta)
+PY
