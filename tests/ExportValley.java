@@ -8,11 +8,12 @@ public final class ExportValley {
         ByteBuffer tex=assets==null?SurfaceDetail.pixels():assets.atlasOrDefault();byte[] pixels=new byte[tex.remaining()];tex.get(pixels);Files.write(Paths.get(args[0],"detail.rgba"),pixels);
         ByteBuffer uv=(assets==null?new AssetPack(path->{throw new IOException("disabled");}):assets).uvAtlasOrDefault();byte[] objectPixels=new byte[uv.remaining()];uv.get(objectPixels);Files.write(Paths.get(args[0],"object.rgba"),objectPixels);
         ByteBuffer normal=(assets==null?new AssetPack(path->{throw new IOException("disabled");}):assets).normalAtlasOrDefault();byte[] np=new byte[normal.remaining()];normal.get(np);Files.write(Paths.get(args[0],"normal.rgba"),np);
+        ByteBuffer conifer=(assets==null?new AssetPack(path->{throw new IOException("disabled");}):assets).coniferAtlasOrDefault();byte[] cp=new byte[conifer.remaining()];conifer.get(cp);Files.write(Paths.get(args[0],"conifers.rgba"),cp);
         StringBuilder weather=new StringBuilder();Climate c=new Climate();for(int i=0;i<5;i++){c.update(12,i);weather.append(c.sx+","+c.sy+","+c.sz+","+c.daylight+","+c.rain+","+c.wind+"\n");}Files.write(Paths.get(args[0],"climate.csv"),weather.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
         Mesh fine=new Mesh();
         for(int i=0;i<5;i++){
             Mesh m=new Mesh();
-            if(i==0)Terrain.build(m);else if(i==1){m=new Mesh(fine);Vegetation.build(m,assets!=null&&assets.uvAvailable());}else if(i==2)Cabin.build(m,assets);else if(i==3)m=fine;else Waterfall.build(m);
+            if(i==0)Terrain.build(m);else if(i==1){m=new Mesh(fine);Vegetation.build(m,assets!=null&&assets.uvAvailable(),assets!=null&&assets.conifersAvailable());}else if(i==2)Cabin.build(m,assets);else if(i==3)m=fine;else Waterfall.build(m);
             ByteBuffer out=ByteBuffer.allocate(m.size()*28).order(ByteOrder.LITTLE_ENDIAN);
             SceneChunks chunks=new SceneChunks(m.buffer(),i==3?8f:32f);StringBuilder bounds=new StringBuilder();for(SceneChunks.Part p:chunks.parts)bounds.append(p.first+","+p.count+","+p.minX+","+p.minY+","+p.minZ+","+p.maxX+","+p.maxY+","+p.maxZ+"\n");Files.write(Paths.get(args[0],"chunks"+i+".csv"),bounds.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));FloatBuffer f=chunks.data;while(f.hasRemaining()){float v=f.get();if(!Float.isFinite(v))throw new AssertionError(i);out.putFloat(v);}
             Files.write(Paths.get(args[0],"mesh"+i+".bin"),out.array());System.out.println("mesh "+i+" "+m.size()+" vertices");
