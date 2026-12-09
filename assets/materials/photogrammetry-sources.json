@@ -1,0 +1,37 @@
+[
+  {
+    "asset": "Wood080",
+    "license": "CC0",
+    "source": "https://ambientcg.com/a/Wood080",
+    "zip_sha256": "ceb4b882890ca5ff7f3eaa6f40b3b32d20957c0aa116cf8ab951c9010b339bf5",
+    "atlas_slot": 1
+  },
+  {
+    "asset": "Planks021",
+    "license": "CC0",
+    "source": "https://ambientcg.com/a/Planks021",
+    "zip_sha256": "9a593ffe4194132bd8c881558b47107f2c3c739018bbdad12fca5d877c90746a",
+    "atlas_slot": 2
+  },
+  {
+    "asset": "Bark014",
+    "license": "CC0",
+    "source": "https://ambientcg.com/a/Bark014",
+    "zip_sha256": "c73728c32d6f0f3610f9db204448eff7e3acc74da0f8c1878920419772397670",
+    "atlas_slot": 3
+  },
+  {
+    "asset": "Ground037",
+    "license": "CC0",
+    "source": "https://ambientcg.com/a/Ground037",
+    "zip_sha256": "4e69db2b7251b1736fa70fe6fe4ab80d64bd220117dd5dd4c7caaead51c2574e",
+    "detail_channel": 0
+  },
+  {
+    "asset": "Rock057",
+    "license": "CC0",
+    "source": "https://ambientcg.com/a/Rock057",
+    "zip_sha256": "2a1da623c7acfb56060b961bb0a4792ffb519466b3195a2a9f269032db58215c",
+    "detail_channel": 1
+  }
+]
