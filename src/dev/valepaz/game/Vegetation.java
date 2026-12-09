@@ -203,8 +203,8 @@ final class Vegetation {
         float y=rootBase(x,z,h*.044f*(x*x+z*z<3200?1.40f:1),.24f);
         m.wind(y,h,.38f);
         float dx=rand(r,-.45f,.45f),dz=rand(r,-.45f,.45f);
-        if(x*x+z*z<3200) trunk(m,x,y,z,x+dx,y+h*.63f,z+dz,h*.044f,h*.014f,8,.27f,.19f,.12f);
-        else limb(m,x,y,z,x+dx,y+h*.63f,z+dz,h*.044f,h*.014f,7,.27f,.19f,.12f);
+        if(x*x+z*z<3200) trunk(m,x,y,z,x+dx,y+h*.88f,z+dz,h*.044f,h*.004f,8,.27f,.19f,.12f);
+        else limb(m,x,y,z,x+dx,y+h*.88f,z+dz,h*.044f,h*.004f,7,.27f,.19f,.12f);
         float cr=rand(r,.135f,.195f),cg=rand(r,.29f,.39f),cb=rand(r,.09f,.15f);
         float yaw=rand(r,0,TAU);
         boolean near=x*x+z*z<1900;
@@ -214,15 +214,23 @@ final class Vegetation {
         for(int j=0;j<7;j++){
             float a=yaw+j*TAU/7+rand(r,-.31f,.31f), reach=rand(r,.14f,.27f)*h;
             float tx=x+dx+(float)Math.cos(a)*reach,tz=z+dz+(float)Math.sin(a)*reach;
-            float ty=y+h*rand(r,.64f,.83f), by=y+h*rand(r,.34f,.53f);
-            limb(m,x+dx*.7f,by,z+dz*.7f,tx,ty,tz,h*.021f,h*.008f,5,.29f,.205f,.13f);
+            float ty=y+h*rand(r,.64f,.83f), heightJitter=rand(r,-.012f,.012f);
+            float attach=.32f+j*.055f+heightJitter,by=y+h*attach;
+            float u=attach/.88f,phase=(float)Math.sin(x*.33f+z*.57f)*3.14f;
+            float bend=x*x+z*z<3200?(float)Math.sin(u*3.14159f)*h*.044f*1.07f:0;
+            float bx=x+dx*u+bend*(float)Math.cos(phase),bz=z+dz*u+bend*(float)Math.sin(phase);
+            ty=Math.max(ty,by+h*.13f);
+            float mx=bx+(tx-bx)*.47f,mz=bz+(tz-bz)*.47f,my=by+(ty-by)*.62f;
+            float radius=h*(.011f-j*.00065f);
+            limb(m,bx,by,bz,mx,my,mz,radius,radius*.56f,5,.29f,.205f,.13f);
+            limb(m,mx,my,mz,tx,ty,tz,radius*.56f,radius*.19f,5,.29f,.205f,.13f);
             float k=rand(r,.83f,1.16f);
             clump(m,r,tx,ty,tz,rand(r,.13f,.21f)*h*(near?.58f:1),rand(r,.15f,.22f)*h*(near?.67f:1),rand(r,.13f,.20f)*h*(near?.58f:1),
                 (x*x+z*z<3200?14:9),(x*x+z*z<3200?4:2),cr*k,cg*k,cb*k);
             if(near) for(int q=0;q<3;q++){
                 float angle=a+(q-1)*.76f, spread=h*.09f;
                 float ex=tx+(float)Math.cos(angle)*spread,ez=tz+(float)Math.sin(angle)*spread,ey=ty+h*rand(twig,-.025f,.09f);
-                limb(m,tx,ty,tz,ex,ey,ez,h*.008f,h*.002f,4,.27f,.19f,.11f);
+                limb(m,tx,ty,tz,ex,ey,ez,h*.0019f,h*.0006f,4,.27f,.19f,.11f);
                 float tint=rand(twig,.90f,1.15f);
                 discarded.clear();
                 clump(discarded,twig,ex,ey,ez,h*.063f,h*.070f,h*.060f,7,2,cr*k*tint,cg*k*tint,cb*k*tint);
@@ -448,8 +456,14 @@ final class Vegetation {
             float dx=ax*ca+bx*sa,dy=ay*ca+by*sa,dz=az*ca+bz*sa;
             float fx=ax*cq+bx*sq,fy=ay*cq+by*sq,fz=az*cq+bz*sq;
             float k=.88f+.12f*ca;
-            m.quad(x+dx*r0,y+dy*r0,z+dz*r0,x+fx*r0,y+fy*r0,z+fz*r0,
-                   ex+fx*r1,ey+fy*r1,ez+fz*r1,ex+dx*r1,ey+dy*r1,ez+dz*r1,r*k,g*k,b*k);
+            float[] A={x+dx*r0,y+dy*r0,z+dz*r0},B={x+fx*r0,y+fy*r0,z+fz*r0};
+            float[] C={ex+fx*r1,ey+fy*r1,ez+fz*r1},D={ex+dx*r1,ey+dy*r1,ez+dz*r1};
+            if(m.uvMaterials){
+                float u=i/(float)n,v=(i+1)/(float)n;
+                float end=Math.min(1f,Math.max(.08f,len*.32f));
+                bark(m,A,u,0);bark(m,B,v,0);bark(m,C,v,end);
+                bark(m,A,u,0);bark(m,C,v,end);bark(m,D,u,end);
+            }else m.quad(A[0],A[1],A[2],B[0],B[1],B[2],C[0],C[1],C[2],D[0],D[1],D[2],r*k,g*k,b*k);
         }
     }
 }
