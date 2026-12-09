@@ -3,7 +3,7 @@ on:
   push:
     branches: [vale-visual-lab]
 permissions:
-  contents: write
+  contents: read
 jobs:
   render:
     runs-on: ubuntu-24.04
@@ -26,15 +26,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git worktree add --detach "$RUNNER_TEMP/vale-before" ded9a3878e1e8310e5a91adfd2013e245c62da5e
-          git worktree add --detach "$RUNNER_TEMP/vale-after" a49d108e05947e800b7138a01ab374035d037664
+          git worktree add --detach "$RUNNER_TEMP/vale-before" 81769cf821a9af858e4721fa2c70aeeb7b566d97
+          git worktree add --detach "$RUNNER_TEMP/vale-after" 114c4b27cd94ea8281348c86dc44662d2ca263df
           mkdir -p "$GITHUB_WORKSPACE/visual"
           for version in after before; do
             if [[ "$version" == before ]]; then cd "$RUNNER_TEMP/vale-before"; else cd "$RUNNER_TEMP/vale-after"; fi
-            if [[ "$version" == after ]]; then
-              /usr/bin/python3 tools/bake_hdr_specular.py
-              cp assets/materials/specular-sources.json "$GITHUB_WORKSPACE/visual/"
-            fi
             mkdir -p build/host
             javac -d build/host src/dev/valepaz/game/{Mesh,AssetPack,Terrain,Vegetation,Cabin,Climate,SurfaceDetail,SceneChunks,Waterfall,Fauna}.java tests/ExportValley.java
             java -Dvale.visualRock=true -cp build/host dev.valepaz.game.ExportValley build/host | tee "$GITHUB_WORKSPACE/visual/$version-mesh.txt"
@@ -45,7 +41,11 @@ jobs:
           assert marker in s
           exec(s[:s.index(marker)],globals())
           if 'vale-after' in str(Path.cwd()):
-              assert irradiance is not None and irradiance.shape==(2,6,3) and speculartex!=0
+              assert hdr_ready, 'Half-float framebuffer unsupported in test environment'
+              a=frame([-26,4.22,29],.24,-.105,12,1,1,hdr=False)
+              b=frame([-26,4.22,29],.24,-.105,12,1,1,hdr=True)
+              assert np.any(a!=b), 'HDR and fallback must differ'
+              print('HDR/fallback different pixels',np.count_nonzero(np.any(a!=b,axis=-1)))
           for name,eye,yaw,pitch,mode in [('cabana',[-26,4.22,29],.24,-.105,1),('varanda',[-29.8,3.82,8.3],.12,-.24,1),('chuva',[-26,4.22,29],.24,-.80,4),('banco',[-14.3,2.5,8.8],0.,-.38,1),('margem',[-14,3.45,6],1.02,-.40,4),('entardecer',[-26,4.22,29],.24,-.105,2)]:
               Image.fromarray(frame(eye,yaw,pitch,12,1,mode)).save('build/'+name+'.png')
           first=frame([-14,3.45,6],.76,-.04,12,1,1)
@@ -81,16 +81,6 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: vale-hdr-specular
+          name: vale-live-hdr
           path: visual/
           if-no-files-found: error
-      - name: Publish validated specular atlas
-        shell: bash
-        run: |
-          set -euo pipefail
-          cd "$RUNNER_TEMP/vale-after"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add assets/materials/specular.rgba assets/materials/specular-sources.json
-          git commit -m "Bundle validated CC0 GGX reflection atlas [skip ci]"
-          git push origin HEAD:refs/heads/vale-da-bruma
