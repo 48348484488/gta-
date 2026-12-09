@@ -179,6 +179,24 @@ final class Valley implements GLSurfaceView.Renderer,ObserverHud.Input {
         if(smooth)GLES20.glGenerateMipmap(GLES20.GL_TEXTURE_2D);
         return t[0];
     }
+    // Keep the original RGBA assets for unsupported GPUs and invalid compressed assets.
+    private int staticMaterial(String name,int n,int block,ByteBuffer fallback){
+        String ext=GLES20.glGetString(GLES20.GL_EXTENSIONS);
+        boolean supported=ext!=null&&(ext.contains("GL_KHR_texture_compression_astc_ldr")||ext.contains("GL_KHR_texture_compression_astc_hdr"));
+        ByteBuffer data=supported?assets.astc(name,n,block):null;
+        if(data!=null){
+            int[] id={0};GLES20.glGenTextures(1,id,0);GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,id[0]);
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MIN_FILTER,GLES20.GL_LINEAR);
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MAG_FILTER,GLES20.GL_LINEAR);
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_WRAP_S,GLES20.GL_CLAMP_TO_EDGE);
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_WRAP_T,GLES20.GL_CLAMP_TO_EDGE);
+            GLES20.glCompressedTexImage2D(GLES20.GL_TEXTURE_2D,0,block==6?0x93B4:0x93B0,n,n,0,data.remaining(),data);
+            int error=GLES20.glGetError();
+            if(error==GLES20.GL_NO_ERROR){Log.i("ValeBruma","ASTC "+name+" "+data.remaining()+" bytes");return id[0];}
+            GLES20.glDeleteTextures(1,id,0);Log.w("ValeBruma","ASTC fallback "+name+" error="+error);
+        }
+        return texture(n,fallback,false);
+    }
     private int detailTex(){return texture(SurfaceDetail.SIZE,assets.atlasOrDefault(),true); }
     private static final float FINE_RADIUS=32f;
     private final SceneChunks[] chunks=new SceneChunks[5];
@@ -206,7 +224,7 @@ final class Valley implements GLSurfaceView.Renderer,ObserverHud.Input {
         m=new Mesh();Cabin.buildInteractive(m,assets);mesh(2,m);
         initDoor();
         m=new Mesh();Waterfall.build(m);mesh(4,m);
-        detail=detailTex();objectTex=texture(AssetPack.UV_SIZE,assets.uvAtlasOrDefault(),false);GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MAG_FILTER,GLES20.GL_LINEAR);GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MIN_FILTER,GLES20.GL_LINEAR);normalTex=texture(AssetPack.UV_SIZE,assets.normalAtlasOrDefault(),false);GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MAG_FILTER,GLES20.GL_LINEAR);GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MIN_FILTER,GLES20.GL_LINEAR);coniferTex=texture(AssetPack.UV_SIZE,assets.coniferAtlasOrDefault(),true);ByteBuffer spec=assets.specularAtlas();specularTex=spec==null?0:texture(128,spec,false);if(specularTex!=0){GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MIN_FILTER,GLES20.GL_LINEAR);GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MAG_FILTER,GLES20.GL_LINEAR);}initShadow();water.init();reflectionFB=reflectionRB=reflectionTex=0;reflectionReady=false;last=0;
+        detail=detailTex();objectTex=staticMaterial("object",AssetPack.UV_SIZE,6,assets.uvAtlasOrDefault());GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MAG_FILTER,GLES20.GL_LINEAR);GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MIN_FILTER,GLES20.GL_LINEAR);normalTex=staticMaterial("normal",AssetPack.UV_SIZE,4,assets.normalAtlasOrDefault());GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MAG_FILTER,GLES20.GL_LINEAR);GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MIN_FILTER,GLES20.GL_LINEAR);coniferTex=texture(AssetPack.UV_SIZE,assets.coniferAtlasOrDefault(),true);ByteBuffer spec=assets.specularAtlas();specularTex=spec==null?0:staticMaterial("specular",128,4,spec);if(specularTex!=0){GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MIN_FILTER,GLES20.GL_LINEAR);GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MAG_FILTER,GLES20.GL_LINEAR);}initShadow();water.init();reflectionFB=reflectionRB=reflectionTex=0;reflectionReady=false;last=0;
         Log.i("ValeBruma","VALE_3D pronto shadow="+cast+" verts="+(vertices[0]+vertices[1]+vertices[2]+vertices[3]+vertices[4]));
     }
     private void initDoor(){
