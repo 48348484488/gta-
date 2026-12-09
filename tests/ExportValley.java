@@ -12,6 +12,9 @@ public final class ExportValley {
         float[] irr=assets==null?null:assets.irradiance();
         if(irr!=null){try(DataOutputStream out=new DataOutputStream(Files.newOutputStream(Paths.get(args[0],"irradiance.bin")))){for(float value:irr)out.writeFloat(value);}}
         else Files.deleteIfExists(Paths.get(args[0],"irradiance.bin"));
+        ByteBuffer spec=assets==null?null:assets.specularAtlas();
+        if(spec!=null){byte[] data=new byte[spec.remaining()];spec.get(data);Files.write(Paths.get(args[0],"specular.rgba"),data);}
+        else Files.deleteIfExists(Paths.get(args[0],"specular.rgba"));
         StringBuilder weather=new StringBuilder();Climate c=new Climate();for(int i=0;i<5;i++){c.update(12,i);weather.append(c.sx+","+c.sy+","+c.sz+","+c.daylight+","+c.rain+","+c.wind+"\n");}Files.write(Paths.get(args[0],"climate.csv"),weather.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
         Mesh fine=new Mesh();
         for(int i=0;i<5;i++){
