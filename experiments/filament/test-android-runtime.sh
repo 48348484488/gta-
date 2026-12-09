@@ -42,6 +42,7 @@ run_case(){
   grep -E "CAMERA_PACING transforms=" "$OUT/$name-progress.txt"
   grep -E "LOD_NODES [1-9][0-9]*" "$OUT/$name-progress.txt"
   grep -E "LOD_FAST_MATERIALS [1-9][0-9]*" "$OUT/$name-progress.txt"
+  grep -E "SUN_HORIZON lake=" "$OUT/$name-progress.txt"
   grep -E "LOD_VISIBLE high=[0-9]+ low=[1-9][0-9]*" "$OUT/$name-progress.txt"
   if [[ "$name" == day ]]; then grep -E 'FAUNA_UPLOAD count=[1-9][0-9]* updates=[1-9][0-9]*' "$OUT/$name-progress.txt"; fi
   if [[ "$name" == rain ]]; then grep -E 'RAIN_UPLOAD drops=[1-9][0-9]* updates=[1-9][0-9]*' "$OUT/$name-progress.txt"; else ! grep -q RAIN_UPLOAD "$OUT/$name-progress.txt"; fi

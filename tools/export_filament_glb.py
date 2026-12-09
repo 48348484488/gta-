@@ -13,7 +13,9 @@ out.parent.mkdir(parents=True,exist_ok=True)
 compact_wind="--dense-wind" not in sys.argv[3:]
 mobile_chunks="--mobile-chunks" in sys.argv[3:]
 doc={"asset":{"version":"2.0","generator":"Vale Filament experiment"},"scene":0,"scenes":[{"nodes":[]}],"nodes":[],"meshes":[],"materials":[],"accessors":[],"bufferViews":[],"buffers":[],"images":[],"textures":[],"samplers":[{"magFilter":9729,"minFilter":9729,"wrapS":33071,"wrapT":33071},{"magFilter":9729,"minFilter":9729,"wrapS":10497,"wrapT":10497}]}
-if mobile_chunks:doc["samplers"][1]["minFilter"]=9987 # trilinear mipmaps for seamless detail textures only
+if mobile_chunks:
+    doc["samplers"][1]["minFilter"]=9987 # seamless detail textures
+    doc["samplers"].append({"magFilter":9729,"minFilter":9987,"wrapS":33071,"wrapT":33071})
 blob=bytearray()
 def view(data,target=None):
     while len(blob)%4:blob.append(0)
@@ -29,9 +31,18 @@ def accessor(a,kind,component=5126,bounds=False,target=34962,normalized=False):
 def texture(name,a=None,repeat=False):
     if a is None:a=np.fromfile(root/(name+".rgba"),np.uint8).reshape(512,512,4)
     if name=="object":a[:,:,3]=255
+    if mobile_chunks and name=="conifers":
+        # Independent tile gutters prevent adjacent species bleeding into mip levels.
+        from PIL import Image as PILImage
+        padded=np.empty_like(a)
+        for tile in range(2):
+            region=a[:,tile*256:(tile+1)*256]
+            inner=np.asarray(PILImage.fromarray(region).resize((240,496),PILImage.Resampling.LANCZOS))
+            padded[:,tile*256:(tile+1)*256]=np.pad(inner,((8,8),(8,8),(0,0)),mode="edge")
+        a=padded
     buf=io.BytesIO();Image.fromarray(a).save(buf,format="PNG")
     doc["images"].append({"bufferView":view(buf.getvalue()),"mimeType":"image/png","name":name})
-    doc["textures"].append({"sampler":1 if repeat else 0,"source":len(doc["images"])-1})
+    doc["textures"].append({"sampler":1 if repeat else 2 if mobile_chunks and name=="conifers" else 0,"source":len(doc["images"])-1})
     return len(doc["textures"])-1
 objecttex=texture("object");conifertex=texture("conifers")
 source_normal=np.fromfile(root/"normal.rgba",np.uint8).reshape(512,512,4)
@@ -181,7 +192,9 @@ for i in range(mesh_count):
                 col[wood]=[.72,.57,.43]
         elif mat==photo:
             slot=np.floor(col[:,2]+.5)
-            uv=np.stack(((slot*256+.5+np.clip(-col[:,0]-6,0,1)*255)/512,(.5+np.clip(col[:,1],0,1)*511)/512),axis=-1)
+            u=np.clip(-col[:,0]-6,0,1);v=np.clip(col[:,1],0,1)
+            if mobile_chunks:uv=np.stack(((slot*256+8.5+u*239)/512,(8.5+v*495)/512),axis=-1)
+            else:uv=np.stack(((slot*256+.5+u*255)/512,(.5+v*511)/512),axis=-1)
             col[:]=1
         elif mat==leaf:
             uv=np.stack((np.clip(-col[:,0]-1,0,1),np.clip(col[:,1],0,1)),axis=-1)

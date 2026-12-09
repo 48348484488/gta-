@@ -13,6 +13,7 @@ material {
         { type : float, name : daylight },
         { type : float, name : rain },
         { type : float3, name : sunDir },
+        { type : float4, name : sunVisibility },
         { type : sampler2d, name : reflectionMap },
         { type : float, name : reflectionEnabled },
         { type : float4, name : reflectionRowX },
@@ -45,7 +46,9 @@ fragment {
         vec3 sky=mix(vec3(.75,.70,.60),vec3(.39,.62,.73),smoothstep(0.,.6,max(0.,r.y)));
         vec3 sun=materialParams.sunDir;
         float g=smoothstep(mix(.985,.955,materialParams.rain),1.,dot(r,sun));
-        float glint=g*g*g*materialParams.daylight*(1.-materialParams.rain);
+        vec2 local=clamp((p-vec2(-4.,-22.))/vec2(28.,18.),0.,1.);
+        float terrainSun=.5*(mix(materialParams.sunVisibility.x,materialParams.sunVisibility.y,local.x)+mix(materialParams.sunVisibility.z,materialParams.sunVisibility.w,local.y));
+        float glint=g*g*g*materialParams.daylight*(1.-materialParams.rain)*terrainSun;
         sky=mix(sky,vec3(.40,.46,.50),materialParams.rain*.65);
         vec3 color=mix(water,sky,f*.96)*mix(vec3(.16,.22,.39),vec3(1.),materialParams.daylight)+vec3(.52,.32,.14)*glint;
         float opacity=clamp(1.-(1.-f)*.73/(1.+1.15*depth+.70*depth*depth),.27,.98);

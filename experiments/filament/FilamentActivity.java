@@ -36,6 +36,8 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
     private ValeReflection reflection;
     private boolean reflectionAllowed;
     private float currentRain;
+    private final float[] lakeSunVisibility={1,1,1,1};
+    private float lastSunReport=-100;
     private double measuredFps;
     private final FilamentQuality quality=new FilamentQuality();
     private android.os.PowerManager power;
@@ -130,7 +132,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
             float sign=day>.01f?-1:1;
             lm.setDirection(li,sign*x,sign*y,sign*z);
             lm.setColor(li,1,.94f-.27f*warm,.84f-.43f*warm);
-            lm.setIntensity(li,80000*day*(1-.76f*rain));
+            lm.setIntensity(li,80000*smooth(0,.12f,y)*(1-.76f*rain));
             ambient.setIntensity(2200+23800*day*(1-.30f*rain));
             lm.setIntensity(lm.getInstance(lamp),1200+1800*(1-day));
             fog.enabled=true;fog.distance=7f;fog.cutOffDistance=350;fog.maximumOpacity=.70f+.12f*rain;fog.height=0;
@@ -140,6 +142,9 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
             view.setFogOptions(fog);
             camera.setExposure(16,1f/125,100*(float)Math.pow(2,2.5*(1-day)));
             if(world!=null)world.updateFarLighting(day,rain);
+            dev.valepaz.game.FilamentSunVisibility.lake(x,y,z,lakeSunVisibility);
+            if(lake!=null)lake.setSunVisibility(lakeSunVisibility);
+            if(seconds-lastSunReport>=10){lastSunReport=seconds;android.util.Log.i("ValeFilament",String.format(java.util.Locale.US,"SUN_HORIZON lake=%.2f,%.2f,%.2f,%.2f elevation=%.3f",lakeSunVisibility[0],lakeSunVisibility[1],lakeSunVisibility[2],lakeSunVisibility[3],y));}
             lastClimate=seconds;
         }
         float wind=.36f+.17f*(float)Math.sin(seconds*.29f)+.43f*rain;
