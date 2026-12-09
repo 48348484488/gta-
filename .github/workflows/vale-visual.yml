@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 2174c5866f59c7d626d709b908f2fcbcce5de37e
+          ref: fed87f27e87cdd0732a3f6fbe4068928ce9a97cf
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -88,12 +88,16 @@ jobs:
               d.text((10,top+6),name+' | SSAO OFF',fill='white')
               d.text((570,top+6),name+' | SSAO ON',fill='white')
               canvas.paste(a.resize((560,315)),(0,top+25));canvas.paste(b.resize((560,315)),(560,top+25))
+          # A sky-dominant upper band must be brighter/bluer than the ground-dominant lower band.
+          a=np.asarray(Image.open('vale-on.png').convert('RGB'),dtype=np.float32)
+          top=a[:a.shape[0]//8];bottom=a[-a.shape[0]//8:]
+          assert (top[:,:,2]-top[:,:,1]).mean()>(bottom[:,:,2]-bottom[:,:,1]).mean()+5,'Vertical readback orientation regression'
           canvas.save('comparacao-primeira-pessoa.png')
           PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: vale-filament-first-person
+          name: vale-filament-first-person-v2
           path: |
             build/filament/
 
