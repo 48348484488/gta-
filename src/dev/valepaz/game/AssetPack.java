@@ -88,5 +88,13 @@ final class AssetPack {
             require(in.read()==-1,"Irradiance length");return v;
         }catch(IOException e){return null;}
     }
+    // GGX-prefiltered environment atlas: two weather columns, four roughness rows.
+    ByteBuffer specularAtlas(){
+        byte[] pixels=new byte[128*128*4];
+        try(DataInputStream in=new DataInputStream(source.open("materials/specular.rgba"))){
+            in.readFully(pixels);require(in.read()==-1,"Specular atlas length");
+            ByteBuffer out=ByteBuffer.allocateDirect(pixels.length);out.put(pixels).flip();return out;
+        }catch(IOException e){return null;}
+    }
     ByteBuffer atlasOrDefault(){try{return atlas();}catch(IOException e){return SurfaceDetail.pixels();}}
 }
