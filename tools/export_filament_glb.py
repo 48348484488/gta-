@@ -84,6 +84,7 @@ mapped=material("scanned materials",.78,0,objecttex,mr=mrtex)
 photo=material("photo conifers",.86,0,conifertex,True)
 leaf=material("procedural foliage alpha-mask",.72,0,leaftex,True)
 lod_triangles=0;lod_source_triangles=0;lod_nodes=0
+lod_draws_before=0;lod_draws_after=0;lod_nodes_before=0
 cheap_lod={}
 cheap_lod_triangles=0
 color_bytes_saved=0
@@ -274,7 +275,10 @@ for i in range(mesh_count):
                 low["material"]=cheap_lod[mat]
                 cheap_lod_triangles+=len(simplified)
             lod_source_triangles+=len(original);lod_triangles+=len(simplified)
-            lod_buckets.setdefault((moving,cell),[]).append(low)
+            # Far geometry has no animation. Static and formerly animated primitives
+            # can share a draw if they use identical material and attribute layout.
+            lod_buckets.setdefault((cell,low["material"],uv is not None),[]).append((low,unique,simplified))
+            lod_draws_before+=1
     for (animated,cell),primitives in buckets.items():
         if not primitives:continue
         name="cabin-door" if i==5 else "cascade" if i==4 else "world"+str(i)+("-wind" if animated else "-static")+cell
@@ -282,11 +286,39 @@ for i in range(mesh_count):
         if animated:mesh["weights"]=[0.]*(1 if mobile_chunks else 5)
         mi=len(doc["meshes"]);doc["meshes"].append(mesh)
         ni=len(doc["nodes"]);doc["nodes"].append({"name":name,"mesh":mi});doc["scenes"][0]["nodes"].append(ni)
-        if (animated,cell) in lod_buckets:
-            low_name=name+"-lod"
-            mi=len(doc["meshes"]);doc["meshes"].append({"name":low_name,"primitives":lod_buckets[(animated,cell)]})
+    if mobile_chunks and i==1:
+        lod_nodes_before=len(buckets)
+        low_sectors={}
+        for (cell,mat,has_uv),parts in lod_buckets.items():
+            if len(parts)==1:
+                low_sectors.setdefault(cell,[]).append(parts[0][0])
+                continue
+            # Compact only referenced vertices, keeping all position, normal, color,
+            # UV attributes and triangle winding intact. No new approximation.
+            vertices=[];indices=[];offset=0
+            for original,unique,simplified in parts:
+                flat=simplified.reshape(-1)
+                used,inv=np.unique(flat,return_inverse=True)
+                selected=unique[used,:(11 if has_uv else 9)]
+                assert np.array_equal(selected[inv],unique[flat,:(11 if has_uv else 9)])
+                vertices.append(selected);indices.append(inv+offset);offset+=len(selected)
+            combined=np.concatenate(vertices,axis=0)
+            index=np.concatenate(indices)
+            dtype,component=("<u2",5123) if len(combined)<65536 else ("<u4",5125)
+            attrs={"POSITION":accessor(combined[:,:3],"VEC3",bounds=True),
+                   "NORMAL":accessor(combined[:,3:6],"VEC3"),
+                   "COLOR_0":color_accessor(combined[:,6:9])}
+            if has_uv:attrs["TEXCOORD_0"]=accessor(combined[:,9:11],"VEC2")
+            merged={"attributes":attrs,"material":mat,"indices":accessor(index.astype(dtype),"SCALAR",component,target=34963),"mode":4}
+            assert len(index)==sum(p[2].size for p in parts)
+            low_sectors.setdefault(cell,[]).append(merged)
+        for cell,primitives in low_sectors.items():
+            low_name="world1-static"+cell+"-lod"
+            mi=len(doc["meshes"]);doc["meshes"].append({"name":low_name,"primitives":primitives})
             ni=len(doc["nodes"]);doc["nodes"].append({"name":low_name,"mesh":mi});doc["scenes"][0]["nodes"].append(ni)
-            lod_nodes+=1
+            lod_nodes+=1;lod_draws_after+=len(primitives)
+        assert lod_draws_after<=lod_draws_before and lod_nodes<=lod_nodes_before
+        assert sum(doc["accessors"][p["indices"]]["count"]//3 for ps in low_sectors.values() for p in ps)==lod_triangles
 if mobile_chunks:
     assert lod_nodes>0 and 0<lod_triangles<lod_source_triangles,(lod_nodes,lod_triangles,lod_source_triangles)
 while len(blob)%4:blob.append(0)
@@ -294,5 +326,5 @@ doc["buffers"]=[{"byteLength":len(blob)}]
 j=json.dumps(doc,separators=(",",":")).encode();j+=b" "*((-len(j))%4)
 out.write_bytes(struct.pack("<III",0x46546c67,2,12+8+len(j)+8+len(blob))+struct.pack("<I4s",len(j),b"JSON")+j+struct.pack("<I4s",len(blob),b"BIN\0")+blob)
 assert count==sum((root/("mesh%d.bin"%i)).stat().st_size//84 for i in range(mesh_count))
-report={"triangles":count,"degenerate_triangles":degenerate,"bytes":out.stat().st_size,"materials":len(doc["materials"]),"source_vertices":source_total,"unique_vertices":unique_total,"wind_vertices":wind_vertices,"desktop_wind_decomposition_error_m":wind_error,"mobile_wind_approximation":mobile_chunks,"morph_payload_bytes":morph_bytes,"static_triangles_without_morphs":static_triangles,"compact_wind":compact_wind,"mobile_chunks":mobile_chunks,"renderable_nodes":len(doc["nodes"]),"lod_nodes":lod_nodes,"lod_source_triangles":lod_source_triangles,"lod_triangles":lod_triangles,"unlit_lod_triangles":cheap_lod_triangles,"color_attribute_bytes_saved":color_bytes_saved,"limitations":["static geometry only","approximate vertex colors","procedural leaf alpha approximated with texture; wind uses position morphs, normals remain static","no water, weather, gameplay or lighting parity"]}
+report={"triangles":count,"degenerate_triangles":degenerate,"bytes":out.stat().st_size,"materials":len(doc["materials"]),"source_vertices":source_total,"unique_vertices":unique_total,"wind_vertices":wind_vertices,"desktop_wind_decomposition_error_m":wind_error,"mobile_wind_approximation":mobile_chunks,"morph_payload_bytes":morph_bytes,"static_triangles_without_morphs":static_triangles,"compact_wind":compact_wind,"mobile_chunks":mobile_chunks,"renderable_nodes":len(doc["nodes"]),"lod_nodes":lod_nodes,"lod_nodes_before_batching":lod_nodes_before,"lod_draws_before_batching":lod_draws_before,"lod_draws_after_batching":lod_draws_after,"lod_source_triangles":lod_source_triangles,"lod_triangles":lod_triangles,"unlit_lod_triangles":cheap_lod_triangles,"color_attribute_bytes_saved":color_bytes_saved,"limitations":["static geometry only","approximate vertex colors","procedural leaf alpha approximated with texture; wind uses position morphs, normals remain static","no water, weather, gameplay or lighting parity"]}
 out.with_suffix(".json").write_text(json.dumps(report,indent=2));print(json.dumps(report))
