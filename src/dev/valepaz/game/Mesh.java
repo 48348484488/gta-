@@ -7,7 +7,7 @@ public final class Mesh {
     private int len;
     private Mesh fineTarget;
     private boolean fine;
-    boolean uvMaterials;
+    boolean uvMaterials,photoTrees;
     public Mesh(){}
     Mesh(Mesh fineTarget){this.fineTarget=fineTarget;}
     void fine(boolean enabled){fine=enabled;}
