@@ -14,7 +14,7 @@ mkdir -p "$OUT/filament-sdk"
 tar -xzf "$OUT/filament-linux.tgz" -C "$OUT/filament-sdk"
 MATC="$(find "$OUT/filament-sdk" -type f -name matc -print -quit)"
 test -x "$MATC"
-"$MATC" -p mobile -a all -o "$OUT/assets/lake.filamat" experiments/filament/lake.mat
+"$MATC" -p mobile -a all -o "$OUT/assets/lake.filamat" experiments/filament/lake-mobile.mat
 test -s "$OUT/assets/lake.filamat"
 "$MATC" -p mobile -a all -o "$OUT/assets/fauna.filamat" experiments/filament/fauna.mat
 test -s "$OUT/assets/fauna.filamat"

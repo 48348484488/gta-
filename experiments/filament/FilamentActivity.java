@@ -279,11 +279,11 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
         view.setShadowingEnabled(tier>=2);
         if(fauna!=null)fauna.setRate(FilamentQuality.faunaHz(tier));
         if(rainEffect!=null)rainEffect.setRate(FilamentQuality.rainHz(tier));
-        if(reflection!=null)reflection.setRate(tier>=3?15:8);
+        if(reflection!=null)reflection.setRate(tier>=3?8:2);
         resizeRenderBuffer();
         android.util.Log.i("ValeFilament","QUALITY mode="+quality.mode()+" tier="+tier+" minScale="+dr.minScale+" maxScale="+dr.maxScale+" dynamic="+dr.enabled);
     }
-    private void resetMetrics(){frames=callbacks=skipped=0;cpuTotalNs=cpuMaxNs=0;windowStart=SystemClock.elapsedRealtime();}
+    private void resetMetrics(){frames=callbacks=skipped=0;cpuTotalNs=cpuMaxNs=0;simulationNs=reflectionNs=renderNs=0;profileFrames=0;windowStart=SystemClock.elapsedRealtime();}
     private void clearInput(){walkPointer=lookPointer=-1;forward=strafe=0;walk.stop();steps.reset();lastWalkNanos=0;}
     private void schedule(){if(ready&&resumed&&swap!=null&&world!=null&&width>0&&height>0&&!posted){posted=true;Choreographer.getInstance().postFrameCallback(this);}}
     @Override public void surfaceCreated(SurfaceHolder h){if(ready&&engine!=null&&world!=null){swap=engine.createSwapChain(h.getSurface());firstFrameComplete=false;android.util.Log.i("ValeFilament","Swap chain created");schedule();}}
@@ -327,7 +327,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
         if(visible>=0&&metricWindows==0)android.util.Log.i("ValeFilament","VISIBLE_SECTORS "+visible);
         world.updateWind(seconds,applyClimate(seconds));
         long reflectionStart=System.nanoTime();simulationNs+=reflectionStart-simulationStart;
-        if(reflection!=null)reflection.render(renderer,camera,fog,seconds,(float)eye[0],(float)eye[1],(float)eye[2],yaw,pitch,reflectionAllowed&&FilamentQuality.reflections(quality.tier()));
+        if(reflection!=null)reflection.render(renderer,camera,fog,seconds,(float)eye[0],(float)eye[1],(float)eye[2],yaw,pitch,reflectionAllowed&&FilamentQuality.reflections(quality.tier()),submittedFrames);
         long renderStart=System.nanoTime();reflectionNs+=renderStart-reflectionStart;
         if(renderer.beginFrame(swap,nanos)){
             renderer.render(view);renderer.endFrame();frames++;submittedFrames++;

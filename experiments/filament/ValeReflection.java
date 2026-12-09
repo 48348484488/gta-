@@ -10,7 +10,9 @@ final class ValeReflection implements AutoCloseable {
     private final ValeLake lake;
     private final double[] model=new double[16],reflected=new double[16],projection=new double[16],clipped=new double[16];
     private float last=-1,lastX,lastZ,lastYaw,lastPitch,lastY;
-    private boolean enabled;private int updates;private int maxHz=15;
+    private boolean enabled;private int updates;private int maxHz=8;
+    private long lastSubmitted=-100;
+    private static final int WIDTH=320,HEIGHT=180;
     private final boolean supported;
     private static Texture.InternalFormat depthFormat(Engine engine){
         for(Texture.InternalFormat format:new Texture.InternalFormat[]{Texture.InternalFormat.DEPTH24,Texture.InternalFormat.DEPTH32F,Texture.InternalFormat.DEPTH16})
@@ -30,25 +32,26 @@ final class ValeReflection implements AutoCloseable {
         }
         Log.i("ValeFilament","REFLECTION_FORMAT color=RGBA8 depth="+format);
         entity=EntityManager.get().create();camera=engine.createCamera(entity);
-        view=engine.createView();view.setScene(scene);view.setCamera(camera);view.setViewport(new Viewport(0,0,640,360));
+        view=engine.createView();view.setScene(scene);view.setCamera(camera);view.setViewport(new Viewport(0,0,WIDTH,HEIGHT));
         view.setPostProcessingEnabled(false);view.setShadowingEnabled(false);view.setFrontFaceWindingInverted(true);
         view.setVisibleLayers(255,1);
-        color=new Texture.Builder().width(640).height(360).levels(1)
+        color=new Texture.Builder().width(WIDTH).height(HEIGHT).levels(1)
             .usage(Texture.Usage.COLOR_ATTACHMENT|Texture.Usage.SAMPLEABLE).format(Texture.InternalFormat.RGBA8).build(engine);
-        depth=new Texture.Builder().width(640).height(360).levels(1)
+        depth=new Texture.Builder().width(WIDTH).height(HEIGHT).levels(1)
             .usage(Texture.Usage.DEPTH_ATTACHMENT).format(format).build(engine);
         target=new RenderTarget.Builder().texture(RenderTarget.AttachmentPoint.COLOR,color)
             .texture(RenderTarget.AttachmentPoint.DEPTH,depth).build(engine);
         view.setRenderTarget(target);lake.bindReflection(color);
     }
-    void invalidate(){last=-1;setEnabled(false);}
+    void invalidate(){last=-1;lastSubmitted=-100;setEnabled(false);}
     private void setEnabled(boolean value){if(enabled!=value){enabled=value;lake.enableReflection(value);}}
-    void render(Renderer renderer,Camera source,View.FogOptions fog,float t,float x,float y,float z,float yaw,float pitch,boolean allowed){
+    void render(Renderer renderer,Camera source,View.FogOptions fog,float t,float x,float y,float z,float yaw,float pitch,boolean allowed,long submitted){
         if(!supported||!allowed||!FilamentReflectionMath.visible(x,y,z,yaw)){invalidate();return;}
         float turn=(float)Math.abs(Math.IEEEremainder(yaw-lastYaw,2*Math.PI));
         boolean moving=Math.hypot(x-lastX,z-lastZ)>.025||Math.abs(y-lastY)>.025||turn>.006||Math.abs(pitch-lastPitch)>.006;
-        float interval=1f/(moving?maxHz:Math.min(maxHz,8));
-        if(last>=0&&t-last<interval)return;
+        float interval=1f/(moving?maxHz:Math.min(maxHz,2));
+        // At low FPS never let the secondary pass consume every available main frame.
+        if(last>=0&&(submitted-lastSubmitted<6||t-last<interval))return;
         source.getModelMatrix(model);source.getCullingProjectionMatrix(projection);
         FilamentReflectionMath.mirror(model,reflected);
         if(!FilamentReflectionMath.clip(reflected,projection,clipped)){invalidate();return;}
@@ -58,8 +61,8 @@ final class ValeReflection implements AutoCloseable {
         view.setFogOptions(fog);
         // Standalone render must run outside beginFrame/endFrame. GPU command order handles sampling.
         renderer.renderStandaloneView(view);
-        last=t;lastX=x;lastY=y;lastZ=z;lastYaw=yaw;lastPitch=pitch;setEnabled(true);
-        if(++updates==1||updates%60==0)Log.i("ValeFilament","REFLECTION_PASS size=640x360 updates="+updates);
+        last=t;lastSubmitted=submitted;lastX=x;lastY=y;lastZ=z;lastYaw=yaw;lastPitch=pitch;setEnabled(true);
+        if(++updates==1||updates%60==0)Log.i("ValeFilament","REFLECTION_PASS size="+WIDTH+"x"+HEIGHT+" updates="+updates);
     }
     @Override public void close(){
         if(!supported)return;

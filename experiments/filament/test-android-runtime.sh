@@ -44,7 +44,7 @@ run_case(){
   if [[ "$name" == rain ]]; then grep -E 'RAIN_UPLOAD drops=[1-9][0-9]* updates=[1-9][0-9]*' "$OUT/$name-progress.txt"; else ! grep -q RAIN_UPLOAD "$OUT/$name-progress.txt"; fi
   if [[ "$name" == lake ]]; then
     grep -E 'REFLECTION_FORMAT color=RGBA8 depth=DEPTH(16|24|32F)' "$OUT/$name-progress.txt"
-    grep -E "REFLECTION_PASS.*updates=[1-9][0-9]*" "$OUT/$name-progress.txt"
+    grep -E "REFLECTION_PASS size=320x180 updates=[1-9][0-9]*" "$OUT/$name-progress.txt"
   fi
   if [[ "$name" == lake-no-reflection || "$name" == economy ]]; then ! grep -q REFLECTION_PASS "$OUT/$name-progress.txt"; fi
   /usr/bin/python3 - "$OUT/$name.png" <<'PY'
