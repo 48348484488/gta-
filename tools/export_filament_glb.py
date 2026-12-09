@@ -118,8 +118,29 @@ if mobile_chunks:
     terraintex=neutral_detail("terrain-multiscale-16m",pattern,.55)
     print("TERRAIN_DETAIL_BAKE PASS tile=16m resolution=512 samples_per_pixel=1 std=%.4f"%pattern.std())
 rocktex=neutral_detail("rock-microdetail",detail[:,:,1],.56)
-woodtex=neutral_detail("wood-grain-detail",detail[:,:,2],.47)
-clothtex=neutral_detail("fabric-detail",detail[:,:,0],.28)
+if mobile_chunks:
+    # Bake weathered timber and coarse handwoven cloth into the existing
+    # texture slots. No new texture samples or material passes.
+    # The weave uses integer spatial frequencies, so repeat seams match.
+    u,v=np.meshgrid(np.arange(512,dtype=np.float32)/512,np.arange(512,dtype=np.float32)/512)
+    grain=detail[:,:,2]
+    wear=periodic_field(8)
+    fissure=np.power(.5+.5*np.sin(2*np.pi*(v*43+.18*np.sin(2*np.pi*u*3)+.09*np.sin(2*np.pi*u*7))),12)
+    timber=np.clip(.78*grain+.22*wear-.09*fissure,.10,.92)
+    # Alternating warp and weft threads rather than the former grass mask.
+    warp=.5+.5*np.cos(2*np.pi*u*64)
+    weft=.5+.5*np.cos(2*np.pi*v*64)
+    crossing=.5+.5*np.cos(2*np.pi*u*32)*np.cos(2*np.pi*v*32)
+    weave=.55+.15*(warp*crossing+weft*(1-crossing))-.16*(1-warp)*(1-weft)
+    fabric=np.clip(weave+.14*(periodic_field(16)-.5)+.08*(detail[:,:,0]-.5),.25,.90)
+    assert np.isfinite(timber).all() and np.isfinite(fabric).all()
+    assert timber.std()>.04 and fabric.std()>.025
+    woodtex=neutral_detail("aged-wood-grain",timber,.64)
+    clothtex=neutral_detail("coarse-woven-fabric",fabric,.50)
+    print("CABIN_TEXTURES PASS aged timber and woven cloth; original texture count")
+else:
+    woodtex=neutral_detail("wood-grain-detail",detail[:,:,2],.47)
+    clothtex=neutral_detail("fabric-detail",detail[:,:,0],.28)
 def material(name,rough,metal=0,tex=None,mask=False,mr=None):
     p={"baseColorFactor":[1,1,1,1],"metallicFactor":metal,"roughnessFactor":rough}
     if tex is not None:p["baseColorTexture"]={"index":tex}
@@ -145,6 +166,7 @@ lod_triangles=0;lod_source_triangles=0;lod_nodes=0
 lod_draws_before=0;lod_draws_after=0;lod_nodes_before=0
 interior_materials={}
 interior_triangles=0
+interior_material_detail_corners=0
 interior_exposure_min=1.
 interior_exposure_max=0.
 cheap_lod={}
@@ -346,8 +368,15 @@ for i in range(mesh_count):
             r=col[:,0];r-=np.where(r>5.5,6,np.where(r>3.5,4,np.where(r>1.5,2,0)))
             if mat==groundmat:uv=p[:,[0,2]]*(1/16 if mobile_chunks else .9)
             elif mat==rockmat:uv=np.stack(((p[:,0]+p[:,2])*.65,p[:,1]*.8),axis=-1)
-            elif mat==woodmat:uv=np.stack((p[:,0]*.25+p[:,2]*.19,p[:,1]*1.6+p[:,2]*.47),axis=-1)
-            elif mat==clothmat:uv=np.stack((p[:,0]+p[:,1]*.37,p[:,2]+p[:,1]*.69),axis=-1)*3.2
+            elif mat==woodmat:
+                uv=np.stack((p[:,0]*.25+p[:,2]*.19,p[:,1]*1.6+p[:,2]*.47),axis=-1)
+                if mobile_chunks and i==2:
+                    # Longitudinal grain on horizontal boards; common world
+                    # coordinates guarantee continuity across coplanar faces.
+                    flat=np.abs(n[:,1])>.85
+                    uv[flat]=np.stack((p[flat,2]*.65,p[flat,0]*3.2),axis=-1)
+            elif mat==clothmat:
+                uv=np.stack((p[:,0]+p[:,1]*.37,p[:,2]+p[:,1]*.69),axis=-1)*(1.5 if mobile_chunks else 3.2)
         # Approximate legacy display-space colors as linear glTF vertex colors.
         col=np.clip(col,0,1)**2.2
         if cell=="-interior":
@@ -359,6 +388,15 @@ for i in range(mesh_count):
                 window+=1.6/(1.6+d2)
             factor=np.clip(.55+.42*window,.55,.97)
             col*=factor[:,None]
+            if mat in (woodmat,clothmat,rockmat):
+                # Subtle age variation tied to world position. Keep the
+                # original palette; no synthetic paint or polished finish.
+                wear=.5+.5*np.sin(p[:,0]*2.1+p[:,2]*1.3)*np.cos(p[:,1]*2.6-p[:,2]*.7)
+                if mat==woodmat:shade=.93+.07*wear
+                elif mat==clothmat:shade=.91+.09*wear
+                else:shade=.85+.15*wear
+                col*=shade[:,None]
+                interior_material_detail_corners+=len(p)
             interior_exposure_min=min(interior_exposure_min,float(factor.min()))
             interior_exposure_max=max(interior_exposure_max,float(factor.max()))
             interior_triangles+=len(p)//3
@@ -391,6 +429,8 @@ for i in range(mesh_count):
             if mat not in interior_materials:
                 clone=copy.deepcopy(doc["materials"][mat])
                 clone["name"]="vale-interior-"+str(mat)
+                if mat in (woodmat,clothmat,rockmat):
+                    clone["pbrMetallicRoughness"]["roughnessFactor"]={woodmat:.84,clothmat:.97,rockmat:.91}[mat]
                 interior_materials[mat]=len(doc["materials"]);doc["materials"].append(clone)
             export_mat=interior_materials[mat]
         primitive={"attributes":attrs,"material":export_mat,"indices":indices,"mode":4}
@@ -505,6 +545,8 @@ for i in range(mesh_count):
         assert lod_draws_after<=lod_draws_before and lod_nodes<=lod_nodes_before
         assert sum(doc["accessors"][p["indices"]]["count"]//3 for ps in low_sectors.values() for p in ps)==lod_triangles
 if mobile_chunks:
+    assert interior_material_detail_corners>0
+    print("CABIN_SURFACES PASS detailed corners=%d; unchanged topology"%interior_material_detail_corners)
     assert interior_triangles>0 and interior_exposure_min<interior_exposure_max and len(interior_materials)>0
     print("INTERIOR_BAKE PASS triangles=%d materials=%d exposure=%.3f..%.3f"%(interior_triangles,len(interior_materials),interior_exposure_min,interior_exposure_max))
     assert canopy_cells>0 and canopy_shaded_corners>0 and canopy_color_min<.99 and canopy_color_max>1
@@ -517,5 +559,5 @@ doc["buffers"]=[{"byteLength":len(blob)}]
 j=json.dumps(doc,separators=(",",":")).encode();j+=b" "*((-len(j))%4)
 out.write_bytes(struct.pack("<III",0x46546c67,2,12+8+len(j)+8+len(blob))+struct.pack("<I4s",len(j),b"JSON")+j+struct.pack("<I4s",len(blob),b"BIN\0")+blob)
 assert count==sum((root/("mesh%d.bin"%i)).stat().st_size//84 for i in range(mesh_count))
-report={"triangles":count,"degenerate_triangles":degenerate,"bytes":out.stat().st_size,"materials":len(doc["materials"]),"source_vertices":source_total,"unique_vertices":unique_total,"wind_vertices":wind_vertices,"desktop_wind_decomposition_error_m":wind_error,"mobile_wind_approximation":mobile_chunks,"morph_payload_bytes":morph_bytes,"static_triangles_without_morphs":static_triangles,"compact_wind":compact_wind,"mobile_chunks":mobile_chunks,"renderable_nodes":len(doc["nodes"]),"lod_nodes":lod_nodes,"lod_nodes_before_batching":lod_nodes_before,"lod_draws_before_batching":lod_draws_before,"lod_draws_after_batching":lod_draws_after,"lod_source_triangles":lod_source_triangles,"lod_triangles":lod_triangles,"unlit_lod_triangles":cheap_lod_triangles,"color_attribute_bytes_saved":color_bytes_saved,"interior_triangles":interior_triangles,"interior_materials":len(interior_materials),"interior_exposure_min":interior_exposure_min,"interior_exposure_max":interior_exposure_max,"canopy_density_cells":canopy_cells,"canopy_shaded_corners":canopy_shaded_corners,"canopy_color_factor_min":canopy_color_min,"canopy_color_factor_max":canopy_color_max,"bark_smoothed_corners":bark_smoothed_corners,"foliage_smoothed_corners":foliage_smoothed_corners,"limitations":["static geometry only","approximate vertex colors","procedural leaf alpha approximated with texture; wind uses position morphs, normals remain static","no water, weather, gameplay or lighting parity"]}
+report={"triangles":count,"degenerate_triangles":degenerate,"bytes":out.stat().st_size,"materials":len(doc["materials"]),"source_vertices":source_total,"unique_vertices":unique_total,"wind_vertices":wind_vertices,"desktop_wind_decomposition_error_m":wind_error,"mobile_wind_approximation":mobile_chunks,"morph_payload_bytes":morph_bytes,"static_triangles_without_morphs":static_triangles,"compact_wind":compact_wind,"mobile_chunks":mobile_chunks,"renderable_nodes":len(doc["nodes"]),"lod_nodes":lod_nodes,"lod_nodes_before_batching":lod_nodes_before,"lod_draws_before_batching":lod_draws_before,"lod_draws_after_batching":lod_draws_after,"lod_source_triangles":lod_source_triangles,"lod_triangles":lod_triangles,"unlit_lod_triangles":cheap_lod_triangles,"color_attribute_bytes_saved":color_bytes_saved,"interior_triangles":interior_triangles,"interior_material_detail_corners":interior_material_detail_corners,"interior_materials":len(interior_materials),"interior_exposure_min":interior_exposure_min,"interior_exposure_max":interior_exposure_max,"canopy_density_cells":canopy_cells,"canopy_shaded_corners":canopy_shaded_corners,"canopy_color_factor_min":canopy_color_min,"canopy_color_factor_max":canopy_color_max,"bark_smoothed_corners":bark_smoothed_corners,"foliage_smoothed_corners":foliage_smoothed_corners,"limitations":["static geometry only","approximate vertex colors","procedural leaf alpha approximated with texture; wind uses position morphs, normals remain static","no water, weather, gameplay or lighting parity"]}
 out.with_suffix(".json").write_text(json.dumps(report,indent=2));print(json.dumps(report))
