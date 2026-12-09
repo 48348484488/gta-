@@ -26,8 +26,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git worktree add --detach "$RUNNER_TEMP/vale-before" 236b6d9f2518c9b9c24082be1ab817639afb3908
-          git worktree add --detach "$RUNNER_TEMP/vale-after" 36200d3434e1e1c6a5415c218fbfa46909c0d3f7
+          git worktree add --detach "$RUNNER_TEMP/vale-before" 36200d3434e1e1c6a5415c218fbfa46909c0d3f7
+          git worktree add --detach "$RUNNER_TEMP/vale-after" 87a1f5af889a92df6f92fd4ad840d5b4a1b3d0c4
           mkdir -p "$GITHUB_WORKSPACE/visual"
           for version in after before; do
             if [[ "$version" == before ]]; then cd "$RUNNER_TEMP/vale-before"; else cd "$RUNNER_TEMP/vale-after"; fi
@@ -40,7 +40,7 @@ jobs:
           marker='a=frame([-26,4.22,29]'
           assert marker in s
           exec(s[:s.index(marker)],globals())
-          for name,eye,yaw,pitch,mode in [('montanhas',[-41,17,39],.59,-.20,1),('encosta',[-5,16,-41],.20,.12,1),('cabana',[-26,4.22,29],.24,-.105,1),('interior',[-29.35,3.97,4.05],-.30,-.20,1),('lago',[-14,3.45,6],.76,-.04,4),('entardecer',[-41,17,39],.59,-.20,2)]:
+          for name,eye,yaw,pitch,mode in [('floresta',[-26,4.22,29],-.85,.16,1),('pinheiros',[-41,17,39],.59,-.20,1),('encosta',[-5,16,-41],.20,.12,1),('solo',[-26,4.22,29],.24,-.92,1),('trilha',[-24,2.95,20],.42,-.38,1),('vale',[-26,4.22,29],.24,-.105,1)]:
               Image.fromarray(frame(eye,yaw,pitch,12,1,mode)).save('build/'+name+'.png')
           first=frame([-14,3.45,6],.76,-.04,12,1,1)
           second=frame([-14,3.45,6],.76,-.04,12.7,1,1)
@@ -50,7 +50,7 @@ jobs:
           assert total<720000,total
           print('GL replay success')
           PY
-            for name in montanhas encosta cabana interior lago entardecer; do cp "build/$name.png" "$GITHUB_WORKSPACE/visual/$version-$name.png"; done
+            for name in floresta pinheiros encosta solo trilha vale; do cp "build/$name.png" "$GITHUB_WORKSPACE/visual/$version-$name.png"; done
           done
           cd "$GITHUB_WORKSPACE"
           /usr/bin/python3 - <<'PY'
@@ -60,7 +60,7 @@ jobs:
           canvas=Image.new('RGB',(2240,6*670+80),(24,26,28))
           d=ImageDraw.Draw(canvas)
           d.text((20,20),'VALE DA BRUMA | EGL/OpenGL ES 2 - antes / depois (mesma camera e luz)',fill='white')
-          for i,name in enumerate(['montanhas','encosta','cabana','interior','lago','entardecer']):
+          for i,name in enumerate(['floresta','pinheiros','encosta','solo','trilha','vale']):
               a=Image.open('visual/before-'+name+'.png').convert('RGB'); b=Image.open('visual/after-'+name+'.png').convert('RGB')
               y=80+i*670
               canvas.paste(a,(0,y));canvas.paste(b,(1120,y))
@@ -69,12 +69,12 @@ jobs:
               d.text((1136,y+634),f'DEPOIS | {name} | pixels diferentes: {diff}',fill='white')
           canvas.save('visual/comparacao-real.png')
           canvas.resize((1120,2050),Image.Resampling.LANCZOS).save('visual/comparacao-preview.png')
-          for name in ['montanhas','encosta','cabana','interior','lago','entardecer']:
+          for name in ['floresta','pinheiros','encosta','solo','trilha','vale']:
               a=np.asarray(Image.open('visual/before-'+name+'.png').convert('RGB')); b=np.asarray(Image.open('visual/after-'+name+'.png').convert('RGB'))
               print(name, 'mean luminance before/after', np.mean(a@np.array([.2126,.7152,.0722])), np.mean(b@np.array([.2126,.7152,.0722])), 'changed pixels',np.count_nonzero(np.any(a!=b,axis=2)))
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: vale-material-light-ao
+          name: vale-conifers-meadow
           path: visual/
           if-no-files-found: error
