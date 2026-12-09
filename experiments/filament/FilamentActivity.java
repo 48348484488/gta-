@@ -29,14 +29,57 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
     private IndirectLight ambient;
     private ValeFilamentWorld world;
     private TextView status;
-    private int cameraEntity,sun;
+    private int cameraEntity,sun,lamp;
+    private int pose,weather;
+    private final com.google.android.filament.View.FogOptions fog=new com.google.android.filament.View.FogOptions();
+    private float lastClimate=-1;
     private boolean resumed,posted;
     private int width,height,frames;
     private long start,windowStart;
     private float yaw=.24f,pitch=-.105f,lastX,lastY;
     private final double[] eye={-26,4.22,29};
+    private void selectPose(int index){
+        pose=Math.max(0,Math.min(3,index));
+        double[][] poses={{-26,4.22,29,.24,-.105},{-29.8,3.82,8.3,.12,-.24},{-29.35,3.97,4.05,-.30,-.20},{-14,3.45,6,1.02,-.40}};
+        double[] p=poses[pose];
+        eye[0]=p[0];eye[1]=p[1];eye[2]=p[2];yaw=(float)p[3];pitch=(float)p[4];
+    }
+    private static float smooth(float a,float b,float x){
+        float t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);
+    }
+    private float applyClimate(float seconds){
+        float hour=(17+seconds/30)%24,phase=(seconds%210)/210;
+        float rain=smooth(.32f,.46f,phase)*(1-smooth(.72f,.90f,phase));
+        if(weather==1){hour=12;rain=0;}else if(weather==2){hour=17;rain=0;}else if(weather==3){hour=22;rain=0;}else if(weather==4){hour=15;rain=1;}
+        double a=(hour-6)*Math.PI/12;
+        float x=(float)(.45*Math.cos(a)-.10*Math.sin(a)),y=(float)(.85*Math.sin(a)),z=(float)(.88*Math.cos(a)-.12*Math.sin(a));
+        float l=(float)Math.sqrt(x*x+y*y+z*z);x/=l;y/=l;z/=l;
+        float day=smooth(-.15f,.22f,y),warm=(1-smooth(.12f,.65f,y))*day*(1-rain);
+        float r=((.18f*(1-rain)+.16f*rain)*(1-warm*.6f)+.48f*warm*.6f)*day+.009f*(1-day);
+        float g=((.27f*(1-rain)+.19f*rain)*(1-warm*.6f)+.20f*warm*.6f)*day+.015f*(1-day);
+        float b=((.42f*(1-rain)+.23f*rain)*(1-warm*.6f)+.075f*warm*.6f)*day+.032f*(1-day);
+        // Update slow atmospheric parameters at 5 Hz, wind at frame rate.
+        if(lastClimate<0||seconds-lastClimate>=.2f){
+            sky.setColor(r,g,b,1);
+            LightManager lm=engine.getLightManager();int li=lm.getInstance(sun);
+            float sign=day>.01f?-1:1;
+            lm.setDirection(li,sign*x,sign*y,sign*z);
+            lm.setColor(li,1,.94f-.27f*warm,.84f-.43f*warm);
+            lm.setIntensity(li,80000*day*(1-.76f*rain));
+            ambient.setIntensity(1200+20800*day*(1-.30f*rain));
+            fog.enabled=true;fog.distance=1.5f;fog.maximumOpacity=.92f;fog.height=0;
+            fog.heightFalloff=.075f;fog.density=.009f+.028f*rain;
+            fog.color[0]=r;fog.color[1]=g;fog.color[2]=b;
+            view.setFogOptions(fog);
+            camera.setExposure(16,1f/125,100*(float)Math.pow(2,2.5*(1-day)));
+            lastClimate=seconds;
+        }
+        return .36f+.17f*(float)Math.sin(seconds*.29f)+.43f*rain;
+    }
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
+        selectPose(getIntent().getIntExtra("pose",0));
+        weather=Math.max(0,Math.min(4,getIntent().getIntExtra("weather",1)));
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         getWindow().getDecorView().setSystemUiVisibility(5894);
         FrameLayout root=new FrameLayout(this);
@@ -64,6 +107,9 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
             new LightManager.Builder(LightManager.Type.SUN).direction(-.45f,-.8f,-.35f)
                 .color(1,.94f,.84f).intensity(80000).castShadows(true).build(engine,sun);
             scene.addEntity(sun);
+            lamp=EntityManager.get().create();
+            new LightManager.Builder(LightManager.Type.POINT).position(-26.76f,3.34f,.64f).color(1,.63f,.31f).intensity(650).falloff(4.5f).castShadows(false).build(engine,lamp);
+            scene.addEntity(lamp);
             try(android.content.res.AssetFileDescriptor afd=getAssets().openFd("vale.glb");
                 InputStream in=afd.createInputStream()){
                 long size=afd.getLength();if(size<=0||size>128L*1024*1024)throw new IllegalStateException("GLB size");
@@ -108,7 +154,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
         double c=Math.cos(pitch);
         camera.lookAt(eye[0],eye[1],eye[2],eye[0]+Math.sin(yaw)*c,eye[1]+Math.sin(pitch),eye[2]-Math.cos(yaw)*c,0,1,0);
         float seconds=(now-start)/1000f;
-        world.updateWind(seconds,.36f+.17f*(float)Math.sin(seconds*.29f));
+        world.updateWind(seconds,applyClimate(seconds));
         if(renderer.beginFrame(swap,nanos)){renderer.render(view);renderer.endFrame();frames++;}
         if(now-windowStart>=2000){
             status.setText(String.format(java.util.Locale.US,"Filament | %.1f FPS | %d x %d",frames*1000.0/(now-windowStart),width,height));
@@ -127,6 +173,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
             if(world!=null){world.close();world=null;}
             if(scene!=null){scene.setSkybox(null);scene.setIndirectLight(null);if(sun!=0)scene.removeEntity(sun);}
             if(sun!=0){engine.destroyEntity(sun);EntityManager.get().destroy(sun);}
+            if(lamp!=0){if(scene!=null)scene.removeEntity(lamp);engine.destroyEntity(lamp);EntityManager.get().destroy(lamp);}
             if(sky!=null)engine.destroySkybox(sky);
             if(ambient!=null)engine.destroyIndirectLight(ambient);
             if(view!=null)engine.destroyView(view);
