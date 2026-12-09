@@ -36,6 +36,17 @@ mr[:,:,1]=np.clip(source_normal[:,:,3],102,245)
 mr[:,:,2]=0
 mr[:256,:256,1]=110;mr[:256,:256,2]=184
 mrtex=texture("metallic-roughness",mr)
+# Reproduce the legacy leafMask alpha test in a texture for glTF alpha-mask materials.
+u,v=np.meshgrid((np.arange(512)+.5)/512,(np.arange(512)+.5)/512)
+y=v-.5; a=np.abs(y); phase=np.mod(u*3+np.where(y>=0,.16,0),1)
+lx=(phase-.55)*3.15-a*1.65;ly=(a-.235)*4.9
+pair=1-lx*lx-ly*ly+.055*np.sin(phase*42+a*38)
+tip=1-((u-.86)*7.5)**2-(y*6.7)**2
+stem=(.019-a)*15
+mask=np.maximum(np.maximum(pair,tip),stem)
+leaf_rgba=np.full((512,512,4),255,np.uint8)
+leaf_rgba[:,:,3]=np.clip(128+mask*512,0,255).astype(np.uint8)
+leaftex=texture("procedural-leaf-mask",leaf_rgba)
 def material(name,rough,metal=0,tex=None,mask=False,mr=None):
     p={"baseColorFactor":[1,1,1,1],"metallicFactor":metal,"roughnessFactor":rough}
     if tex is not None:p["baseColorTexture"]={"index":tex}
@@ -47,7 +58,7 @@ plain=material("terrain and procedural surfaces",.84)
 metal=material("iron",.43,.72,objecttex,mr=mrtex)
 mapped=material("scanned materials",.78,0,objecttex,mr=mrtex)
 photo=material("photo conifers",.86,0,conifertex,True)
-leaf=material("procedural foliage approximation",.72)
+leaf=material("procedural foliage alpha-mask",.72,0,leaftex,True)
 count=0;degenerate=0;unique_total=0;source_total=0
 for i in range(5):
     a=np.fromfile(root/("mesh%d.bin"%i),dtype="<f4").reshape(-1,3,7)
@@ -70,11 +81,15 @@ for i in range(5):
             slot=np.floor(col[:,2]+.5)
             uv=np.stack(((slot%2*256+4.5+np.clip(-col[:,0]-4,0,1)*247)/512,(np.floor(slot/2)*256+4.5+np.clip(col[:,1],0,1)*247)/512),axis=-1)
             col[:]=1
+            if i==2:
+                wood=(slot>=1)&(slot<=2)
+                col[wood]=[.72,.57,.43]
         elif mat==photo:
             slot=np.floor(col[:,2]+.5)
             uv=np.stack(((slot*256+.5+np.clip(-col[:,0]-6,0,1)*255)/512,(.5+np.clip(col[:,1],0,1)*511)/512),axis=-1)
             col[:]=1
         elif mat==leaf:
+            uv=np.stack((np.clip(-col[:,0]-1,0,1),np.clip(col[:,1],0,1)),axis=-1)
             tone=np.clip((col[:,2]-.65)/.75,0,1)[:,None]
             col=np.array([.073,.185,.057])*(1-tone)+np.array([.26,.41,.14])*tone
         else:
@@ -101,5 +116,5 @@ doc["buffers"]=[{"byteLength":len(blob)}]
 j=json.dumps(doc,separators=(",",":")).encode();j+=b" "*((-len(j))%4)
 out.write_bytes(struct.pack("<III",0x46546c67,2,12+8+len(j)+8+len(blob))+struct.pack("<I4s",len(j),b"JSON")+j+struct.pack("<I4s",len(blob),b"BIN\0")+blob)
 assert count==sum((root/("mesh%d.bin"%i)).stat().st_size//84 for i in range(5))
-report={"triangles":count,"degenerate_triangles":degenerate,"bytes":out.stat().st_size,"materials":len(doc["materials"]),"source_vertices":source_total,"unique_vertices":unique_total,"limitations":["static geometry only","approximate vertex colors","procedural leaf alpha and wind not ported","no water, weather, gameplay or lighting parity"]}
+report={"triangles":count,"degenerate_triangles":degenerate,"bytes":out.stat().st_size,"materials":len(doc["materials"]),"source_vertices":source_total,"unique_vertices":unique_total,"limitations":["static geometry only","approximate vertex colors","procedural leaf alpha approximated with texture; wind not ported","no water, weather, gameplay or lighting parity"]}
 out.with_suffix(".json").write_text(json.dumps(report,indent=2));print(json.dumps(report))
