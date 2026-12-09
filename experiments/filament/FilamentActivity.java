@@ -63,7 +63,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
     private float lastClimate=-1;
     private final dev.valepaz.game.FilamentExposure eyeAdaptation=new dev.valepaz.game.FilamentExposure();
     private float cabinFloor,appliedExposure=-100,lastExposureReport=-100;
-    private final float[] birdAudioPose=new float[3],frogAudioPose=new float[20],frogAudioControls=new float[12];
+    private final float[] birdAudioPose=new float[3],frogAudioPose=new float[20],frogAudioControls=new float[12],domesticPose=new float[3],domesticControls=new float[4];
     private float lastAudioUpdate=-100;
     private final float[] moon=new float[5];
     private float lastMoonReport=-100;
@@ -193,7 +193,8 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
                 birdPan=dev.valepaz.game.FilamentAcoustics.pan(px,pz,birdAudioPose[0],birdAudioPose[2],yaw);
             }
             audio.environment(rain,day,wind,px,pz,yaw,inside,walk.doorOpen(),birdPan,birdGain);
-            if(fauna!=null){fauna.frogCalls(px,pz,frogAudioPose);for(int j=0;j<4;j++){int fa=j*5,k=j*3;float dx=frogAudioPose[fa]-px,dz=frogAudioPose[fa+1]-pz;frogAudioControls[k]=frogAudioPose[fa+2]*dev.valepaz.game.FilamentAcoustics.gain(dx*dx+dz*dz,8);frogAudioControls[k+1]=dev.valepaz.game.FilamentAcoustics.pan(px,pz,frogAudioPose[fa],frogAudioPose[fa+1],yaw);frogAudioControls[k+2]=frogAudioPose[fa+3];}audio.frogs(frogAudioControls);}
+            if(fauna!=null){fauna.frogCalls(px,pz,frogAudioPose);for(int j=0;j<4;j++){int fa=j*5,k=j*3;float dx=frogAudioPose[fa]-px,dz=frogAudioPose[fa+1]-pz;frogAudioControls[k]=frogAudioPose[fa+2]*dev.valepaz.game.FilamentAcoustics.gain(dx*dx+dz*dz,8);frogAudioControls[k+1]=dev.valepaz.game.FilamentAcoustics.pan(px,pz,frogAudioPose[fa],frogAudioPose[fa+1],yaw);frogAudioControls[k+2]=frogAudioPose[fa+3];}audio.frogs(frogAudioControls);
+                for(int j=0;j<2;j++){int k=j*2;domesticControls[k]=0;domesticControls[k+1]=0;if(fauna.nearestDomestic(j==0?0:4,px,pz,domesticPose)){float dx=domesticPose[0]-px,dz=domesticPose[2]-pz;domesticControls[k]=dev.valepaz.game.FilamentAcoustics.gain(dx*dx+dz*dz,6);domesticControls[k+1]=dev.valepaz.game.FilamentAcoustics.pan(px,pz,domesticPose[0],domesticPose[2],yaw);}}audio.domestic(domesticControls);}
         }
         if(lake!=null&&fauna!=null){lake.setLevel(fauna.lakeLevel());walk.setWaterLevel(lake.level());lake.setCatchment(fauna.turbidity(),fauna.discharge());}
         if(lake!=null){lake.setWaterSteps(waterSteps.sample(seconds,waterImpulses),waterImpulses);lake.update(seconds,wind,day,rain,x,y,z,(float)eye[0],(float)eye[1],(float)eye[2]);}
@@ -222,6 +223,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
         doorButton.setVisibility(android.view.View.GONE);doorButton.setOnClickListener(v->{
             if(!ready)return;
             int action=walk.interact(yaw);
+            if(action==FilamentWalk.DOOR&&audio!=null)audio.door(walk.doorLabel().equals("Fechar porta"));
             if(action==FilamentWalk.DOOR)android.util.Log.i("ValeFilament","DOOR_TARGET "+walk.doorLabel());
             else if(action!=FilamentWalk.NONE){
                 clearInput();walking=true;

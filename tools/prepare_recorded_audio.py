@@ -47,6 +47,21 @@ with tempfile.TemporaryDirectory() as tmp:
     for name in ("river","wind"):
         wav=p/(name+".wav");fetch("https://opengameart.org/content/park-ambiences","park_ambience_"+name+".wav",wav);convert(wav,name,40,True)
     birds=p/"birds.ogg";fetch("https://opengameart.org/content/ambient-bird-sounds","birds-isaiah658.ogg",birds);convert(birds,"birds",40,True)
+    # Verified original Wikimedia media URLs; license/author in the bundled credits.
+    for name,url,seconds,loop in (
+        ("cow","https://upload.wikimedia.org/wikipedia/commons/4/48/Mudchute_cow_1.ogg",5,False),
+        ("hen","https://upload.wikimedia.org/wikipedia/commons/d/d6/Chickens_demanding_food.ogg",12,False),
+        ("frog","https://upload.wikimedia.org/wikipedia/commons/7/7f/Croaking_common_toad_%26_mosquitos.ogv",4,False),
+        ("cricket","https://upload.wikimedia.org/wikipedia/commons/b/be/Tree_cricket_chirping.ogv",8,True),
+    ):
+        source=p/(name+".media");source.write_bytes(request(url));convert(source,name,seconds,loop)
+    # Field-recorded door set, recorded by laleksic on a phone, CC0.
+    doorzip=p/"door.zip";fetch("https://opengameart.org/content/various-sound-effects","sounds.zip",doorzip)
+    with zipfile.ZipFile(doorzip) as z:
+        for name,verb in (("door_open","open"),("door_close","clos")):
+            found=[n for n in z.namelist() if n.lower().endswith(".wav") and "door" in pathlib.PurePosixPath(n).name.lower() and verb in pathlib.PurePosixPath(n).name.lower()]
+            if not found:raise RuntimeError("Missing recorded "+name+" in "+repr(z.namelist()))
+            source=p/(name+".wav");source.write_bytes(z.read(sorted(found)[0]));convert(source,name,3)
     archive=p/"footsteps.zip";fetch("https://opengameart.org/content/footsteps-on-different-surfaces","footsteps.zip",archive)
     with zipfile.ZipFile(archive) as z:
         for surface,folder in enumerate(("gravel","wood","boots","water","grass"),1):
@@ -58,5 +73,5 @@ with tempfile.TemporaryDirectory() as tmp:
             for i in range(4):
                 source=p/"step.ogg";source.write_bytes(z.read(names[i%len(names)]));convert(source,"step%d_%d"%(surface,i),1.5)
 shutil.copyfile("experiments/filament/AUDIO_CREDITS.md",out/"CREDITS.txt")
-assert len(list(out.glob("*.pcm")))==24
-print("RECORDED_AUDIO_PASS 24 clips; PCM mono 24kHz; credits included")
+assert len(list(out.glob("*.pcm")))==30
+print("RECORDED_AUDIO_PASS 30 clips; PCM mono 24kHz; credits included")

@@ -728,6 +728,12 @@ public final class Fauna {
             lastTime=seconds;return true;
         }catch(java.io.IOException|RuntimeException invalid){resetGround();lastTime=seconds;return false;}
     }
+    /** Nearest living domestic animal per species, with position for spatial audio. */
+    public boolean nearestDomestic(int kind,float x,float z,float[] out){
+        float best=900;Pose chosen=null;
+        for(int i=0;i<GROUND;i++){Pose p=poses[i];if(!p.alive||!p.visible||p.kind!=kind||p.behavior==REST)continue;float dx=p.x-x,dz=p.z-z,d=dx*dx+dz*dz;if(d<best){best=d;chosen=p;}}
+        if(chosen==null)return false;out[0]=chosen.x;out[1]=chosen.y;out[2]=chosen.z;return true;
+    }
     /** Up to four independently timed callers, each with a stable individual voice. */
     public int frogCalls(float x,float z,float[] out){
         int n=0;

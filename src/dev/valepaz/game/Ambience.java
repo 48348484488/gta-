@@ -14,6 +14,10 @@ public final class Ambience {
     private volatile float rain,daylight=1,wind=.4f,lakeVolume=.5f,fallVolume;
     private volatile float fallPan,lakePan,spatialBirdPan,birdVolume=1,transmission=1,roofCover;
     private final float[] frogControls=new float[12],frogRead=new float[12];
+    private final float[] animalControls=new float[4],animalRead=new float[4];
+    private int pendingDoor;
+    public void domestic(float[] values){synchronized(lock){System.arraycopy(values,0,animalControls,0,4);}}
+    public void door(boolean opening){synchronized(lock){if(playing)pendingDoor=opening?1:2;}}
     public void frogs(float[] values){synchronized(lock){System.arraycopy(values,0,frogControls,0,12);}}
     public void environment(float r,float d,float w,float x,float z){
         environment(r,d,w,x,z,0,0,1,0,1);
@@ -83,7 +87,7 @@ public final class Ambience {
 
     private void apply() {
         playing = foreground && !muted && !closed;
-        if(!playing)pendingStep=0;
+        if(!playing){pendingStep=0;pendingDoor=0;}
         if (playing && worker == null) {
             worker = new Thread(this::run, "Vale-Ambience");
             worker.setDaemon(true);
@@ -126,9 +130,10 @@ public final class Ambience {
                 while (playing) {
                     synchronized(lock){
                         if(pendingStep!=0){sound.triggerStep(pendingStep,pendingPan,pendingGain,pendingDepth);pendingStep=0;}
+                        if(pendingDoor!=0){sound.triggerDoor(pendingDoor);pendingDoor=0;}
                     }
-                    synchronized(lock){System.arraycopy(frogControls,0,frogRead,0,12);}
-                    sound.render(samples,rain,daylight,wind,lakeVolume,fallVolume,fallPan,lakePan,spatialBirdPan,birdVolume,transmission,roofCover,frogRead);
+                    synchronized(lock){System.arraycopy(frogControls,0,frogRead,0,12);System.arraycopy(animalControls,0,animalRead,0,4);}
+                    sound.render(samples,rain,daylight,wind,lakeVolume,fallVolume,fallPan,lakePan,spatialBirdPan,birdVolume,transmission,roofCover,frogRead,animalRead);
                     int offset = 0;
                     while (offset < samples.length && playing) {
                         int wrote = track.write(samples, offset, samples.length - offset, AudioTrack.WRITE_BLOCKING);
@@ -155,21 +160,28 @@ public final class Ambience {
 
     /** Recorded samples only. Missing assets are silent, never synthetic substitutes. */
     private static final class Generator {
-        private final short[][] loops=new short[4][];
+        private final short[][] loops=new short[5][];
+        private final short[][] calls=new short[3][],doors=new short[2][];
+        private final int[] callCursor=new int[6],callWait=new int[6];
+        private final float[] callGain=new float[6],callPan=new float[6];
+        private short[] doorSample;private int doorCursor;
         private final short[][][] steps=new short[5][4][];
-        private final int[] cursor=new int[4];
+        private final int[] cursor=new int[5];
         private final int[] variation=new int[5];
-        private final float[] gain=new float[4],pan=new float[4],target=new float[4],direction=new float[4];
+        private final float[] gain=new float[5],pan=new float[5],target=new float[5],direction=new float[5];
         private short[] step;
         private int stepCursor;
         private float stepGain,stepPan,stepRate=1,stepPosition,exteriorL,exteriorR,room=1;
         double fade;
         Generator(android.content.res.AssetManager assets){
-            String[] names={"rain","river","wind","birds"};
+            String[] names={"rain","river","wind","birds","cricket"};
             int loaded=0;
             for(int i=0;i<names.length;i++){loops[i]=load(assets,names[i]);if(loops[i]!=null)loaded++;}
+            String[] callNames={"frog","cow","hen"};for(int i=0;i<3;i++){calls[i]=load(assets,callNames[i]);if(calls[i]!=null)loaded++;}
+            doors[0]=load(assets,"door_open");doors[1]=load(assets,"door_close");for(short[] d:doors)if(d!=null)loaded++;
+            java.util.Arrays.fill(callCursor,-1);
             for(int i=0;i<5;i++)for(int j=0;j<4;j++){steps[i][j]=load(assets,"step"+(i+1)+"_"+j);if(steps[i][j]!=null)loaded++;}
-            android.util.Log.i("ValeAudio","RECORDED_AUDIO clips="+loaded+" expected=24");
+            android.util.Log.i("ValeAudio","RECORDED_AUDIO clips="+loaded+" expected=30");
         }
         private static short[] load(android.content.res.AssetManager assets,String name){
             try(java.io.InputStream in=assets.open("recorded/"+name+".pcm")){
@@ -186,23 +198,34 @@ public final class Ambience {
             if(type<1||type>5)return;int k=type-1,j=variation[k]++&3;step=steps[k][j];
             stepPosition=0;stepCursor=0;stepGain=gain*.72f;stepPan=pan*.16f;stepRate=.96f+.026f*j;
         }
+        private void triggerDoor(int type){doorSample=doors[type-1];doorCursor=0;}
         private static short pcm(float v){return (short)Math.round(32767*Math.max(-1,Math.min(1,v)));}
         private float sample(int i){
             short[] data=loops[i];if(data==null)return 0;
             float v=data[cursor[i]]/32768f;if(++cursor[i]>=data.length)cursor[i]=0;return v;
         }
-        private void render(short[] out,float rain,float day,float strength,float lake,float fall,float fallPan,float lakePan,float birdDirection,float birdGain,float transmission,float roof,float[] frogs){
+        private void render(short[] out,float rain,float day,float strength,float lake,float fall,float fallPan,float lakePan,float birdDirection,float birdGain,float transmission,float roof,float[] frogs,float[] animals){
             target[0]=rain*.58f*(1-.48f*roof);
             target[1]=Math.max(fall*.65f,lake*.12f);
             target[2]=strength*.28f*(1-rain*.25f);
             target[3]=day*(1-rain*.9f)*(.09f+.24f*birdGain);
             direction[0]=0;direction[1]=fall>.15f?fallPan:lakePan;direction[2]=0;direction[3]=birdDirection;
+            target[4]=(1-day)*(1-rain*.75f)*.20f;direction[4]=0;
             for(int k=0;k<out.length;k+=2){
                 room+=.00055f*(transmission-room);
                 float left=0,right=0;
-                for(int i=0;i<4;i++){
+                for(int i=0;i<5;i++){
                     gain[i]+=.00055f*(target[i]-gain[i]);pan[i]+=.0015f*(direction[i]-pan[i]);
                     float v=sample(i)*gain[i];left+=v*(1-.56f*pan[i]);right+=v*(1+.56f*pan[i]);
+                }
+                for(int j=0;j<6;j++){
+                    float wanted=j<4?frogs[j*3]*.40f:animals[(j-4)*2]*.45f;
+                    float dir=j<4?frogs[j*3+1]:animals[(j-4)*2+1];
+                    short[] clip=calls[j<4?0:j-3];
+                    callGain[j]+=.0006f*(wanted-callGain[j]);callPan[j]+=.0015f*(dir-callPan[j]);
+                    if(callWait[j]>0)callWait[j]--;
+                    if(clip!=null&&wanted>.012f&&callCursor[j]<0&&callWait[j]<=0){callCursor[j]=0;callWait[j]=RATE*(j<4?4+j:12+j*3);}
+                    if(clip!=null&&callCursor[j]>=0){float v=clip[callCursor[j]++]/32768f*callGain[j];left+=v*(1-.7f*callPan[j]);right+=v*(1+.7f*callPan[j]);if(callCursor[j]>=clip.length)callCursor[j]=-1;}
                 }
                 float cutoff=.035f+.32f*room;exteriorL+=cutoff*(left-exteriorL);exteriorR+=cutoff*(right-exteriorR);
                 left=room*(room*left+(1-room)*exteriorL);right=room*(room*right+(1-room)*exteriorR);
@@ -212,6 +235,7 @@ public final class Ambience {
                     float end=Math.min(1,(step.length-stepPosition)/120f);v*=Math.min(1,stepPosition/48f)*end;
                     left+=v*(1-stepPan);right+=v*(1+stepPan);stepPosition+=stepRate;
                 }
+                if(doorSample!=null&&doorCursor<doorSample.length){float v=doorSample[doorCursor++]/32768f*.55f;left+=v;right+=v;}
                 fade=Math.min(1,fade+.00012);out[k]=pcm((float)(left*fade));out[k+1]=pcm((float)(right*fade));
             }
         }
