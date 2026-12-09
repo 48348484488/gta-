@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 0be8ac7b5b11e9e171b45b5d2a211998d157ad63
+          ref: d32cba75ed4441b2acc3a87426ed7c9e316b4a63
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -121,6 +121,17 @@ jobs:
           for i,(name,im) in enumerate(zip(('Sem agua','Agua t=12','Agua t=12.7'),frames)):
               top=i*345;d.text((10,top+6),name,fill='white');panel.paste(im.resize((560,315)),(280,top+25))
           panel.save('comparacao-agua.png')
+          frames=[Image.open('reflection-'+name+'.ppm').convert('RGB') for name in ('off','control','on')]
+          r=[np.asarray(im,dtype=np.int16) for im in frames]
+          noise=int(np.count_nonzero(np.any(abs(r[0]-r[1])>3,axis=-1)))
+          effect=int(np.count_nonzero(np.any(abs(r[1]-r[2])>3,axis=-1)))
+          print('Reflection static control',noise,'changed pixels',effect)
+          panel=Image.new('RGB',(1120,345),(20,22,24));d=ImageDraw.Draw(panel)
+          for i,(label,im) in enumerate(zip(('Reflexo aproximado','Reflexo planar'),(frames[1],frames[2]))):
+              x=i*560
+              d.text((x+10,6),label,fill='white');panel.paste(im.resize((560,315)),(x,25))
+          panel.save('comparacao-reflexo.png')
+          assert effect>max(500,noise*2),'Reflection not distinguishable from static control'
           winds=[Image.open('wind-'+name+'.ppm').convert('RGB') for name in ('off','control','t0','t1')]
           w=[np.asarray(im,dtype=np.int16) for im in winds]
           noise=np.count_nonzero(np.any(abs(w[0]-w[1])>3,axis=-1))
@@ -184,7 +195,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: vale-filament-night-adaptation-v1
+          name: vale-filament-planar-reflection-v1
           path: |
             build/filament/
 
