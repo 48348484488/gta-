@@ -22,7 +22,71 @@ final class Terrain {
         {-19,11,-9,10}, {-9,10,2,9}, {2,9,15,8}
     };
 
-    static float height(float x, float z) {
+    static float height(float x,float z){
+        float base=baseHeight(x,z);
+        if(Math.abs(x)<=57f&&z>=-48f&&z<=53f)return base;
+        return base+Erosion.sample(x,z);
+    }
+    // Coarse deterministic hydraulic erosion. One lazy startup pass, no per-frame simulation.
+    // The inhabited valley, waterfall and lake are masked out.
+    private static final class Erosion {
+        static final int N=141;
+        static final float STEP=2f,ORIGIN=-140f;
+        static final float[] DELTA=generate();
+        static float mobility(float x,float z,float h){
+            float edge=Math.max(smooth(57,77,Math.abs(x)),Math.max(smooth(48,72,-z),smooth(53,76,z)));
+            return edge*smooth(6,22,h);
+        }
+        static float[] generate(){
+            int n=N*N;
+            float[] original=new float[n],h=new float[n],mask=new float[n],water=new float[n],sediment=new float[n];
+            float[] dw=new float[n],ds=new float[n],dh=new float[n];
+            for(int j=0;j<N;j++)for(int i=0;i<N;i++){
+                int k=j*N+i;float x=ORIGIN+i*STEP,z=ORIGIN+j*STEP;
+                original[k]=h[k]=baseHeight(x,z);mask[k]=mobility(x,z,h[k]);
+            }
+            for(int pass=0;pass<48;pass++){
+                java.util.Arrays.fill(dw,0);java.util.Arrays.fill(ds,0);java.util.Arrays.fill(dh,0);
+                for(int k=0;k<n;k++)water[k]+=mask[k]*.085f;
+                for(int j=1;j<N-1;j++)for(int i=1;i<N-1;i++){
+                    int k=j*N+i;if(mask[k]<=.001f)continue;
+                    int best=k;float drop=0;
+                    for(int dz=-1;dz<=1;dz++)for(int dx=-1;dx<=1;dx++){
+                        if(dx==0&&dz==0)continue;
+                        int q=k+dz*N+dx;if(mask[q]<=.001f)continue;
+                        float fall=(h[k]-h[q])/(dx!=0&&dz!=0?1.4142f:1f);
+                        if(fall>drop){drop=fall;best=q;}
+                    }
+                    float flow=best==k?0:Math.min(water[k]*.72f,drop*.36f);
+                    float capacity=flow*Math.min(2.8f,drop/STEP)*1.15f;
+                    float exchange=Math.max(-.095f,Math.min(.095f,(capacity-sediment[k])*.28f))*mask[k];
+                    exchange=Math.max(exchange,-sediment[k]);
+                    exchange=Math.min(exchange,Math.max(0,h[k]-original[k]+2.8f));
+                    exchange=Math.max(exchange,Math.min(0,h[k]-original[k]-1.8f));
+                    dh[k]-=exchange;ds[k]+=exchange;
+                    if(best!=k&&flow>0){
+                        float carried=Math.max(0,sediment[k]+exchange)*Math.min(1,flow/Math.max(.0001f,water[k]));
+                        dw[k]-=flow;dw[best]+=flow;ds[k]-=carried;ds[best]+=carried;
+                    }
+                }
+                for(int k=0;k<n;k++){
+                    h[k]+=dh[k];water[k]=Math.max(0,water[k]+dw[k])*.87f;
+                    sediment[k]=Math.max(0,sediment[k]+ds[k]);
+                }
+            }
+            for(int k=0;k<n;k++)h[k]=Math.max(-2.8f,Math.min(1.8f,h[k]-original[k]))*mask[k];
+            return h;
+        }
+        static float sample(float x,float z){
+            float u=Math.max(0,Math.min(N-1,(x-ORIGIN)/STEP)),v=Math.max(0,Math.min(N-1,(z-ORIGIN)/STEP));
+            int i=Math.min(N-2,(int)u),j=Math.min(N-2,(int)v);
+            float a=u-i,b=v-j;
+            float edge=Math.max(smooth(57,77,Math.abs(x)),Math.max(smooth(48,72,-z),smooth(53,76,z)));
+            return mix(mix(DELTA[j*N+i],DELTA[j*N+i+1],a),mix(DELTA[(j+1)*N+i],DELTA[(j+1)*N+i+1],a),b)*edge;
+        }
+    }
+
+    private static float baseHeight(float x, float z) {
         float broad = fbm(x*.034f,z*.034f);
         float detail = fbm(8+x*.10f,-9+z*.10f);
         float y = 2.1f + broad * 2.5f + detail * .70f;
