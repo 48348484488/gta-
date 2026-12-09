@@ -1,0 +1,21 @@
+{
+  "source": "https://opengameart.org/content/high-res-tree-textures",
+  "download": "https://opengameart.org/sites/default/files/trees_1K.zip",
+  "license": "CC0",
+  "author": "rubberduck",
+  "zip_sha256": "3f1a10807206df537ec8bdddb42f724dbd42a560ca36c0ca1f9f466d2d6df2fe",
+  "selected": [
+    {
+      "slot": 0,
+      "file": "tree_collection_1K.png#5",
+      "width": 149,
+      "height": 504
+    },
+    {
+      "slot": 1,
+      "file": "tree_collection_1K.png#6",
+      "width": 201,
+      "height": 504
+    }
+  ]
+}
