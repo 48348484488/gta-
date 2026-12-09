@@ -70,6 +70,29 @@ def neutral_detail(name,channel,contrast=.55):
     img[:,:,:3]=np.round(shade[:,:,None]*255).astype(np.uint8)
     return texture(name,img,repeat=True)
 groundtex=neutral_detail("ground-microdetail",detail[:,:,0],.55)
+terraintex=groundtex
+if mobile_chunks:
+    # Bake multiple spatial frequencies into ONE repeating terrain texture.
+    # The former ~1.1m tile loses almost all detail in distant mip levels.
+    # This 16m tile retains meter-scale mineral/soil structure while also
+    # providing fine grain nearby, with the same single texture lookup.
+    rng=np.random.default_rng(83129)
+    def periodic_field(n):
+        grid=rng.random((n,n),dtype=np.float32)
+        q=np.arange(512,dtype=np.float32)*n/512
+        i=q.astype(np.int32);t=q-i;t=t*t*(3-2*t)
+        j=(i+1)%n
+        lo=grid[i[:,None],i[None,:]]*(1-t[None,:])+grid[i[:,None],j[None,:]]*t[None,:]
+        hi=grid[j[:,None],i[None,:]]*(1-t[None,:])+grid[j[:,None],j[None,:]]*t[None,:]
+        return lo*(1-t[:,None])+hi*t[:,None]
+    broad=periodic_field(8);mid=periodic_field(32);fine=periodic_field(128)
+    mineral=1-np.minimum(1,np.abs(periodic_field(16)-.5)*7)
+    pattern=.42*broad+.27*mid+.19*fine+.12*detail[:,:,1]-.09*mineral
+    # Preserve average brightness and keep subtle variation rather than black cracks.
+    pattern=np.clip(pattern-pattern.mean()+detail[:,:,0].mean(),.18,.88)
+    assert np.isfinite(pattern).all() and pattern.std()>.04
+    terraintex=neutral_detail("terrain-multiscale-16m",pattern,.55)
+    print("TERRAIN_DETAIL_BAKE PASS tile=16m resolution=512 samples_per_pixel=1 std=%.4f"%pattern.std())
 rocktex=neutral_detail("rock-microdetail",detail[:,:,1],.56)
 woodtex=neutral_detail("wood-grain-detail",detail[:,:,2],.47)
 clothtex=neutral_detail("fabric-detail",detail[:,:,0],.28)
@@ -81,7 +104,7 @@ def material(name,rough,metal=0,tex=None,mask=False,mr=None):
     if mask:m.update(alphaMode="MASK",alphaCutoff=.48)
     doc["materials"].append(m);return len(doc["materials"])-1
 plain=material("procedural surfaces",.84)
-groundmat=material("terrain microdetail",.86,tex=groundtex)
+groundmat=material("terrain microdetail",.86,tex=terraintex)
 if mobile_chunks:
     # Terrain grid has upward-facing winding; avoid rasterizing the back faces.
     doc["materials"][groundmat]["doubleSided"]=False
@@ -202,7 +225,7 @@ for i in range(mesh_count):
             col=np.array([.073,.185,.057])*(1-tone)+np.array([.26,.41,.14])*tone
         else:
             r=col[:,0];r-=np.where(r>5.5,6,np.where(r>3.5,4,np.where(r>1.5,2,0)))
-            if mat==groundmat:uv=p[:,[0,2]]*.9
+            if mat==groundmat:uv=p[:,[0,2]]*(1/16 if mobile_chunks else .9)
             elif mat==rockmat:uv=np.stack(((p[:,0]+p[:,2])*.65,p[:,1]*.8),axis=-1)
             elif mat==woodmat:uv=np.stack((p[:,0]*.25+p[:,2]*.19,p[:,1]*1.6+p[:,2]*.47),axis=-1)
             elif mat==clothmat:uv=np.stack((p[:,0]+p[:,1]*.37,p[:,2]+p[:,1]*.69),axis=-1)*3.2

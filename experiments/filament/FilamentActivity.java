@@ -207,7 +207,9 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
             ambient=new IndirectLight.Builder().irradiance(1,new float[]{.7f,.8f,1}).intensity(22000).build(engine);scene.setIndirectLight(ambient);
             sun=EntityManager.get().create();
             LightManager.ShadowOptions shadowOptions=new LightManager.ShadowOptions();
-            shadowOptions.mapSize=512;shadowOptions.shadowFar=150;shadowOptions.shadowFarHint=150;
+            shadowOptions.mapSize=512;shadowOptions.shadowFar=150;shadowOptions.shadowFarHint=55;
+            // Keep one map, but prioritize useful near-field shadow resolution.
+            shadowOptions.lispsm=true;
             new LightManager.Builder(LightManager.Type.SUN).shadowOptions(shadowOptions).direction(-.45f,-.8f,-.35f)
                 .color(1,.94f,.84f).intensity(80000).castShadows(true).build(engine,sun);
             scene.addEntity(sun);
