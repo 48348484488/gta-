@@ -26,34 +26,46 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git worktree add --detach "$RUNNER_TEMP/vale-before" b4f2b509cbfa5610fd118771274bb90fffbd4074
-          git worktree add --detach "$RUNNER_TEMP/vale-after" af3c02465213aa99878a13f015c0814d348f0216
+          git worktree add --detach "$RUNNER_TEMP/vale-before" af3c02465213aa99878a13f015c0814d348f0216
+          git worktree add --detach "$RUNNER_TEMP/vale-after" ba6860d22169b53707fb5d4e95b26f34910b7701
           mkdir -p "$GITHUB_WORKSPACE/visual"
-          for version in before after; do
+          for version in after before; do
             if [[ "$version" == before ]]; then cd "$RUNNER_TEMP/vale-before"; else cd "$RUNNER_TEMP/vale-after"; fi
             mkdir -p build/host
             javac -d build/host src/dev/valepaz/game/{Mesh,AssetPack,Terrain,Vegetation,Cabin,Climate,SurfaceDetail,SceneChunks,Waterfall,Fauna}.java tests/ExportValley.java
-            java -cp build/host dev.valepaz.game.ExportValley build/host | tee "$GITHUB_WORKSPACE/visual/$version-mesh.txt"
+            java -Dvale.visualRock=true -cp build/host dev.valepaz.game.ExportValley build/host | tee "$GITHUB_WORKSPACE/visual/$version-mesh.txt"
             /usr/bin/python3 - <<'PY'
           from pathlib import Path
           s=Path('tests/egl_preview.py').read_text()
           marker='a=frame([-26,4.22,29]'
           assert marker in s
           exec(s[:s.index(marker)],globals())
-          for name,eye,yaw,pitch,mode in [('interior-dia',[-29.35,3.97,4.05],0,-.08,1),('interior-tarde',[-29.35,3.97,4.05],0,-.08,2),('interior-noite',[-29.35,3.97,4.05],0,-.08,3),('interior-janela',[-29.65,3.85,1.65],2.5,-.04,1),('exterior',[-26,4.22,29],.24,-.105,1)]:
+          import math
+          rocklog=Path(os.environ['GITHUB_WORKSPACE'],'visual','after-mesh.txt').read_text().splitlines()
+          rocks=[list(map(float,line.split()[2:])) for line in rocklog if line.startswith('implicit rock ')]
+          assert rocks,'no detailed rocks'
+          x,y,z,k=min(rocks,key=lambda p:(p[0]+14)**2+(p[2]-6)**2)
+          rock_eye=[x-1.15,y+.90,z+1.6]
+          rock_yaw=math.atan2(x-rock_eye[0],-(z-rock_eye[2]))
+          rock_pitch=math.atan2(y-rock_eye[1],math.hypot(x-rock_eye[0],z-rock_eye[2]))
+          for name,eye,yaw,pitch,mode in [('cama',[-29.65,3.60,2.35],-1.05,-.40,1),('travesseiro',[-30.25,3.22,.72],-1.13,-.53,1),('pedra',rock_eye,rock_yaw,rock_pitch,1),('interior',[-29.35,3.97,4.05],-.25,-.10,1)]:
               Image.fromarray(frame(eye,yaw,pitch,12,1,mode)).save('build/'+name+'.png')
+          total=sum(map(len,meshes))
+          print('static vertices',total,'triangles',total//3)
+          assert total<720000,total
+          print('GL replay success')
           PY
-            for name in interior-dia interior-tarde interior-noite interior-janela exterior; do cp "build/$name.png" "$GITHUB_WORKSPACE/visual/$version-$name.png"; done
+            for name in cama travesseiro pedra interior; do cp "build/$name.png" "$GITHUB_WORKSPACE/visual/$version-$name.png"; done
           done
           cd "$GITHUB_WORKSPACE"
           /usr/bin/python3 - <<'PY'
           from PIL import Image,ImageDraw
           import numpy as np
           from pathlib import Path
-          canvas=Image.new('RGB',(2240,5*670+80),(24,26,28))
+          canvas=Image.new('RGB',(2240,4*670+80),(24,26,28))
           d=ImageDraw.Draw(canvas)
           d.text((20,20),'VALE DA BRUMA | EGL/OpenGL ES 2 - antes / depois (mesma camera e luz)',fill='white')
-          for i,name in enumerate(['interior-dia','interior-tarde','interior-noite','interior-janela','exterior']):
+          for i,name in enumerate(['cama','travesseiro','pedra','interior']):
               a=Image.open('visual/before-'+name+'.png').convert('RGB'); b=Image.open('visual/after-'+name+'.png').convert('RGB')
               y=80+i*670
               canvas.paste(a,(0,y));canvas.paste(b,(1120,y))
@@ -61,13 +73,13 @@ jobs:
               d.text((16,y+634),f'ANTES | {name}',fill='white')
               d.text((1136,y+634),f'DEPOIS | {name} | pixels diferentes: {diff}',fill='white')
           canvas.save('visual/comparacao-real.png')
-          canvas.resize((1120,1715),Image.Resampling.LANCZOS).save('visual/comparacao-preview.png')
-          for name in ['interior-dia','interior-tarde','interior-noite','interior-janela','exterior']:
+          canvas.resize((1120,1380),Image.Resampling.LANCZOS).save('visual/comparacao-preview.png')
+          for name in ['cama','travesseiro','pedra','interior']:
               a=np.asarray(Image.open('visual/before-'+name+'.png').convert('RGB')); b=np.asarray(Image.open('visual/after-'+name+'.png').convert('RGB'))
               print(name, 'mean luminance before/after', np.mean(a@np.array([.2126,.7152,.0722])), np.mean(b@np.array([.2126,.7152,.0722])), 'changed pixels',np.count_nonzero(np.any(a!=b,axis=2)))
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: vale-lighting-balanced
+          name: vale-organic-assets
           path: visual/
           if-no-files-found: error
