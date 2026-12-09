@@ -36,7 +36,8 @@ final class Valley implements GLSurfaceView.Renderer,ObserverHud.Input {
     private volatile int climatePreset;
     private int rainProg,rainPos,wFlex,wClock,wWind,rTime,rRain,rWind,rAspect,rDay;
     private final int[] worldEnv=new int[4],skyEnv=new int[4];
-    private final int[] world=new int[5],vertices=new int[5];
+    private final int[] world=new int[5],vertices=new int[5],worldIndex=new int[5];
+    private final int[][] indexBase=new int[5][];
     private final FloatBuffer skyVertices=ByteBuffer.allocateDirect(32).order(ByteOrder.nativeOrder()).asFloatBuffer();
     private int width=1,height=1,detail,objectTex,normalTex,coniferTex,shadow,worldProg,skyProg;
     private int wPos,wCol,wVP,wLight,wLightNear,wEye,wMat,wTex,wObject,wNormal,wShadow,wUseShadow,wConifer;
@@ -200,13 +201,37 @@ final class Valley implements GLSurfaceView.Renderer,ObserverHud.Input {
     private int detailTex(){return texture(SurfaceDetail.SIZE,assets.atlasOrDefault(),true); }
     private static final float FINE_RADIUS=32f;
     private final SceneChunks[] chunks=new SceneChunks[5];
-    private void drawVisible(int which,float[] matrix){
-        for(SceneChunks.Part part:chunks[which].parts)if(part.visible(matrix)&&(which!=3||part.near(x,z,FINE_RADIUS)))GLES20.glDrawArrays(GLES20.GL_TRIANGLES,part.first,part.count);
+    private void drawVisible(int which,float[] matrix,int pos,int color,int flex){
+        SceneChunks.Part[] parts=chunks[which].parts;
+        int[] base=indexBase[which];
+        if(base!=null)GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER,worldIndex[which]);
+        for(int i=0;i<parts.length;i++){
+            SceneChunks.Part part=parts[i];if(!part.visible(matrix)||(which==3&&!part.near(x,z,FINE_RADIUS)))continue;
+            if(base==null)GLES20.glDrawArrays(GLES20.GL_TRIANGLES,part.first,part.count);
+            else{
+                int offset=base[i]*28;
+                GLES20.glVertexAttribPointer(pos,3,GLES20.GL_FLOAT,false,28,offset);
+                GLES20.glVertexAttribPointer(color,3,GLES20.GL_FLOAT,false,28,offset+12);
+                GLES20.glVertexAttribPointer(flex,1,GLES20.GL_FLOAT,false,28,offset+24);
+                GLES20.glDrawElements(GLES20.GL_TRIANGLES,part.count,GLES20.GL_UNSIGNED_SHORT,part.first*2);
+            }
+        }
+        if(base!=null)GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER,0);
     }
     private void mesh(int which,Mesh m){
         chunks[which]=new SceneChunks(m.buffer(),which==3?8f:32f);
         vertices[which]=m.size();GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER,world[which]);
-        GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER,m.size()*28,chunks[which].data,GLES20.GL_STATIC_DRAW);chunks[which].data=null;
+        AssetPack.Indexed packed=assets.indexed(which,chunks[which]);
+        indexBase[which]=null;
+        if(packed!=null){
+            GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER,packed.vertices.remaining(),packed.vertices,GLES20.GL_STATIC_DRAW);
+            GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER,worldIndex[which]);
+            GLES20.glBufferData(GLES20.GL_ELEMENT_ARRAY_BUFFER,packed.indices.remaining(),packed.indices,GLES20.GL_STATIC_DRAW);
+            GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER,0);
+            if(GLES20.glGetError()==GLES20.GL_NO_ERROR){indexBase[which]=packed.base;Log.i("ValeBruma","Meshoptimizer mesh="+which+" bytes="+(packed.vertices.remaining()+packed.indices.remaining()));}
+            else GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER,m.size()*28,chunks[which].data,GLES20.GL_STATIC_DRAW);
+        }else GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER,m.size()*28,chunks[which].data,GLES20.GL_STATIC_DRAW);
+        chunks[which].data=null;
     }
     @Override public void onSurfaceCreated(GL10 gl,EGLConfig cfg){
         String extensions=GLES20.glGetString(GLES20.GL_EXTENSIONS);
@@ -217,7 +242,7 @@ final class Valley implements GLSurfaceView.Renderer,ObserverHud.Input {
         wVP=uniform(worldProg,"vp");wLight=uniform(worldProg,"light");wLightNear=uniform(worldProg,"lightNear");wEye=uniform(worldProg,"eye");wMat=uniform(worldProg,"material");
         toneProg=program(SKY_V,TONE_F);tonePos=GLES20.glGetAttribLocation(toneProg,"pos");toneSampler=uniform(toneProg,"scene");toneDepth=uniform(toneProg,"sceneDepth");toneAO=uniform(toneProg,"aoEnabled");toneTexel=uniform(toneProg,"texel");toneProjection=uniform(toneProg,"projectionScale");wHdr=uniform(worldProg,"hdrOutput");wTex=uniform(worldProg,"detail");wObject=uniform(worldProg,"objectAtlas");wNormal=uniform(worldProg,"normalAtlas");wConifer=uniform(worldProg,"coniferAtlas");irradiance=assets.irradiance();wHasSpecular=uniform(worldProg,"hasSpecular");wSpecular=uniform(worldProg,"specularAtlas");wHasIrradiance=uniform(worldProg,"hasIrradiance");String[] directions={"PX","NX","PY","NY","PZ","NZ"};for(int i=0;i<6;i++)wIrradiance[i]=uniform(worldProg,"irradiance"+directions[i]);wShadow=uniform(worldProg,"shadow");wUseShadow=uniform(worldProg,"shadowEnabled");wClip=uniform(worldProg,"clipWater");
         sPos=GLES20.glGetAttribLocation(skyProg,"pos");sLook=uniform(skyProg,"look");sRight=uniform(skyProg,"side");sUp=uniform(skyProg,"up");sScale=uniform(skyProg,"scale");sTime=uniform(skyProg,"time");
-        GLES20.glGenBuffers(5,world,0);
+        GLES20.glGenBuffers(5,world,0);GLES20.glGenBuffers(5,worldIndex,0);
         int[] faunaId={0};GLES20.glGenBuffers(1,faunaId,0);faunaBuffer=faunaId[0];
         Mesh m=new Mesh();Terrain.build(m);mesh(0,m);
         Mesh fine=new Mesh();m=new Mesh(fine);Vegetation.build(m,assets.uvAvailable(),assets.conifersAvailable());mesh(1,m);mesh(3,fine);
@@ -285,7 +310,7 @@ final class Valley implements GLSurfaceView.Renderer,ObserverHud.Input {
             float[] lm=cascade==0?light:lightNear;
             GLES20.glViewport(cascade*SHADOW_SIZE/2,0,SHADOW_SIZE/2,SHADOW_SIZE);
             GLES20.glUniformMatrix4fv(shLight,1,false,lm,0);
-            for(int i=0;i<4;i++){GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER,world[i]);GLES20.glVertexAttribPointer(shPos,3,GLES20.GL_FLOAT,false,28,0);GLES20.glVertexAttribPointer(shFlex,1,GLES20.GL_FLOAT,false,28,24);GLES20.glVertexAttribPointer(shColor,3,GLES20.GL_FLOAT,false,28,12);drawVisible(i,lm);}
+            for(int i=0;i<4;i++){GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER,world[i]);GLES20.glVertexAttribPointer(shPos,3,GLES20.GL_FLOAT,false,28,0);GLES20.glVertexAttribPointer(shFlex,1,GLES20.GL_FLOAT,false,28,24);GLES20.glVertexAttribPointer(shColor,3,GLES20.GL_FLOAT,false,28,12);drawVisible(i,lm,shPos,shColor,shFlex);}
             drawDoor(shPos,shColor,shFlex);
         }
         GLES20.glDisable(GLES20.GL_POLYGON_OFFSET_FILL);GLES20.glDisableVertexAttribArray(shPos);GLES20.glDisableVertexAttribArray(shFlex);GLES20.glDisableVertexAttribArray(shColor);GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER,0);
@@ -506,7 +531,7 @@ final class Valley implements GLSurfaceView.Renderer,ObserverHud.Input {
         for(int i=0;i<5;i++){
             GLES20.glUniform1f(wMat,i==3?1:i);GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER,world[i]);
             GLES20.glVertexAttribPointer(wPos,3,GLES20.GL_FLOAT,false,28,0);GLES20.glVertexAttribPointer(wCol,3,GLES20.GL_FLOAT,false,28,12);
-            GLES20.glVertexAttribPointer(wFlex,1,GLES20.GL_FLOAT,false,28,24);drawVisible(i,matrix);
+            GLES20.glVertexAttribPointer(wFlex,1,GLES20.GL_FLOAT,false,28,24);drawVisible(i,matrix,wPos,wCol,wFlex);
         }
         GLES20.glUniform1f(wMat,2);drawDoor(wPos,wCol,wFlex);
         // Same geometry in main and reflected passes; underwater fish are clipped in reflection.
