@@ -32,6 +32,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
     private IndirectLight ambient;
     private ValeFilamentWorld world;
     private ValeLake lake;
+    private ValeFauna fauna;
     private TextView status,doorButton;
     private int cameraEntity,sun,lamp;
     private int pose,weather;
@@ -91,6 +92,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
         }
         float wind=.36f+.17f*(float)Math.sin(seconds*.29f)+.43f*rain;
         if(audio!=null)audio.environment(rain,day,wind,(float)eye[0],(float)eye[2]);
+        if(fauna!=null)fauna.update(seconds,day,rain,(float)eye[0],(float)eye[2]);
         if(lake!=null)lake.update(seconds,wind,day,rain,x,y,z,(float)eye[0],(float)eye[1],(float)eye[2]);
         return wind;
     }
@@ -161,6 +163,13 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
                 ByteBuffer payload=ByteBuffer.allocateDirect(bytes.size());payload.put(bytes.toByteArray()).flip();
                 lake=new ValeLake(engine,scene,payload);
                 android.util.Log.i("ValeFilament","Lake material loaded");
+            }
+            try(InputStream in=getAssets().open("fauna.filamat")){
+                java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();
+                byte[] buffer=new byte[16384];int n;
+                while((n=in.read(buffer))!=-1){bytes.write(buffer,0,n);if(bytes.size()>8*1024*1024)throw new IllegalStateException("Fauna material too large");}
+                ByteBuffer payload=ByteBuffer.allocateDirect(bytes.size());payload.put(bytes.toByteArray()).flip();
+                fauna=new ValeFauna(engine,scene,payload);
             }
             try(InputStream in=getAssets().open("obstacles.bin")){walk.loadObstacles(in);}
             android.util.Log.i("ValeFilament","Collision proxies loaded: "+walk.obstacleCount());
@@ -259,6 +268,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
         if(engine!=null){
             if(swap!=null){engine.destroySwapChain(swap);swap=null;}
             engine.flushAndWait();
+            if(fauna!=null){fauna.close();fauna=null;}
             if(lake!=null){lake.close();lake=null;}
             if(world!=null){world.close();world=null;}
             if(scene!=null){scene.setSkybox(null);scene.setIndirectLight(null);if(sun!=0)scene.removeEntity(sun);}

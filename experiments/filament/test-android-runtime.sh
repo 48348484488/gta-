@@ -26,6 +26,7 @@ run_case(){
   grep FIRST_FRAME_COMPLETE "$OUT/$name-progress.txt"
   grep -E 'FPS.*submitted=([2-9]|[1-9][0-9]+)($|[^0-9])' "$OUT/$name-progress.txt"
   ! grep -q 'Initialization failed' "$OUT/$name-progress.txt"
+  if [[ "$name" == day ]]; then grep -E 'FAUNA_UPLOAD count=[1-9][0-9]* updates=[1-9][0-9]*' "$OUT/$name-progress.txt"; fi
   /usr/bin/python3 - "$OUT/$name.png" <<'PY'
 from PIL import Image
 import numpy as np,sys

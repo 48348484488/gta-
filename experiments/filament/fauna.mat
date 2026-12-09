@@ -1,0 +1,15 @@
+material {
+    name : ValeFauna,
+    shadingModel : unlit,
+    doubleSided : true,
+    requires : [ color ],
+    parameters : [{ type : float, name : daylight },{ type : float, name : rain }]
+}
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        vec3 linearColor=pow(clamp(getColor().rgb,0.,1.),vec3(2.2));
+        vec3 illumination=mix(vec3(.11,.16,.26),vec3(1.),materialParams.daylight)*(1.-.25*materialParams.rain);
+        material.baseColor=vec4(linearColor*illumination,1.);
+    }
+}

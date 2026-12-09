@@ -2,9 +2,9 @@ package dev.valepaz.game;
 
 import java.nio.*;
 /** Deterministic autonomous wildlife; no player interaction. World units are metres. */
-final class Fauna {
+public final class Fauna {
     static final int DEER=3,BIRDS=7,BUTTERFLIES=12,FISH=8,COUNT=DEER+BIRDS+BUTTERFLIES+FISH;
-    static final int MAX_VERTICES=24000;
+    public static final int MAX_VERTICES=24000;
     static final class Pose {
         float x,y,z,yaw,phase,activity;
         boolean visible;
@@ -14,10 +14,10 @@ final class Fauna {
     private final Mesh mesh=new Mesh();
     private final FloatBuffer data=ByteBuffer.allocateDirect(MAX_VERTICES*28).order(ByteOrder.nativeOrder()).asFloatBuffer();
     private float ox,oy,oz,cs,sn;
-    Fauna(){for(int i=0;i<COUNT;i++)poses[i]=new Pose();}
+    public Fauna(){for(int i=0;i<COUNT;i++)poses[i]=new Pose();}
     static float sin(float x){return (float)Math.sin(x);} static float cos(float x){return (float)Math.cos(x);}
     private static float heading(float dx,float dz){return (float)Math.atan2(dx,dz);}
-    void update(float t,float day,float rain){
+    public void update(float t,float day,float rain){
         for(int i=0;i<COUNT;i++){
             Pose p=poses[i];p.visible=true;
             if(i<DEER){
@@ -40,7 +40,7 @@ final class Fauna {
             }
         }
     }
-    FloatBuffer geometry(float x,float z){
+    public FloatBuffer geometry(float x,float z){
         mesh.clear();
         for(int i=0;i<COUNT;i++){
             Pose p=poses[i];float dx=p.x-x,dz=p.z-z,dist=dx*dx+dz*dz;
