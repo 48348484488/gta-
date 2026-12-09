@@ -31,10 +31,13 @@ final class ValeLake implements AutoCloseable {
         new RenderableManager.Builder(1).boundingBox(new Box(10,0,-13,29,.01f,19))
             .material(0,instance).geometry(0,RenderableManager.PrimitiveType.TRIANGLES,vertices,indices,0,6)
             .castShadows(false).receiveShadows(false).build(engine,entity);
+        engine.getRenderableManager().setLayerMask(engine.getRenderableManager().getInstance(entity),255,2);
         update(12,.35f,1,0,.45f,.8f,.35f,-26,4.22f,29);
         scene.addEntity(entity);
         engine.flushAndWait();
     }
+    void bindReflection(Texture color){instance.setParameter("reflectionMap",color,new TextureSampler(TextureSampler.MinFilter.LINEAR,TextureSampler.MagFilter.LINEAR,TextureSampler.WrapMode.CLAMP_TO_EDGE));enableReflection(false);}
+    void enableReflection(boolean enabled){instance.setParameter("reflectionEnabled",enabled?1f:0f);}
     void update(float phase,float wind,float daylight,float rain,float sx,float sy,float sz,float x,float y,float z){
         instance.setParameter("phase",phase%628.31854f);
         instance.setParameter("wind",wind);

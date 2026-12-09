@@ -48,7 +48,7 @@ final class ValeRain implements AutoCloseable {
         dst.limit(count*80);final int completed=slot;busy[slot]=true;
         vertices.setBufferAt(engine,0,dst,0,dst.remaining(),handler,()->busy[completed]=false);
         rm.setGeometryAt(renderable,0,RenderableManager.PrimitiveType.TRIANGLES,vertices,indices,0,count*6);
-        if(!visible){rm.setLayerMask(renderable,255,1);visible=true;}
+        if(!visible){rm.setLayerMask(renderable,255,4);visible=true;}
         if(++updates==1||updates%60==0)Log.i("ValeFilament","RAIN_UPLOAD drops="+count+" updates="+updates);
     }
     @Override public void close(){

@@ -32,6 +32,8 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
     private IndirectLight ambient;
     private ValeFilamentWorld world;
     private ValeLake lake;
+    private ValeReflection reflection;
+    private boolean reflectionAllowed;
     private ValeFauna fauna;
     private ValeRain rainEffect;
     private TextView status,doorButton;
@@ -102,6 +104,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
         super.onCreate(b);
         selectPose(getIntent().getIntExtra("pose",0));
         weather=Math.max(0,Math.min(4,getIntent().getIntExtra("weather",1)));
+        reflectionAllowed=getIntent().getIntExtra("reflection",1)!=0;
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         getWindow().getDecorView().setSystemUiVisibility(5894);
         FrameLayout root=new FrameLayout(this);
@@ -133,7 +136,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
             renderer=engine.createRenderer();view=engine.createView();scene=engine.createScene();
             cameraEntity=EntityManager.get().create();camera=engine.createCamera(cameraEntity);
             camera.setExposure(16,1f/125,100);
-            view.setScene(scene);view.setCamera(camera);
+            view.setScene(scene);view.setCamera(camera);view.setVisibleLayers(255,7);
             view.setAntiAliasing(com.google.android.filament.View.AntiAliasing.FXAA);
             com.google.android.filament.View.AmbientOcclusionOptions ao=new com.google.android.filament.View.AmbientOcclusionOptions();
             ao.enabled=true;view.setAmbientOcclusionOptions(ao);
@@ -164,6 +167,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
                 while((n=in.read(buffer))!=-1){bytes.write(buffer,0,n);if(bytes.size()>8*1024*1024)throw new IllegalStateException("Lake material too large");}
                 ByteBuffer payload=ByteBuffer.allocateDirect(bytes.size());payload.put(bytes.toByteArray()).flip();
                 lake=new ValeLake(engine,scene,payload);
+                reflection=new ValeReflection(engine,scene,lake);
                 android.util.Log.i("ValeFilament","Lake material loaded");
             }
             try(InputStream in=getAssets().open("rain.filamat")){
@@ -222,7 +226,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
     private void schedule(){if(ready&&resumed&&swap!=null&&world!=null&&width>0&&height>0&&!posted){posted=true;Choreographer.getInstance().postFrameCallback(this);}}
     @Override public void surfaceCreated(SurfaceHolder h){if(ready&&engine!=null&&world!=null){swap=engine.createSwapChain(h.getSurface());firstFrameComplete=false;android.util.Log.i("ValeFilament","Swap chain created");schedule();}}
     @Override public void surfaceChanged(SurfaceHolder h,int format,int w,int hgt){
-        width=w;height=hgt;
+        width=w;height=hgt;if(reflection!=null)reflection.invalidate();
         if(view!=null&&w>0&&hgt>0){view.setViewport(new Viewport(0,0,w,hgt));camera.setProjection(57,(double)w/hgt,.22,360,Camera.Fov.VERTICAL);}
         schedule();
     }
@@ -251,6 +255,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
         camera.lookAt(eye[0],eye[1],eye[2],eye[0]+Math.sin(yaw)*c,eye[1]+Math.sin(pitch),eye[2]-Math.cos(yaw)*c,0,1,0);
         float seconds=(now-start)/1000f;
         world.updateWind(seconds,applyClimate(seconds));
+        if(reflection!=null)reflection.render(renderer,camera,fog,seconds,(float)eye[0],(float)eye[1],(float)eye[2],yaw,pitch,reflectionAllowed);
         if(renderer.beginFrame(swap,nanos)){
             renderer.render(view);renderer.endFrame();frames++;submittedFrames++;
             if(!firstFrameComplete){
@@ -278,6 +283,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
             if(rainEffect!=null){rainEffect.close();rainEffect=null;}
             if(fauna!=null){fauna.close();fauna=null;}
             if(lake!=null){lake.close();lake=null;}
+            if(reflection!=null){reflection.close();reflection=null;}
             if(world!=null){world.close();world=null;}
             if(scene!=null){scene.setSkybox(null);scene.setIndirectLight(null);if(sun!=0)scene.removeEntity(sun);}
             if(sun!=0){engine.destroyEntity(sun);EntityManager.get().destroy(sun);}

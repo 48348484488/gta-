@@ -14,7 +14,7 @@ mkdir -p "$OUT/filament-sdk"
 tar -xzf "$OUT/filament-linux.tgz" -C "$OUT/filament-sdk"
 MATC="$(find "$OUT/filament-sdk" -type f -name matc -print -quit)"
 test -x "$MATC"
-"$MATC" -p mobile -a all -o "$OUT/assets/lake.filamat" experiments/filament/lake-mobile.mat
+"$MATC" -p mobile -a all -o "$OUT/assets/lake.filamat" experiments/filament/lake.mat
 test -s "$OUT/assets/lake.filamat"
 "$MATC" -p mobile -a all -o "$OUT/assets/fauna.filamat" experiments/filament/fauna.mat
 test -s "$OUT/assets/fauna.filamat"
@@ -40,13 +40,14 @@ cat > "$OUT/AndroidManifest.xml" <<'XML'
 </manifest>
 XML
 CP="$OUT/aar/filament-android/classes.jar:$OUT/aar/gltfio-android/classes.jar"
-javac -cp build/host -d build/host src/dev/valepaz/game/{FilamentWalk,FilamentSteps,FilamentRain}.java tests/{CheckFilamentWalk,CheckFilamentSteps,CheckFauna,CheckFilamentRain}.java
+javac -cp build/host -d build/host src/dev/valepaz/game/{FilamentWalk,FilamentSteps,FilamentRain,FilamentReflectionMath}.java tests/{CheckFilamentWalk,CheckFilamentSteps,CheckFauna,CheckFilamentRain,CheckFilamentReflection}.java
 java -cp build/host dev.valepaz.game.CheckFilamentWalk
 java -cp build/host dev.valepaz.game.CheckFilamentSteps
 java -cp build/host dev.valepaz.game.CheckFilamentRain
+java -cp build/host dev.valepaz.game.CheckFilamentReflection
 mkdir -p build/fauna-check
 java -cp build/host dev.valepaz.game.CheckFauna build/fauna-check
-javac -source 8 -target 8 -Xlint:-options -cp "$JAR:$CP" -d "$OUT/classes" experiments/filament/{ValeFilamentWorld,FilamentActivity,ValeLake,ValeFauna,ValeRain}.java src/dev/valepaz/game/{FilamentWalk,FilamentSteps,FilamentRain,Ambience,Mesh,AssetPack,Terrain,Vegetation,Cabin,Climate,SurfaceDetail,SceneChunks,Waterfall,Fauna}.java
+javac -source 8 -target 8 -Xlint:-options -cp "$JAR:$CP" -d "$OUT/classes" experiments/filament/{ValeFilamentWorld,FilamentActivity,ValeLake,ValeFauna,ValeRain,ValeReflection}.java src/dev/valepaz/game/{FilamentWalk,FilamentSteps,FilamentRain,FilamentReflectionMath,Ambience,Mesh,AssetPack,Terrain,Vegetation,Cabin,Climate,SurfaceDetail,SceneChunks,Waterfall,Fauna}.java
 jar cf "$OUT/classes.jar" -C "$OUT/classes" .
 "$BT/d8" --min-api 26 --lib "$JAR" --output "$OUT/dex" "$OUT/classes.jar" "$OUT/aar/filament-android/classes.jar" "$OUT/aar/gltfio-android/classes.jar"
 "$BT/aapt2" link -I "$JAR" --manifest "$OUT/AndroidManifest.xml" -A "$OUT/assets" -0 glb -o "$OUT/unsigned.apk"
