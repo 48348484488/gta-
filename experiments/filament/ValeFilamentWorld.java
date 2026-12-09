@@ -43,6 +43,21 @@ public final class ValeFilamentWorld implements AutoCloseable {
     private int renderables,doorInstance;
     private final java.util.LinkedHashMap<String,com.google.android.filament.MaterialInstance> farMaterials=new java.util.LinkedHashMap<>();
     private float farLight=-1;
+    private final java.util.LinkedHashMap<String,com.google.android.filament.MaterialInstance> wetMaterials=new java.util.LinkedHashMap<>();
+    private float lastWet=-1;
+    public void updateWetness(float wet){
+        if(Math.abs(wet-lastWet)<.015f)return;
+        lastWet=wet;
+        for(java.util.Map.Entry<String,com.google.android.filament.MaterialInstance> e:wetMaterials.entrySet()){
+            String label=e.getKey();boolean ground=label.equals("terrain microdetail");
+            float dry=ground?.86f:label.equals("leafy shrub microdetail")?.87f:label.equals("photo conifers")?.86f:.72f;
+            float tone=dev.valepaz.game.FilamentWetness.brightness(wet,ground?.28f:.13f);
+            float rough=dev.valepaz.game.FilamentWetness.roughness(wet,dry,ground?.49f:.52f);
+            e.getValue().setParameter("baseColorFactor",tone,tone,tone,1f);
+            e.getValue().setParameter("roughnessFactor",rough);
+        }
+        if(wetMaterials.size()>0)android.util.Log.i("ValeFilament",String.format(java.util.Locale.US,"SURFACE_WETNESS value=%.3f materials=%d",wet,wetMaterials.size()));
+    }
     public void updateFarLighting(float day,float rain){
         // Cheap far material follows day/night and rain without per-fragment PBR lighting.
         float light=(.10f+.76f*day)*(1-.26f*rain);
@@ -91,6 +106,10 @@ public final class ValeFilamentWorld implements AutoCloseable {
             for(int entity:entities){
                 int instance=rm.getInstance(entity);
                 if(instance==0)continue;
+                for(int p=0;p<rm.getPrimitiveCount(instance);p++){
+                    com.google.android.filament.MaterialInstance mi=rm.getMaterialInstanceAt(instance,p);String label=mi.getName();
+                    if("terrain microdetail".equals(label)||"leafy shrub microdetail".equals(label)||"photo conifers".equals(label)||"procedural foliage alpha-mask".equals(label))wetMaterials.putIfAbsent(label,mi);
+                }
                 String name=asset.getName(entity);
                 boolean low=name!=null&&name.endsWith("-lod");
                 if(low)name=name.substring(0,name.length()-4);

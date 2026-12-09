@@ -36,6 +36,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
     private ValeReflection reflection;
     private boolean reflectionAllowed;
     private float currentRain;
+    private final dev.valepaz.game.FilamentWetness surfaceWetness=new dev.valepaz.game.FilamentWetness();
     private final float[] lakeSunVisibility={1,1,1,1};
     private float lastSunReport=-100;
     private double measuredFps;
@@ -141,7 +142,8 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
             fog.color[0]=r;fog.color[1]=g;fog.color[2]=b;
             view.setFogOptions(fog);
             camera.setExposure(16,1f/125,100*(float)Math.pow(2,2.5*(1-day)));
-            if(world!=null)world.updateFarLighting(day,rain);
+            float wet=surfaceWetness.update(seconds,rain,weather==4);
+            if(world!=null){world.updateFarLighting(day,rain);world.updateWetness(wet);}
             dev.valepaz.game.FilamentSunVisibility.lake(x,y,z,lakeSunVisibility);
             if(lake!=null)lake.setSunVisibility(lakeSunVisibility);
             if(seconds-lastSunReport>=10){lastSunReport=seconds;android.util.Log.i("ValeFilament",String.format(java.util.Locale.US,"SUN_HORIZON lake=%.2f,%.2f,%.2f,%.2f elevation=%.3f",lakeSunVisibility[0],lakeSunVisibility[1],lakeSunVisibility[2],lakeSunVisibility[3],y));}

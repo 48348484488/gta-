@@ -40,8 +40,8 @@ final class ValeRain implements AutoCloseable {
     void update(float x,float y,float z,float yaw,float seconds,float wind,float intensity){
         RenderableManager rm=engine.getRenderableManager();
         if(intensity<=.005f){if(visible){rm.setLayerMask(renderable,255,0);visible=false;}last=-1;return;}
-        instance.setParameter("intensity",intensity);
         if(last>=0&&seconds-last<interval)return;
+        instance.setParameter("intensity",intensity);
         int slot=-1;for(int i=0;i<3;i++)if(!busy[i]){slot=i;break;}if(slot<0)return;
         last=seconds;
         ByteBuffer dst=staging[slot];dst.clear();
