@@ -1,0 +1,11 @@
+PASS climate: 4000 samples, preset bounds, unit sun, wind weights moving=153507 static=60366
+PASS: doorway route, walls, furniture collision, raised floor and 19881 terrain samples
+mesh 0 190050 vertices
+mesh 1 213873 vertices
+mesh 2 17352 vertices
+PASS shaders GLES2 linked, FBO complete, shadows and animated scene change pixels: 206075 169759
+Meio-dia mean RGB [ 89.6 109.   80.2] lake 100.6
+Entardecer mean RGB [89.2 93.8 66.7] lake 88.9
+Noite mean RGB [16.2 24.2 29.2] lake 22.9
+Chuva mean RGB [64.5 76.7 65. ] lake 83.2
+PASS noon/night/rain differ; wind changes pixels; all frames GL_NO_ERROR

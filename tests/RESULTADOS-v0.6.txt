@@ -1,0 +1,21 @@
+PASS 4 material channels deterministic with contrast; 8281 surface samples
+PASS v0.6 deterministic vegetation and total geometry under 680000 vertices
+PASS climate: 4000 samples, preset bounds, unit sun, wind weights moving=310612 static=95024
+PASS: doorway route, walls, furniture collision, raised floor and 19881 terrain samples
+PASS mesh 0 chunks=100 vertices=190050
+PASS mesh 1 chunks=83 vertices=405636
+PASS mesh 2 chunks=4 vertices=21192
+mesh 0 190050 vertices
+mesh 1 405636 vertices
+mesh 2 21192 vertices
+PASS shaders GLES2 linked, FBO complete, shadows and animated scene change pixels: 252145 165266
+Meio-dia mean RGB [ 91.3 111.   80.8] lake 102.5
+Entardecer mean RGB [92.5 96.5 67.6] lake 91.9
+Noite mean RGB [16.9 25.1 29.7] lake 23.3
+Chuva mean RGB [66.8 79.5 66.1] lake 85.5
+PASS noon/night/rain differ; wind changes pixels; all frames GL_NO_ERROR
+PASS planar reflection toggle changes 117555 pixels; no GL errors
+PASS exact pixels with culling [-14, 3.45, 6] main pass vertices 343218 of 616878
+PASS exact pixels with culling [-26, 4.22, 29] main pass vertices 415251 of 616878
+PASS exact pixels with culling [-41, 17, 39] main pass vertices 501267 of 616878
+PASS exact pixels with culling [-29.35, 3.97, 4.05] main pass vertices 309030 of 616878

@@ -1,0 +1,37 @@
+PASS 4 material channels deterministic with contrast; 8281 surface samples
+PASS exact split: base=387342 fine=33384
+PASS cascade mesh, drop, terrain clearance
+PASS v0.8 deterministic vegetation and total geometry under 700000 vertices
+PASS climate: 4000 samples, preset bounds, unit sun, wind weights moving=315732 static=104994
+PASS: doorway route, walls, furniture collision, raised floor and 19881 terrain samples
+PASS mesh 0 chunks=100 vertices=190050
+PASS mesh 1 chunks=85 vertices=420726
+PASS mesh 2 chunks=4 vertices=21192
+PASS fauna: 45000 poses, habitat, weather, deterministic, animation, distance; peak sampled 10848 vertices; fish visible samples=12000
+mesh 0 190050 vertices
+mesh 1 387342 vertices
+mesh 2 21192 vertices
+mesh 3 33384 vertices
+mesh 4 4320 vertices
+PASS shaders GLES2 linked, FBO complete, shadows and animated scene change pixels: 246574 170816
+Meio-dia mean RGB [ 97.3 118.9  85.3] lake 105.8
+Entardecer mean RGB [88.5 92.4 65.5] lake 90.4
+Noite mean RGB [17.3 25.8 30.4] lake 23.8
+Chuva mean RGB [68.2 81.2 67.1] lake 85.7
+PASS noon/night/rain differ; wind changes pixels; all frames GL_NO_ERROR
+PASS planar reflection toggle changes 120394 pixels; no GL errors
+PASS exact pixels with culling [-14, 3.45, 6] main pass vertices 339435 of 636288 without LOD 342540
+PASS exact pixels with culling [-26, 4.22, 29] main pass vertices 417909 of 636288 without LOD 428361
+PASS exact pixels with culling [-41, 17, 39] main pass vertices 496773 of 636288 without LOD 516879
+PASS exact pixels with culling [-29.35, 3.97, 4.05] main pass vertices 312264 of 636288 without LOD 316680
+PASS relief and GLES2 fallback Cabana 623300 pixels; LOD differing pixels 485
+PASS relief and GLES2 fallback Lago 564734 pixels; LOD differing pixels 220
+PASS waterfall view animation, water-colored region: 9957 changed pixels
+FAUNA Cervo 0 vertices 7968 changed pixels 16881
+FAUNA Cervo 1 vertices 7968 changed pixels 16678
+FAUNA Passaros 0 vertices 9696 changed pixels 8044
+FAUNA Passaros 1 vertices 9696 changed pixels 7417
+FAUNA Borboletas 0 vertices 9948 changed pixels 1209
+FAUNA Borboletas 1 vertices 9648 changed pixels 466
+FAUNA Peixes 0 vertices 9696 changed pixels 10415
+FAUNA Peixes 1 vertices 9696 changed pixels 8937

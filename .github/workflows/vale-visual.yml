@@ -1,0 +1,202 @@
+name: Vale - Filament first-person capture
+on:
+  push:
+    branches: [vale-visual-lab]
+permissions:
+  contents: read
+jobs:
+  filament:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: d32cba75ed4441b2acc3a87426ed7c9e316b4a63
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Export actual world and verify indexed geometry
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-numpy python3-pil
+          mkdir -p build/host build/filament
+          javac -d build/host src/dev/valepaz/game/{Mesh,AssetPack,Terrain,Vegetation,Cabin,Climate,SurfaceDetail,SceneChunks,Waterfall,Fauna}.java tests/ExportValley.java
+          java -Dvale.verifyIndexed=true -cp build/host dev.valepaz.game.ExportValley build/host
+          /usr/bin/python3 tools/export_filament_glb.py
+          /usr/bin/python3 tools/export_filament_glb.py build/host build/filament/dense.glb --dense-wind
+          /usr/bin/python3 - <<'PY'
+          import json
+          from pathlib import Path
+          c=json.loads(Path('build/filament/vale.json').read_text())
+          d=json.loads(Path('build/filament/dense.json').read_text())
+          assert c['triangles']==d['triangles']==218706
+          assert c['wind_max_error_m']<1e-4 and d['wind_max_error_m']<1e-4
+          assert c['morph_payload_bytes']<d['morph_payload_bytes']
+          assert c['bytes']<d['bytes']
+          result={'dense_bytes':d['bytes'],'compact_bytes':c['bytes'],'saved_bytes':d['bytes']-c['bytes'],'reduction_pct':100*(1-c['bytes']/d['bytes']),'dense_morph_bytes':d['morph_payload_bytes'],'compact_morph_bytes':c['morph_payload_bytes'],'rigid_triangles_excluded':c['static_triangles_without_morphs']-d['static_triangles_without_morphs']}
+          Path('build/filament/wind-storage.json').write_text(json.dumps(result,indent=2))
+          print('Wind storage',result)
+          PY
+      - name: Validate glTF 2.0 with Khronos validator
+        run: |
+          npm install --prefix "$RUNNER_TEMP/validator" gltf-validator@2.0.0-dev.3.10
+          NODE_PATH="$RUNNER_TEMP/validator/node_modules" node <<'JS'
+          const fs=require('fs');
+          const validator=require('gltf-validator');
+          validator.validateBytes(new Uint8Array(fs.readFileSync('build/filament/vale.glb')), {maxIssues:100}).then(report=>{
+            fs.writeFileSync('build/filament/gltf-validation.json',JSON.stringify(report,null,2));
+            console.log(JSON.stringify(report.issues,null,2));
+            if(report.issues.numErrors)process.exitCode=1;
+          }).catch(e=>{console.error(e);process.exitCode=1;});
+          JS
+      - name: Install Filament desktop distribution
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y xvfb libgl1-mesa-dri libegl1 libvulkan1 mesa-vulkan-drivers libxrandr2 libxcursor1 libxi6 libxinerama1
+          curl -fL --retry 3 https://github.com/google/filament/releases/download/v1.56.0/filament-v1.56.0-linux.tgz -o "$RUNNER_TEMP/filament.tgz"
+          mkdir -p "$RUNNER_TEMP/filament"
+          tar -xzf "$RUNNER_TEMP/filament.tgz" -C "$RUNNER_TEMP/filament"
+          find "$RUNNER_TEMP/filament" -maxdepth 4 -type f -executable | head -n 80 || true
+          VIEWER="$(find "$RUNNER_TEMP/filament" -type f -name gltf_viewer -print -quit)"
+          test -n "$VIEWER"
+          echo "FILAMENT_VIEWER=$VIEWER" >> "$GITHUB_ENV"
+          ldd "$VIEWER"
+      - name: Compile native first-person capture harness
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y clang libc++-dev libc++abi-dev libgl-dev libegl-dev libx11-dev libxxf86vm-dev libxrandr-dev libxi-dev zlib1g-dev
+          SDK="$(dirname "$(dirname "$FILAMENT_VIEWER")")"
+          LIB="$(dirname "$(find "$SDK" -name libfilament.a -print -quit)")"
+          test -f "$LIB/libfilament.a"
+          ls "$LIB"
+          CXX=(clang++ -std=c++17)
+          if nm -C "$LIB/libfilament.a" 2>/dev/null | grep -m 1 'std::__1::' > /dev/null; then CXX+=(-stdlib=libc++); fi
+          mapfile -t archives < <(find "$LIB" -maxdepth 1 -name '*.a' | sort)
+          "${CXX[@]}" -O2 -I"$SDK/include" experiments/filament/capture_world.cpp -Wl,--start-group "${archives[@]}" -Wl,--end-group -pthread -ldl -lGL -lEGL -lX11 -lXrandr -lXi -lz -o build/filament/capture_world
+      - name: Render player-height cameras
+        shell: bash
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          EGL_PLATFORM: surfaceless
+        run: |
+          set -euo pipefail
+          "$(dirname "$FILAMENT_VIEWER")/matc" -p desktop -a opengl -o build/filament/lake.filamat experiments/filament/lake.mat
+          "$(dirname "$FILAMENT_VIEWER")/matc" -p desktop -a opengl -o build/filament/rain.filamat experiments/filament/rain.mat
+          cd build/filament
+          xvfb-run -a -s "-screen 0 1280x720x24" timeout 300 ./capture_world vale.glb lake.filamat rain.filamat 2>&1 | tee capture.log
+          mkdir -p dense-render
+          (cd dense-render && xvfb-run -a -s "-screen 0 1280x720x24" timeout 300 ../capture_world ../dense.glb ../lake.filamat ../rain.filamat 2>&1 | tee capture.log)
+          /usr/bin/python3 - <<'PY'
+          from PIL import Image,ImageDraw
+          import numpy as np
+          from pathlib import Path
+          canvas=Image.new('RGB',(1120,3*345),(20,22,24))
+          d=ImageDraw.Draw(canvas)
+          for i,name in enumerate(('vale','cabana','interior')):
+              a=Image.open(name+'-off.ppm').convert('RGB')
+              b=Image.open(name+'-on.ppm').convert('RGB')
+              x=np.asarray(a,dtype=np.int16);y=np.asarray(b,dtype=np.int16)
+              assert np.mean(np.std(x,axis=(0,1)))>5 and np.mean(np.std(y,axis=(0,1)))>5,name
+              print(name,'changed pixels',np.count_nonzero(np.any(abs(x-y)>2,axis=-1)),'MAE',abs(x-y).mean())
+              a.save(name+'-off.png');b.save(name+'-on.png')
+              top=i*345
+              d.text((10,top+6),name+' | SSAO OFF',fill='white')
+              d.text((570,top+6),name+' | SSAO ON',fill='white')
+              canvas.paste(a.resize((560,315)),(0,top+25));canvas.paste(b.resize((560,315)),(560,top+25))
+          # A sky-dominant upper band must be brighter/bluer than the ground-dominant lower band.
+          a=np.asarray(Image.open('vale-on.png').convert('RGB'),dtype=np.float32)
+          top=a[:a.shape[0]//8];bottom=a[-a.shape[0]//8:]
+          assert (top[:,:,2]-top[:,:,1]).mean()>(bottom[:,:,2]-bottom[:,:,1]).mean()+5,'Vertical readback orientation regression'
+          canvas.save('comparacao-primeira-pessoa.png')
+          frames=[Image.open('lake-'+name+'.ppm').convert('RGB') for name in ('disabled','t0','t1')]
+          arrays=[np.asarray(im,dtype=np.int16) for im in frames]
+          coverage=np.count_nonzero(np.any(abs(arrays[0]-arrays[1])>3,axis=-1))
+          motion=np.count_nonzero(np.any(abs(arrays[1]-arrays[2])>2,axis=-1))
+          print('Lake visible pixels',coverage,'animated pixels',motion)
+          assert coverage>1000 and motion>100,'Lake not visible or not animated'
+          panel=Image.new('RGB',(1120,3*345),(20,22,24));d=ImageDraw.Draw(panel)
+          for i,(name,im) in enumerate(zip(('Sem agua','Agua t=12','Agua t=12.7'),frames)):
+              top=i*345;d.text((10,top+6),name,fill='white');panel.paste(im.resize((560,315)),(280,top+25))
+          panel.save('comparacao-agua.png')
+          frames=[Image.open('reflection-'+name+'.ppm').convert('RGB') for name in ('off','control','on')]
+          r=[np.asarray(im,dtype=np.int16) for im in frames]
+          noise=int(np.count_nonzero(np.any(abs(r[0]-r[1])>3,axis=-1)))
+          effect=int(np.count_nonzero(np.any(abs(r[1]-r[2])>3,axis=-1)))
+          print('Reflection static control',noise,'changed pixels',effect)
+          panel=Image.new('RGB',(1120,345),(20,22,24));d=ImageDraw.Draw(panel)
+          for i,(label,im) in enumerate(zip(('Reflexo aproximado','Reflexo planar'),(frames[1],frames[2]))):
+              x=i*560
+              d.text((x+10,6),label,fill='white');panel.paste(im.resize((560,315)),(x,25))
+          panel.save('comparacao-reflexo.png')
+          assert effect>max(500,noise*2),'Reflection not distinguishable from static control'
+          winds=[Image.open('wind-'+name+'.ppm').convert('RGB') for name in ('off','control','t0','t1')]
+          w=[np.asarray(im,dtype=np.int16) for im in winds]
+          noise=np.count_nonzero(np.any(abs(w[0]-w[1])>3,axis=-1))
+          movement=np.count_nonzero(np.any(abs(w[2]-w[3])>3,axis=-1))
+          displaced=np.count_nonzero(np.any(abs(w[0]-w[2])>3,axis=-1))
+          print('Wind static control',noise,'displaced pixels',displaced,'animated pixels',movement)
+          assert displaced>max(1000,noise*2) and movement>max(500,noise*2),'Wind not distinguishable from static control'
+          panel=Image.new('RGB',(1120,2*345),(20,22,24));d=ImageDraw.Draw(panel)
+          for i,(label,im) in enumerate(zip(('Sem vento','Controle estatico','Vento t=12','Vento t=12.7'),winds)):
+              x=(i%2)*560;top=(i//2)*345
+              d.text((x+10,top+6),label,fill='white');panel.paste(im.resize((560,315)),(x,top+25))
+          panel.save('comparacao-vento.png')
+          names=('day','sunset','night','overcast')
+          frames=[Image.open('climate-'+name+'.ppm').convert('RGB') for name in names]
+          weather=[np.asarray(im,dtype=np.float32) for im in frames]
+          luminance=[float((a @ np.array([.2126,.7152,.0722])).mean()) for a in weather]
+          differences=[int(np.count_nonzero(np.any(abs(weather[0]-a)>3,axis=-1))) for a in weather[1:]]
+          print('Climate mean luminance',luminance,'day-relative changed pixels',differences)
+          assert all(np.mean(np.std(a,axis=(0,1)))>3 for a in weather),'Uniform climate screenshot'
+          assert luminance[2]<luminance[0]*.7,'Night did not darken'
+          assert all(n>10000 for n in differences),'Weather states insufficiently distinct'
+          panel=Image.new('RGB',(1120,2*345),(20,22,24));d=ImageDraw.Draw(panel)
+          for i,(label,im) in enumerate(zip(('Meio-dia','Entardecer','Noite','Ceu encoberto'),frames)):
+              x=(i%2)*560;top=(i//2)*345
+              d.text((x+10,top+6),label,fill='white');panel.paste(im.resize((560,315)),(x,top+25))
+          panel.save('comparacao-clima.png')
+          night_frames=[Image.open(p+'.ppm').convert('RGB') for p in ('night-unadapted','climate-night','night-interior')]
+          night_luma=[float((np.asarray(im,dtype=np.float32) @ np.array([.2126,.7152,.0722])).mean()) for im in night_frames]
+          print('Night exposure baseline/adapted/interior',night_luma)
+          assert night_luma[1]>night_luma[0]*1.5,'Night exposure insufficient'
+          assert night_luma[1]<luminance[0]*.65,'Night looks like daytime'
+          assert np.mean(np.std(np.asarray(night_frames[2],dtype=np.float32),axis=(0,1)))>3,'Night interior is uniform'
+          panel=Image.new('RGB',(1120,690),(20,22,24));d=ImageDraw.Draw(panel)
+          for i,(label,im) in enumerate(zip(('Noite original','Noite com exposicao adaptada','Interior a noite'),night_frames)):
+              x=(i%2)*560;top=(i//2)*345
+              d.text((x+10,top+6),label,fill='white');panel.paste(im.resize((560,315)),(x,top+25))
+          panel.save('comparacao-noite.png')
+          frames=[Image.open('rain-'+name+'.ppm').convert('RGB') for name in ('off','control','t0','t1')]
+          r=[np.asarray(im,dtype=np.int16) for im in frames]
+          noise=int(np.count_nonzero(np.any(abs(r[0]-r[1])>3,axis=-1)))
+          coverage=int(np.count_nonzero(np.any(abs(r[1]-r[2])>3,axis=-1)))
+          movement=int(np.count_nonzero(np.any(abs(r[2]-r[3])>3,axis=-1)))
+          print('Rain static control',noise,'visible pixels',coverage,'animated pixels',movement)
+          assert coverage>max(200,noise*2) and movement>max(200,noise*2),'Rain not distinguishable from static control'
+          panel=Image.new('RGB',(1120,2*345),(20,22,24));d=ImageDraw.Draw(panel)
+          for i,(label,im) in enumerate(zip(('Sem chuva','Controle estatico','Chuva t=12','Chuva t=12.18'),frames)):
+              x=(i%2)*560;top=(i//2)*345
+              d.text((x+10,top+6),label,fill='white');panel.paste(im.resize((560,315)),(x,top+25))
+          panel.save('comparacao-chuva.png')
+          import json
+          report={}
+          for name in ('vale-on','cabana-on','interior-on','wind-off','wind-t0','wind-t1'):
+              a=np.asarray(Image.open(name+'.ppm').convert('RGB'),dtype=np.int16)
+              b=np.asarray(Image.open('dense-render/'+name+'.ppm').convert('RGB'),dtype=np.int16)
+              delta=abs(a-b)
+              report[name]={'mae':float(delta.mean()),'changed_pixels':int(np.count_nonzero(np.any(delta>3,axis=-1)))}
+          print('Dense vs compact rendering',report)
+          Path('wind-render-parity.json').write_text(json.dumps(report,indent=2))
+          assert all(v['mae']<3 for v in report.values()),'Excessive visual difference after storage optimization'
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vale-filament-planar-reflection-v1
+          path: |
+            build/filament/
+
+          if-no-files-found: error

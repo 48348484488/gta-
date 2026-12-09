@@ -1,0 +1,9 @@
+newmtl iron
+Kd .21 .23 .22
+map_Kd iron.png
+newmtl wood0
+Kd .48 .32 .17
+map_Kd wood0.png
+newmtl wood1
+Kd .43 .28 .145
+map_Kd wood1.png

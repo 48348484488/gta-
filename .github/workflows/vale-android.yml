@@ -2,28 +2,40 @@ name: Vale da Bruma v0.17 - Android APK
 on:
   push:
     branches: [vale-da-bruma]
-    paths: ['Vale-da-Bruma-v0.17-Fonte.zip']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - name: Extract source
-        run: |
-          test -f Vale-da-Bruma-v0.17-Fonte.zip
-          mkdir source
-          unzip -q Vale-da-Bruma-v0.17-Fonte.zip -d source
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
-      - uses: android-actions/setup-android@v3
-      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
-      - name: Build and verify APK
-        working-directory: source
+      - name: Prepare Android SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          test -d "$SDK"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          if [[ ! -f "$SDK/platforms/android-35/android.jar" || ! -x "$SDK/build-tools/35.0.0/aapt2" || ! -x "$SDK/build-tools/35.0.0/d8" ]]; then
+            MANAGER="$(command -v sdkmanager || true)"
+            if [[ -z "$MANAGER" ]]; then
+              MANAGER="$(find "$SDK/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+            fi
+            test -x "$MANAGER"
+            "$MANAGER" --sdk_root="$SDK" 'platforms;android-35' 'build-tools;35.0.0'
+          fi
+          test -f "$SDK/platforms/android-35/android.jar"
+          for tool in aapt aapt2 d8 zipalign apksigner; do
+            test -x "$SDK/build-tools/35.0.0/$tool"
+          done
+      - name: Build and verify signed APK
         run: |
           export ANDROID_BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
           export ANDROID_JAR="$ANDROID_HOME/platforms/android-35/android.jar"
@@ -32,5 +44,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: Vale-da-Bruma-v0.17-APK
-          path: source/dist/Vale-da-Bruma-v0.17.apk
+          path: dist/Vale-da-Bruma-v0.17.apk
           if-no-files-found: error
