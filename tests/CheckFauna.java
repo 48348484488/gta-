@@ -59,6 +59,15 @@ public final class CheckFauna {
   genetics.healthTick(3,0);check(gf.infection<.5f&&gf.immunity>0,"recovery and immunity");
   byte[] geneSave=genetics.snapshot();Fauna geneRestore=new Fauna();check(geneRestore.restore(geneSave,0)&&java.util.Arrays.equals(geneSave,geneRestore.snapshot()),"genetic persistence");
   System.out.println("GENETICS_HEALTH PASS inherited phenotype, parental record, transmission, recovery, immunity and save");
+  check(Fauna.seasonalWetness(60)>.99f&&Fauna.seasonalWetness(242.5f)<.01f,"wet dry seasons");
+  check(Fauna.seasonalRain(60,1)>Fauna.seasonalRain(242.5f,1),"seasonal storm intensity");
+  check(Fauna.airTemperature(242.5f,1,0)>Fauna.airTemperature(60,1,1),"seasonal heat");
+  Fauna drought=new Fauna(),wet=new Fauna();drought.update(0,1,0);wet.update(0,1,0);
+  for(int k=0;k<7200;k++){drought.climateTick(1,1,0);wet.climateTick(1,1,1);}
+  check(drought.waterReserve()<.82f&&wet.waterReserve()>.82f&&wet.waterReserve()>drought.waterReserve(),"hydrological balance");
+  check(Math.abs(drought.calendarDays()-10)<.01f,"calendar progression");
+  byte[] seasonalSave=drought.snapshot();Fauna seasonalRestore=new Fauna();check(seasonalRestore.restore(seasonalSave,0)&&java.util.Arrays.equals(seasonalSave,seasonalRestore.snapshot()),"seasonal persistence");
+  System.out.println("SEASONAL_CLIMATE PASS wet dry cycle, temperature, water balance, calendar and persistence");
   Fauna web=new Fauna();web.update(0,1,0);
   float insects=web.food.insects[0],nectar=web.food.nectar[0],pollination=web.food.pollination[0];
   check(web.food.eat(0,.2f)>.19f&&web.food.insects[0]<insects,"insect consumption");

@@ -136,6 +136,8 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
     private float applyClimate(float seconds){
         float hour=(17+seconds/30)%24,phase=(seconds%210)/210;
         float rain=smooth(.32f,.46f,phase)*(1-smooth(.72f,.90f,phase));
+        float seasonDays=fauna==null?0:fauna.calendarDays();
+        if(weather==0)rain=dev.valepaz.game.Fauna.seasonalRain(seasonDays,rain);
         if(weather==1){hour=12;rain=0;}else if(weather==2){hour=17;rain=0;}else if(weather==3){hour=22;rain=0;}else if(weather==4){hour=15;rain=1;}
         currentRain=rain;
         double a=(hour-6)*Math.PI/12;
@@ -169,7 +171,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
             if(puddles!=null)puddles.setWetness(wet);
             dev.valepaz.game.FilamentSunVisibility.lake(x,y,z,lakeSunVisibility);
             if(lake!=null)lake.setSunVisibility(lakeSunVisibility);
-            if(seconds-lastSunReport>=10){lastSunReport=seconds;android.util.Log.i("ValeFilament",String.format(java.util.Locale.US,"SUN_HORIZON lake=%.2f,%.2f,%.2f,%.2f elevation=%.3f",lakeSunVisibility[0],lakeSunVisibility[1],lakeSunVisibility[2],lakeSunVisibility[3],y));}
+            if(seconds-lastSunReport>=10){lastSunReport=seconds;if(fauna!=null)android.util.Log.i("ValeFilament",String.format(java.util.Locale.US,"SEASON_STATE days=%.3f wet=%.3f tempC=%.1f waterReserve=%.3f",seasonDays,dev.valepaz.game.Fauna.seasonalWetness(seasonDays),fauna.temperature(),fauna.waterReserve()));android.util.Log.i("ValeFilament",String.format(java.util.Locale.US,"SUN_HORIZON lake=%.2f,%.2f,%.2f,%.2f elevation=%.3f",lakeSunVisibility[0],lakeSunVisibility[1],lakeSunVisibility[2],lakeSunVisibility[3],y));}
             lastClimate=seconds;
         }
         float inside=dev.valepaz.game.FilamentExposure.interior((float)eye[0],(float)eye[1],(float)eye[2],cabinFloor);
