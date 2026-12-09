@@ -13,7 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: cd9e75167676a9b55023f937ceb3e8147de61ea9
+          ref: ef0b9af4c34d533a5f78306b0beaedea711a2573
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -21,7 +21,7 @@ jobs:
       - name: Export validated world
         run: |
           sudo apt-get update
-          sudo apt-get install -y python3-numpy python3-pil
+          sudo apt-get install -y python3-numpy python3-pil ffmpeg
           mkdir -p build/host build/filament
           javac -d build/host src/dev/valepaz/game/{Mesh,AssetPack,Terrain,Vegetation,Cabin,Climate,SurfaceDetail,SceneChunks,Waterfall,Fauna}.java tests/ExportValley.java
           java -Dvale.verifyIndexed=true -Dvale.interactiveDoor=true -Dvale.enhancedFoliage=true -cp build/host dev.valepaz.game.ExportValley build/host
