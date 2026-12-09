@@ -85,6 +85,24 @@ final class Vegetation {
                 blade(m,x+rand(rng,-.34f,.34f),y-.03f,z+rand(rng,-.34f,.34f),
                     rand(rng,0,TAU),rand(rng,.42f,1.04f),rand(rng,.019f,.048f),rand(rng,.32f,.47f),true);
         }
+        // Small clustered shoreline plants; use a separate seed and hard cap.
+        // At most 90 * 3 * 9 = 2430 additional vertices.
+        Random wetland=new Random(98061);
+        int tufts=0;
+        for(int i=0;i<1000&&tufts<90;i++){
+            float a=rand(wetland,0,TAU),q=rand(wetland,1.022f,1.13f);
+            float x=10+(float)Math.cos(a)*27*q,z=-13+(float)Math.sin(a)*17*q;
+            if(Terrain.pathDistance(x,z)<1.8f||!open(x,z,.4f))continue;
+            float y=Terrain.surface(x,z);
+            if(y<.09f||y>1.6f||Math.sin(a*9+.6)+.4*Math.cos(a*17)<-.15)continue;
+            float h=rand(wetland,.22f,.47f);
+            for(int j=0;j<3;j++){
+                float px=x+rand(wetland,-.15f,.15f),pz=z+rand(wetland,-.15f,.15f);
+                if(Terrain.surface(px,pz)<.035f)continue;
+                blade(m,px,y,pz,rand(wetland,0,TAU),h*rand(wetland,.6f,1.1f),rand(wetland,.022f,.043f),rand(wetland,.34f,.52f),false);
+            }
+            tufts++;
+        }
         // Pebbles and exposed rock break up the clean banks.
         int detailedRocks=0;
         Mesh discardRock=new Mesh();
