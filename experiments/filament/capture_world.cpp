@@ -46,7 +46,7 @@ static void capture(Engine* engine,Renderer* renderer,SwapChain* swap,View* view
     if(!done)throw std::runtime_error("Unable to capture frame");
     std::ofstream out(path,std::ios::binary);
     out<<"P6\n"<<W<<" "<<H<<"\n255\n";
-    for(int y=H-1;y>=0;y--)for(unsigned x=0;x<W;x++)out.write(reinterpret_cast<char*>(pixels.data()+(y*W+x)*4),3);
+    for(unsigned y=0;y<H;y++)for(unsigned x=0;x<W;x++)out.write(reinterpret_cast<char*>(pixels.data()+(y*W+x)*4),3);
     if(!out)throw std::runtime_error("Screenshot write failed");
     std::cout<<"Captured "<<path<<std::endl;
 }
