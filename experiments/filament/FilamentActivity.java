@@ -49,6 +49,17 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
     private float lastClimate=-1;
     private boolean resumed,posted;
     private int width,height,frames;
+    private SurfaceView renderSurface;
+    private int requestedW,requestedH;
+    private void resizeRenderBuffer(){
+        if(renderSurface==null)return;
+        int w=renderSurface.getWidth(),h=renderSurface.getHeight();if(w<=0||h<=0)return;
+        int limit=FilamentQuality.bufferLongEdge(quality.tier());float scale=Math.min(1f,limit/(float)Math.max(w,h));
+        int rw=Math.max(2,Math.round(w*scale)),rh=Math.max(2,Math.round(h*scale));
+        if(rw==requestedW&&rh==requestedH)return;
+        requestedW=rw;requestedH=rh;renderSurface.getHolder().setFixedSize(rw,rh);
+        android.util.Log.i("ValeFilament","RENDER_BUFFER "+rw+"x"+rh+" display="+w+"x"+h);
+    }
     private long submittedFrames;
     private boolean ready,firstFrameComplete;
     private long start,windowStart;
@@ -118,7 +129,8 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         getWindow().getDecorView().setSystemUiVisibility(5894);
         FrameLayout root=new FrameLayout(this);
-        SurfaceView surface=new SurfaceView(this);
+        SurfaceView surface=new SurfaceView(this);renderSurface=surface;
+        surface.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->resizeRenderBuffer());
         root.addView(surface,new FrameLayout.LayoutParams(-1,-1));
         status=new TextView(this);status.setTextColor(Color.WHITE);status.setBackgroundColor(0x99000000);
         status.setPadding(12,8,12,8);status.setText("Filament | carregando...");
@@ -253,7 +265,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
         int tier=quality.tier();
         com.google.android.filament.View.DynamicResolutionOptions dr=new com.google.android.filament.View.DynamicResolutionOptions();
         // Native Filament GPU timing selects a resolution within the chosen profile.
-        dr.enabled=quality.mode()!=FilamentQuality.HIGH;dr.homogeneousScaling=true;
+        dr.enabled=false; // Fixed native buffer cap is reliable even without GPU timing support.dr.homogeneousScaling=true;
         dr.minScale=FilamentQuality.minScale(tier);dr.maxScale=FilamentQuality.maxScale(tier);
         dr.quality=com.google.android.filament.View.QualityLevel.MEDIUM;view.setDynamicResolutionOptions(dr);
         com.google.android.filament.View.AmbientOcclusionOptions ao=new com.google.android.filament.View.AmbientOcclusionOptions();
@@ -264,6 +276,7 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
         if(fauna!=null)fauna.setRate(FilamentQuality.faunaHz(tier));
         if(rainEffect!=null)rainEffect.setRate(FilamentQuality.rainHz(tier));
         if(reflection!=null)reflection.setRate(tier>=3?15:8);
+        resizeRenderBuffer();
         android.util.Log.i("ValeFilament","QUALITY mode="+quality.mode()+" tier="+tier+" minScale="+dr.minScale+" maxScale="+dr.maxScale+" dynamic="+dr.enabled);
     }
     private void resetMetrics(){frames=callbacks=skipped=0;cpuTotalNs=cpuMaxNs=0;windowStart=SystemClock.elapsedRealtime();}
@@ -305,6 +318,8 @@ public final class FilamentActivity extends Activity implements SurfaceHolder.Ca
         double c=Math.cos(pitch);
         camera.lookAt(eye[0],eye[1],eye[2],eye[0]+Math.sin(yaw)*c,eye[1]+Math.sin(pitch),eye[2]-Math.cos(yaw)*c,0,1,0);
         float seconds=(now-start)/1000f;
+        int visible=world.updateVisibility(seconds,(float)eye[0],(float)eye[2],quality.tier());
+        if(visible>=0&&metricWindows==0)android.util.Log.i("ValeFilament","VISIBLE_SECTORS "+visible);
         world.updateWind(seconds,applyClimate(seconds));
         if(reflection!=null)reflection.render(renderer,camera,fog,seconds,(float)eye[0],(float)eye[1],(float)eye[2],yaw,pitch,reflectionAllowed&&FilamentQuality.reflections(quality.tier()));
         if(renderer.beginFrame(swap,nanos)){

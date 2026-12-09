@@ -55,6 +55,8 @@ PY
 run_case day 0 1
 # Drive the actual touchscreen input path, not a debug movement command.
 read -r w h < <(sed -nE 's/.*FIRST_FRAME_COMPLETE ([0-9]+)x([0-9]+).*/\1 \2/p' "$OUT/day-progress.txt" | head -1)
+read -r dw dh < <(sed -nE 's/.*RENDER_BUFFER [0-9]+x[0-9]+ display=([0-9]+)x([0-9]+).*/\1 \2/p' "$OUT/day-progress.txt" | tail -1)
+w="$dw"; h="$dh"
 adb shell input swipe "$((w/5))" "$((h*4/5))" "$((w/5))" "$((h/3))" 4500
 for i in $(seq 1 15); do
   adb logcat -d -s ValeFilament:I > "$OUT/walk-progress.txt"

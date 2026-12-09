@@ -13,7 +13,8 @@ public final class CheckFilamentQuality {
         q.setMode(0);check(q.tier()==2,"auto reset");
         check(!q.sample(Double.NaN,0),"invalid sample");
         check(FilamentQuality.minScale(1)<=FilamentQuality.maxScale(1),"resolution bounds");
-        check(!FilamentQuality.reflections(1)&&FilamentQuality.reflections(2),"reflection policy");
+        check(!FilamentQuality.reflections(1)&&!FilamentQuality.reflections(2)&&FilamentQuality.reflections(3),"reflection policy");
+        check(FilamentQuality.bufferLongEdge(1)==640&&FilamentQuality.bufferLongEdge(3)==1280,"physical buffer caps");
         System.out.println("Quality PASS: hysteresis, cooldown, thermal protection, fixed modes and ranges");
     }
 }

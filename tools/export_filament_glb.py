@@ -11,6 +11,7 @@ root=Path(sys.argv[1] if len(sys.argv)>1 else "build/host")
 out=Path(sys.argv[2] if len(sys.argv)>2 else "build/filament/vale.glb")
 out.parent.mkdir(parents=True,exist_ok=True)
 compact_wind="--dense-wind" not in sys.argv[3:]
+mobile_chunks="--mobile-chunks" in sys.argv[3:]
 doc={"asset":{"version":"2.0","generator":"Vale Filament experiment"},"scene":0,"scenes":[{"nodes":[]}],"nodes":[],"meshes":[],"materials":[],"accessors":[],"bufferViews":[],"buffers":[],"images":[],"textures":[],"samplers":[{"magFilter":9729,"minFilter":9729,"wrapS":33071,"wrapT":33071},{"magFilter":9729,"minFilter":9729,"wrapS":10497,"wrapT":10497}]}
 blob=bytearray()
 def view(data,target=None):
@@ -116,14 +117,23 @@ for i in range(mesh_count):
     groups=[(cascade,cascademat),(shrub,shrubmat),(basic&~(wood|stone|cloth|ground|cascade|shrub),plain),(ground,groundmat),(wood,woodmat),(stone,rockmat),(cloth,clothmat),(is_mapped&(raw[:,0,2]<.5),metal),(is_mapped&(raw[:,0,2]>=.5),mapped),(is_photo,photo),(is_card,leaf)]
     moving=bool(np.any(a[:,:,6]!=0))
     moving_triangle=np.any(a[:,:,6]!=0,axis=1)
-    buckets={False:[],True:[]}
+    buckets={}
     work=[]
     for mask,mat in groups:
         if moving and compact_wind:
             work.extend([(mask&~moving_triangle,mat,False),(mask&moving_triangle,mat,True)])
         else:
             work.append((mask,mat,moving))
-    for mask,mat,moving in work:
+    if mobile_chunks and i in (0,1,3):
+        center=pos.mean(axis=1)
+        coords=np.floor(center[:,[0,2]]/32).astype(np.int32)
+        cells,inverse=np.unique(coords,axis=0,return_inverse=True)
+        work=[(mask&(inverse==j),mat,moving,"-%d_%d"%tuple(cell))
+              for j,cell in enumerate(cells) for mask,mat,moving in work
+              if np.any(mask&(inverse==j))]
+    else:
+        work=[(mask,mat,moving,"") for mask,mat,moving in work]
+    for mask,mat,moving,cell in work:
         if not np.any(mask):continue
         p=pos[mask].reshape(-1,3).astype("<f4")
         n=normals_per_vertex[mask].reshape(-1,3).astype("<f4")
@@ -194,11 +204,11 @@ for i in range(mesh_count):
             morph_bytes+=sum(delta.nbytes for delta in targets)
         else:
             static_triangles+=len(p)//3
-        buckets[moving].append(primitive)
+        buckets.setdefault((moving,cell),[]).append(primitive)
         count+=len(p)//3
-    for animated,primitives in buckets.items():
+    for (animated,cell),primitives in buckets.items():
         if not primitives:continue
-        name="cabin-door" if i==5 else "cascade" if i==4 else "world"+str(i)+("-wind" if animated else "-static")
+        name="cabin-door" if i==5 else "cascade" if i==4 else "world"+str(i)+("-wind" if animated else "-static")+cell
         mesh={"name":name,"primitives":primitives}
         if animated:mesh["weights"]=[0.]*5
         mi=len(doc["meshes"]);doc["meshes"].append(mesh)
@@ -208,5 +218,5 @@ doc["buffers"]=[{"byteLength":len(blob)}]
 j=json.dumps(doc,separators=(",",":")).encode();j+=b" "*((-len(j))%4)
 out.write_bytes(struct.pack("<III",0x46546c67,2,12+8+len(j)+8+len(blob))+struct.pack("<I4s",len(j),b"JSON")+j+struct.pack("<I4s",len(blob),b"BIN\0")+blob)
 assert count==sum((root/("mesh%d.bin"%i)).stat().st_size//84 for i in range(mesh_count))
-report={"triangles":count,"degenerate_triangles":degenerate,"bytes":out.stat().st_size,"materials":len(doc["materials"]),"source_vertices":source_total,"unique_vertices":unique_total,"wind_vertices":wind_vertices,"wind_max_error_m":wind_error,"morph_payload_bytes":morph_bytes,"static_triangles_without_morphs":static_triangles,"compact_wind":compact_wind,"limitations":["static geometry only","approximate vertex colors","procedural leaf alpha approximated with texture; wind uses position morphs, normals remain static","no water, weather, gameplay or lighting parity"]}
+report={"triangles":count,"degenerate_triangles":degenerate,"bytes":out.stat().st_size,"materials":len(doc["materials"]),"source_vertices":source_total,"unique_vertices":unique_total,"wind_vertices":wind_vertices,"wind_max_error_m":wind_error,"morph_payload_bytes":morph_bytes,"static_triangles_without_morphs":static_triangles,"compact_wind":compact_wind,"mobile_chunks":mobile_chunks,"renderable_nodes":len(doc["nodes"]),"limitations":["static geometry only","approximate vertex colors","procedural leaf alpha approximated with texture; wind uses position morphs, normals remain static","no water, weather, gameplay or lighting parity"]}
 out.with_suffix(".json").write_text(json.dumps(report,indent=2));print(json.dumps(report))

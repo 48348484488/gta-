@@ -21,7 +21,8 @@ public final class FilamentQuality {
     public static String label(int value){switch(value){case LOW:return "Economia";case MEDIUM:return "Equilibrado";case HIGH:return "Alta";default:return "Automático";}}
     public static float minScale(int tier){return tier==HIGH?.75f:tier==MEDIUM?.60f:.50f;}
     public static float maxScale(int tier){return tier==HIGH?1f:tier==MEDIUM?.85f:.70f;}
-    public static boolean reflections(int tier){return tier>=MEDIUM;}
+    public static int bufferLongEdge(int tier){return tier==HIGH?1280:tier==MEDIUM?960:640;}
+    public static boolean reflections(int tier){return tier>=HIGH;}
     public static int faunaHz(int tier){return tier==HIGH?15:tier==MEDIUM?12:8;}
     public static int rainHz(int tier){return tier==HIGH?30:tier==MEDIUM?20:12;}
 }
