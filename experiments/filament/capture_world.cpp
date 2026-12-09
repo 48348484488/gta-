@@ -10,6 +10,11 @@
 #include <filament/LightManager.h>
 #include <filament/IndirectLight.h>
 #include <filament/Skybox.h>
+#include <filament/VertexBuffer.h>
+#include <filament/IndexBuffer.h>
+#include <filament/Material.h>
+#include <filament/MaterialInstance.h>
+#include <filament/RenderableManager.h>
 #include <backend/PixelBufferDescriptor.h>
 #include <gltfio/AssetLoader.h>
 #include <gltfio/FilamentAsset.h>
@@ -51,7 +56,7 @@ static void capture(Engine* engine,Renderer* renderer,SwapChain* swap,View* view
     std::cout<<"Captured "<<path<<std::endl;
 }
 int main(int argc,char** argv){
-    if(argc!=2)return 2;
+    if(argc!=3)return 2;
     std::ifstream in(argv[1],std::ios::binary);
     std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)),{});
     if(bytes.empty())return 3;
@@ -77,6 +82,25 @@ int main(int argc,char** argv){
     auto lamp=em.create();
     LightManager::Builder(LightManager::Type::POINT).position({-26.76f,3.34f,.64f}).color({1.f,.63f,.31f}).intensity(650.f).falloff(4.5f).castShadows(false).build(*engine,lamp);
     scene->addEntity(lamp);
+    std::ifstream lakeFile(argv[2],std::ios::binary);
+    std::vector<uint8_t> lakeBytes((std::istreambuf_iterator<char>(lakeFile)),{});
+    if(lakeBytes.empty())throw std::runtime_error("Missing lake material");
+    auto* lakeMaterial=Material::Builder().package(lakeBytes.data(),lakeBytes.size()).build(*engine);
+    auto* lakeInstance=lakeMaterial->createInstance();
+    static const float lakeVertices[]={-19,0,6,0,1, 39,0,6,1,1, -19,0,-32,0,0, 39,0,-32,1,0};
+    static const uint16_t lakeIndices[]={0,1,2,2,1,3};
+    auto* lakeVB=VertexBuffer::Builder().vertexCount(4).bufferCount(1)
+        .attribute(VertexAttribute::POSITION,0,VertexBuffer::AttributeType::FLOAT3,0,20)
+        .attribute(VertexAttribute::UV0,0,VertexBuffer::AttributeType::FLOAT2,12,20).build(*engine);
+    lakeVB->setBufferAt(*engine,0,VertexBuffer::BufferDescriptor(lakeVertices,sizeof(lakeVertices)));
+    auto* lakeIB=IndexBuffer::Builder().indexCount(6).bufferType(IndexBuffer::IndexType::USHORT).build(*engine);
+    lakeIB->setBuffer(*engine,IndexBuffer::BufferDescriptor(lakeIndices,sizeof(lakeIndices)));
+    auto lake=em.create();
+    RenderableManager::Builder(1).boundingBox({{10,0,-13},{29,.01f,19}})
+        .material(0,lakeInstance).geometry(0,RenderableManager::PrimitiveType::TRIANGLES,lakeVB,lakeIB,0,6)
+        .castShadows(false).receiveShadows(false).build(*engine,lake);
+    lakeInstance->setParameter("phase",12.f);
+    lakeInstance->setParameter("wind",.35f);
     auto* materials=createJitShaderProvider(engine,false);
     auto* decoder=createStbProvider(engine);
     auto* loader=AssetLoader::create({engine,materials});
@@ -94,19 +118,34 @@ int main(int argc,char** argv){
         view->setAntiAliasing(View::AntiAliasing::FXAA);
         struct Pose{const char* name;double3 eye;double yaw,pitch;};
         const Pose poses[]={{"vale",{-26,4.22,29},.24,-.105},{"cabana",{-29.8,3.82,8.3},.12,-.24},{"interior",{-29.35,3.97,4.05},-.30,-.20}};
+        scene->addEntity(lake);
         for(auto const& p:poses){
             double3 f={std::sin(p.yaw)*std::cos(p.pitch),std::sin(p.pitch),-std::cos(p.yaw)*std::cos(p.pitch)};
             camera->lookAt(p.eye,p.eye+f,{0,1,0});
+            lakeInstance->setParameter("eye",float3(p.eye));
             View::AmbientOcclusionOptions ao;ao.enabled=false;view->setAmbientOcclusionOptions(ao);
             capture(engine,renderer,swap,view,(std::string(p.name)+"-off.ppm").c_str());
             ao.enabled=true;view->setAmbientOcclusionOptions(ao);
             capture(engine,renderer,swap,view,(std::string(p.name)+"-on.ppm").c_str());
         }
+        double3 eye={-14,3.45,6};
+        double3 direction={std::sin(1.02)*std::cos(-.40),std::sin(-.40),-std::cos(1.02)*std::cos(-.40)};
+        camera->lookAt(eye,eye+direction,{0,1,0});
+        lakeInstance->setParameter("eye",float3(eye));
+        scene->remove(lake);
+        capture(engine,renderer,swap,view,"lake-disabled.ppm");
+        scene->addEntity(lake);
+        lakeInstance->setParameter("phase",12.f);
+        capture(engine,renderer,swap,view,"lake-t0.ppm");
+        lakeInstance->setParameter("phase",12.7f);
+        capture(engine,renderer,swap,view,"lake-t1.ppm");
+        scene->remove(lake);
         scene->removeEntities(asset->getEntities(),asset->getEntityCount());
         loader->destroyAsset(asset);
     }
     engine->flushAndWait();
     AssetLoader::destroy(&loader);materials->destroyMaterials();delete materials;delete decoder;
+    engine->destroy(lake);em.destroy(lake);engine->destroy(lakeInstance);engine->destroy(lakeMaterial);engine->destroy(lakeVB);engine->destroy(lakeIB);
     scene->remove(lamp);engine->destroy(lamp);em.destroy(lamp);
     scene->remove(sun);engine->destroy(sun);em.destroy(sun);
     scene->setIndirectLight(nullptr);scene->setSkybox(nullptr);
