@@ -13,7 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 23cc195b271477600deecfbf601bcb64047084e8
+          ref: 47add06691413df6e26b3681ae60a3af4a256c5a
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
