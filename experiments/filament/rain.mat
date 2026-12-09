@@ -1,0 +1,20 @@
+material {
+    name : ValeRain,
+    shadingModel : unlit,
+    blending : transparent,
+    depthWrite : false,
+    doubleSided : true,
+    flipUV : false,
+    requires : [ uv0 ],
+    parameters : [{ type : float, name : intensity }]
+}
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        vec2 uv=getUV0();
+        float width=1.-smoothstep(.12,.49,abs(uv.x-.5));
+        float tail=smoothstep(0.,.23,uv.y)*(1.-smoothstep(.69,1.,uv.y));
+        float a=width*tail*.46*materialParams.intensity;
+        material.baseColor=vec4(vec3(.48,.62,.76)*a,a);
+    }
+}
