@@ -37,9 +37,9 @@ public final class CheckFauna {
   male.age=6571;cycle.lifeTick(1);check(!male.alive&&cycle.deaths==1,"natural death");
   System.out.println("LIFE_CYCLE PASS birth, juvenile, aging, death and soil bounds");
   Fauna web=new Fauna();web.update(0,1,0);
-  float insects=web.food.insects[0],flowers=web.food.flowers[0],pollination=web.food.pollination[0];
+  float insects=web.food.insects[0],nectar=web.food.nectar[0],pollination=web.food.pollination[0];
   check(web.food.eat(0,.2f)>.19f&&web.food.insects[0]<insects,"insect consumption");
-  web.food.visitFlower(0,1);check(web.food.flowers[0]<flowers&&web.food.pollination[0]>pollination,"pollination");
+  web.food.visitFlower(0,1);check(web.food.nectar[0]<nectar&&web.food.pollination[0]>pollination,"pollination");
   float foodBefore=web.food.plankton;web.food.fishEat(.1f);check(web.food.plankton<foodBefore,"aquatic feeding");
   int fishStart=Fauna.GROUND+Fauna.BIRDS+Fauna.BUTTERFLIES;
   web.poses[fishStart].age=1826;web.fishLifeTick(1);check(web.fishDeaths==1&&!web.poses[fishStart].alive,"fish mortality");
@@ -50,6 +50,17 @@ public final class CheckFauna {
   for(float v:web.food.pollination)check(v>=0&&v<=1,"pollination bounds");
   check(web.food.plankton>=0&&web.food.plankton<=1&&web.food.oxygen>=0&&web.food.oxygen<=1,"aquatic bounds");
   System.out.println("FOOD_WEB PASS insect consumption, pollination, aquatic feeding, fish recruitment and bounded resources");
+  Fauna individuals=new Fauna();individuals.update(0,.35f,0);
+  int frogStart=Fauna.COUNT-Fauna.FROGS;Fauna.Pose f0=individuals.poses[frogStart],f1=individuals.poses[frogStart+1];
+  check(f0.boldness!=f1.boldness&&f0.pace!=f1.pace,"individual traits");
+  float startX=f0.x,startZ=f0.z;
+  individuals.update(.1f,.35f,0,startX+.1f,startZ);check(f0.behavior==Fauna.FLEE&&f0.fear>0,"frog player avoidance");
+  for(int i=2;i<400;i++)individuals.update(i*.1f,.35f,0);
+  check(f0.decisions>1&&f1.decisions>1,"independent decisions");
+  check(Math.hypot(f0.x-startX,f0.z-startZ)>.01f||f0.visits>0,"frog movement or hunting");
+  check(f0.behavior!=f1.behavior||f0.decision!=f1.decision,"asynchronous behavior");
+  for(int i=0;i<6;i++){check(web.food.seeds[i]>=0&&web.food.seeds[i]<=1,"seed bounds");check(web.food.nectar[i]>=0&&web.food.nectar[i]<=1,"nectar bounds");}
+  System.out.println("INDIVIDUALS PASS independent traits, frog fear, decisions, seed and nectar bounds");
   System.out.println("ECOSYSTEM PASS cattle, hens, frogs, avoidance, rest and bounded forage");
   StringBuilder csv=new StringBuilder();int[] ids={0,Fauna.GROUND,Fauna.GROUND+Fauna.BIRDS,Fauna.GROUND+Fauna.BIRDS+Fauna.BUTTERFLIES};String[] names={"Vaca","Passaros","Borboletas","Peixes"};other.update(12,1,0);
   for(int j=0;j<ids.length;j++)for(int k=0;k<2;k++){
