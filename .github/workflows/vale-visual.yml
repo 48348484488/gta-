@@ -27,10 +27,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git worktree add --detach "$RUNNER_TEMP/vale-before" baee2238c301881470ae1161d807c6313483959e
+          git worktree add --detach "$RUNNER_TEMP/vale-before" 6207f9264d7f18b1697607fdab44d0b4a56050d9
+          git worktree add --detach "$RUNNER_TEMP/vale-after" b4f2b509cbfa5610fd118771274bb90fffbd4074
           mkdir -p "$GITHUB_WORKSPACE/visual"
           for version in before after; do
-            if [[ "$version" == before ]]; then cd "$RUNNER_TEMP/vale-before"; else cd "$GITHUB_WORKSPACE"; fi
+            if [[ "$version" == before ]]; then cd "$RUNNER_TEMP/vale-before"; else cd "$RUNNER_TEMP/vale-after"; fi
             mkdir -p build/host
             javac -d build/host src/dev/valepaz/game/{Mesh,AssetPack,Terrain,Vegetation,Cabin,Climate,SurfaceDetail,SceneChunks,Waterfall,Fauna}.java tests/ExportValley.java
             java -cp build/host dev.valepaz.game.ExportValley build/host | tee "$GITHUB_WORKSPACE/visual/$version-mesh.txt"
@@ -40,20 +41,20 @@ jobs:
           marker='a=frame([-26,4.22,29]'
           assert marker in s
           exec(s[:s.index(marker)],globals())
-          for name,eye,yaw,pitch in [('cabana',[-26,4.22,29],.24,-.105),('arvore',[-32,3.5,27],-.54,.36),('lago',[-14,3.45,6],.76,-.04),('interior',[-29.35,3.97,4.05],0,-.08)]:
-              Image.fromarray(frame(eye,yaw,pitch,12,1,1)).save('build/'+name+'.png')
+          for name,eye,yaw,pitch,mode in [('interior-dia',[-29.35,3.97,4.05],0,-.08,1),('interior-tarde',[-29.35,3.97,4.05],0,-.08,2),('interior-noite',[-29.35,3.97,4.05],0,-.08,3),('interior-janela',[-29.65,3.85,1.65],2.5,-.04,1),('exterior',[-26,4.22,29],.24,-.105,1)]:
+              Image.fromarray(frame(eye,yaw,pitch,12,1,mode)).save('build/'+name+'.png')
           PY
-            for name in cabana arvore lago interior; do cp "build/$name.png" "$GITHUB_WORKSPACE/visual/$version-$name.png"; done
+            for name in interior-dia interior-tarde interior-noite interior-janela exterior; do cp "build/$name.png" "$GITHUB_WORKSPACE/visual/$version-$name.png"; done
           done
           cd "$GITHUB_WORKSPACE"
           /usr/bin/python3 - <<'PY'
           from PIL import Image,ImageDraw
           import numpy as np
           from pathlib import Path
-          canvas=Image.new('RGB',(2240,4*670+80),(24,26,28))
+          canvas=Image.new('RGB',(2240,5*670+80),(24,26,28))
           d=ImageDraw.Draw(canvas)
           d.text((20,20),'VALE DA BRUMA | EGL/OpenGL ES 2 - antes / depois (mesma camera e luz)',fill='white')
-          for i,name in enumerate(['cabana','arvore','lago','interior']):
+          for i,name in enumerate(['interior-dia','interior-tarde','interior-noite','interior-janela','exterior']):
               a=Image.open('visual/before-'+name+'.png').convert('RGB'); b=Image.open('visual/after-'+name+'.png').convert('RGB')
               y=80+i*670
               canvas.paste(a,(0,y));canvas.paste(b,(1120,y))
@@ -64,6 +65,6 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: vale-visual-comparison
+          name: vale-lighting-comparison
           path: visual/
           if-no-files-found: error
