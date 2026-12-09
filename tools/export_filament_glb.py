@@ -22,26 +22,33 @@ def accessor(a,kind,component=5126,bounds=False,target=34962):
     v={"bufferView":view(a.tobytes(),target),"componentType":component,"count":len(a),"type":kind}
     if bounds:v.update(min=a.min(axis=0).tolist(),max=a.max(axis=0).tolist())
     doc["accessors"].append(v);return len(doc["accessors"])-1
-def texture(name):
-    a=np.fromfile(root/(name+".rgba"),np.uint8).reshape(512,512,4)
+def texture(name,a=None):
+    if a is None:a=np.fromfile(root/(name+".rgba"),np.uint8).reshape(512,512,4)
     if name=="object":a[:,:,3]=255
     buf=io.BytesIO();Image.fromarray(a).save(buf,format="PNG")
     doc["images"].append({"bufferView":view(buf.getvalue()),"mimeType":"image/png","name":name})
     doc["textures"].append({"sampler":0,"source":len(doc["images"])-1})
     return len(doc["textures"])-1
 objecttex=texture("object");conifertex=texture("conifers")
-def material(name,rough,metal=0,tex=None,mask=False):
+source_normal=np.fromfile(root/"normal.rgba",np.uint8).reshape(512,512,4)
+mr=np.full((512,512,4),255,np.uint8)
+mr[:,:,1]=np.clip(source_normal[:,:,3],102,245)
+mr[:,:,2]=0
+mr[:256,:256,1]=110;mr[:256,:256,2]=184
+mrtex=texture("metallic-roughness",mr)
+def material(name,rough,metal=0,tex=None,mask=False,mr=None):
     p={"baseColorFactor":[1,1,1,1],"metallicFactor":metal,"roughnessFactor":rough}
     if tex is not None:p["baseColorTexture"]={"index":tex}
+    if mr is not None:p.update(metallicRoughnessTexture={"index":mr},roughnessFactor=1.,metallicFactor=1.)
     m={"name":name,"pbrMetallicRoughness":p,"doubleSided":True}
     if mask:m.update(alphaMode="MASK",alphaCutoff=.48)
     doc["materials"].append(m);return len(doc["materials"])-1
 plain=material("terrain and procedural surfaces",.84)
-metal=material("iron",.43,.72,objecttex)
-mapped=material("scanned materials",.78,0,objecttex)
+metal=material("iron",.43,.72,objecttex,mr=mrtex)
+mapped=material("scanned materials",.78,0,objecttex,mr=mrtex)
 photo=material("photo conifers",.86,0,conifertex,True)
 leaf=material("procedural foliage approximation",.72)
-count=0;degenerate=0
+count=0;degenerate=0;unique_total=0;source_total=0
 for i in range(5):
     a=np.fromfile(root/("mesh%d.bin"%i),dtype="<f4").reshape(-1,3,7)
     assert np.isfinite(a).all()
@@ -74,9 +81,18 @@ for i in range(5):
             r=col[:,0];r-=np.where(r>5.5,6,np.where(r>3.5,4,np.where(r>1.5,2,0)))
         # Approximate legacy display-space colors as linear glTF vertex colors.
         col=np.clip(col,0,1)**2.2
-        attrs={"POSITION":accessor(p,"VEC3",bounds=True),"NORMAL":accessor(n,"VEC3"),"COLOR_0":accessor(col.astype("<f4"),"VEC3")}
-        if uv is not None:attrs["TEXCOORD_0"]=accessor(uv.astype("<f4"),"VEC2")
-        primitives.append({"attributes":attrs,"material":mat,"mode":4})
+        # Exact attribute deduplication without triangle reorder or quantization.
+        full=np.ascontiguousarray(np.concatenate([p,n,col.astype("<f4")]+([uv.astype("<f4")] if uv is not None else []),axis=1),dtype="<f4")
+        key=full.view(np.dtype((np.void,full.shape[1]*4))).reshape(-1)
+        _,first,inv=np.unique(key,return_index=True,return_inverse=True)
+        unique=full[first]
+        assert np.array_equal(unique[inv].view("<u4"),full.view("<u4"))
+        source_total+=len(full);unique_total+=len(unique)
+        attrs={"POSITION":accessor(unique[:,:3],"VEC3",bounds=True),"NORMAL":accessor(unique[:,3:6],"VEC3"),"COLOR_0":accessor(unique[:,6:9],"VEC3")}
+        if uv is not None:attrs["TEXCOORD_0"]=accessor(unique[:,9:11],"VEC2")
+        dtype,component=("<u2",5123) if len(unique)<65536 else ("<u4",5125)
+        indices=accessor(inv.astype(dtype),"SCALAR",component,target=34963)
+        primitives.append({"attributes":attrs,"material":mat,"indices":indices,"mode":4})
         count+=len(p)//3
     doc["meshes"].append({"name":"world"+str(i),"primitives":primitives})
     doc["nodes"].append({"name":"world"+str(i),"mesh":i});doc["scenes"][0]["nodes"].append(i)
@@ -85,5 +101,5 @@ doc["buffers"]=[{"byteLength":len(blob)}]
 j=json.dumps(doc,separators=(",",":")).encode();j+=b" "*((-len(j))%4)
 out.write_bytes(struct.pack("<III",0x46546c67,2,12+8+len(j)+8+len(blob))+struct.pack("<I4s",len(j),b"JSON")+j+struct.pack("<I4s",len(blob),b"BIN\0")+blob)
 assert count==sum((root/("mesh%d.bin"%i)).stat().st_size//84 for i in range(5))
-report={"triangles":count,"degenerate_triangles":degenerate,"bytes":out.stat().st_size,"materials":len(doc["materials"]),"limitations":["static geometry only","approximate vertex colors","procedural leaf alpha and wind not ported","no water, weather, gameplay or lighting parity"]}
+report={"triangles":count,"degenerate_triangles":degenerate,"bytes":out.stat().st_size,"materials":len(doc["materials"]),"source_vertices":source_total,"unique_vertices":unique_total,"limitations":["static geometry only","approximate vertex colors","procedural leaf alpha and wind not ported","no water, weather, gameplay or lighting parity"]}
 out.with_suffix(".json").write_text(json.dumps(report,indent=2));print(json.dumps(report))
