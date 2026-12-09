@@ -11,6 +11,13 @@ final class Cabin {
     private void box(float a,float b,float c,float w,float h,float d,float r,float g,float k){
         m.box(x+a,y+b,z+c,w,h,d,r,g,k);
     }
+    // Low-poly bevels only on major furniture; boards retain straight edges.
+    private void board(float a,float b,float c,float w,float h,float d,float r,float g,float k){
+        m.woodBoard(x+a,y+b,z+c,w,h,d,r,g,k);
+    }
+    private void shapedWood(float a,float b,float c,float w,float h,float d,float r,float g,float k){
+        m.implicit(x+a,y+b+h*.5f,z+c,w*.5f,h*.5f,d*.5f,Mesh.WOOD,6,12,r,g,k,a+c);
+    }
     private void quad(float ax,float ay,float az,float bx,float by,float bz,float cx,float cy,float cz,float dx,float dy,float dz,float r,float g,float b){
         m.quad(x+ax,y+ay,z+az,x+bx,y+by,z+bz,x+cx,y+cy,z+cz,x+dx,y+dy,z+dz,r,g,b);
     }
@@ -26,7 +33,9 @@ final class Cabin {
     // Chamfered eight-sided logs with the same bounds as the original wall pieces.
     private void log(float a,float b,float c,float w,float h,float d,float r,float g,float blue){
         boolean alongX=w>d;float length=alongX?w:d,thickness=alongX?d:w;
-        float[][] section={{-.32f,0},{.32f,0},{.5f,.18f},{.5f,.82f},{.32f,1},{-.32f,1},{-.5f,.82f},{-.5f,.18f}};
+        // Slightly asymmetric hewn logs, contained within the previous collision envelope.
+        float shift=.035f*(float)Math.sin(a*2.1+b*19+c*.7);
+        float[][] section={{-.29f+shift,0},{.29f+shift,0},{.5f,.24f},{.48f,.78f},{.30f-shift,1},{-.30f-shift,1},{-.48f,.77f},{-.5f,.22f}};
         float[][][] v=new float[2][8][3];
         for(int e=0;e<2;e++)for(int j=0;j<8;j++){float u=(e-.5f)*length,t=section[j][0]*thickness;v[e][j]=new float[]{a+(alongX?u:t),b+section[j][1]*h,c+(alongX?t:u)};}
         for(int j=0;j<8;j++){int k=(j+1)%8;float[] A=v[0][j],B=v[1][j],C=v[1][k],D=v[0][k];if(textured){int slot=((int)(b*1000+Math.abs(a*11)+Math.abs(c*7)))%2+1;float v0=.08f+.16f*((j+((int)(b*17)))%4),v1=v0+.16f;mapped(A,0,v0,slot);mapped(B,1,v0,slot);mapped(C,1,v1,slot);mapped(A,0,v0,slot);mapped(C,1,v1,slot);mapped(D,0,v1,slot);}else quad(A[0],A[1],A[2],B[0],B[1],B[2],C[0],C[1],C[2],D[0],D[1],D[2],r,g,blue);}
@@ -80,15 +89,15 @@ final class Cabin {
     }
     private void interior(){
         // Floor boards, ceiling beams, bed, table, chair and shelving.
-        for(int i=0;i<30;i++)box(-3.78f+i*.257f,.01f,0,.248f,.09f,5.64f,.39f+(i%3)*.018f,.25f,.15f);
+        for(int i=0;i<30;i++)board(-3.78f+i*.257f,.01f,0,.248f,.09f,5.64f,.35f+(i%5)*.018f,.235f+(i%3)*.012f,.14f);
         for(int i=0;i<6;i++)wood(0,2.76f,-2.4f+i*.96f,7.55f,.18f,.16f);
-        wood(-2.56f,.10f,-1.42f,1.38f,.35f,2.12f);
+        shapedWood(-2.56f,.10f,-1.42f,1.38f,.35f,2.12f,.34f,.21f,.12f);
         // Implicit soft surfaces: same footprint, rounded edges and subtle fabric folds.
         m.implicit(x-2.56f,y+.54f,z-1.42f,.645f,.09f,.995f,Mesh.MATTRESS,12,20,.64f,.62f,.50f,0);
         m.implicit(x-2.56f,y+.655f,z-.99f,.625f,.037f,.54f,Mesh.BLANKET,14,24,.24f,.38f,.42f,1.3);
         m.implicit(x-2.56f,y+.705f,z-2.14f,.395f,.075f,.21f,Mesh.PILLOW,12,20,.83f,.80f,.67f,2.1);
         for(int i=0;i<4;i++)wood(2.46f+(i%2==0?-.55f:.55f),.10f,-1.36f+(i<2?-.36f:.36f),.10f,.74f,.10f);
-        trim(2.46f,.84f,-1.36f,1.43f,.10f,1.03f);
+        shapedWood(2.46f,.84f,-1.36f,1.43f,.10f,1.03f,.46f,.30f,.17f);
         chair(2.46f,.10f);lantern(2.24f,.94f,-1.36f);
         for(int i=0;i<4;i++)trim(0,.18f+i*.52f,-2.62f,1.58f,.09f,.43f);
         wood(-.77f,.11f,-2.62f,.09f,1.68f,.43f);wood(.77f,.11f,-2.62f,.09f,1.68f,.43f);
@@ -170,7 +179,7 @@ final class Cabin {
     private void porch(){
         for(int i=0;i<24;i++){
             float v=.015f*(i%4);
-            box(-3.84f+i*.333f,-.045f,4.06f,.319f,.13f,2.32f,.37f+v,.23f+v,.138f+v);
+            board(-3.84f+i*.333f,-.045f,4.06f,.319f,.13f,2.32f,.37f+v,.23f+v,.138f+v);
         }
         wood(0,-.19f,5.17f,8.10f,.17f,.18f);
         for(int s=-1;s<=1;s+=2){
